@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { PRESETS, buildTrack, wrap } from '../../src/track.js';
 import { solveLine, lineAt } from '../../src/line.js';
 const def = PRESETS.find((p) => p.id === (process.argv[2] || 'home12')), t = buildTrack(def), R = (a, d = 4) => Array.from(a, (v) => +v.toFixed(d));
-const sp = { mu: 1.62, muF: 1, muR: 1, la: 0.61, lb: 0.44, brake: 0.38, F: 1000, P: 14000, m: 165, roll: 0.17, drag: 0.0026, r: 0.66, vmax: 22 };
+const sp = { mu: 2.05, muF: 1, muR: 1, la: 0.61, lb: 0.44, brake: 0.38, F: 1000, P: 14000, m: 165, roll: 0.17, drag: 0.0026, r: 0.66, vmax: 23.5 };
 const ln = solveLine(t, sp, 3), o = [], v = [], k = [];
 for (let i = 0; i < t.N; i++) { const q = lineAt(ln, i * t.ds); o.push(q.o); v.push(q.v); k.push(q.k); }
 // 0 sealed concrete, 1 asphalt, 2 painted kerb, 3 dust
@@ -15,7 +15,7 @@ const rnd = (a, b) => { const q = Math.sin(a * 12.9898 + b * 78.233) * 43758.545
 for (let b = 0; b < h; b++) for (let a = 0; a < w; a++) {
   const X = x0 + (a + 0.5) * cell, Y = y0 + (b + 0.5) * cell, j = b * w + a; let i = 0, bd = 1e9; for (let q = 0; q < t.N; q++) { const e = (t.x[q] - X) ** 2 + (t.y[q] - Y) ** 2; if (e < bd) { bd = e; i = q; } }
   const n = (Y - t.y[i]) * t.tx[i] - (X - t.x[i]) * t.ty[i], off = n - o[i], line = Math.exp(-((off / 1.15) ** 2)), edge = Math.max(0, (Math.abs(n) - (t.hw - 1.5)) / 1.5), dust = Math.max(0, Math.min(1, edge * 1.1 + 0.35 * rnd(a >> 2, b >> 2) - line * 1.6)), on = t.hw - Math.abs(n) < 0.62 && kerb[n > 0 ? 1 : 0][i];
-  s[j] = on ? 2 : dust > 0.42 ? 3 : 0; g[j] = Math.round(200 * (on ? 0.93 : 0.92 + 0.08 * line - 0.2 * dust));
+  s[j] = on ? 2 : dust > 0.42 ? 3 : 0; g[j] = Math.round(200 * (on ? 0.96 : 0.96 + 0.04 * line - 0.1 * dust));
 }
 const b64 = (a) => Buffer.from(a).toString('base64');
 writeFileSync(new URL('../assets/' + def.id + '.json', import.meta.url), JSON.stringify({ id: def.id, name: def.name, n: t.N, ds: t.ds, length: t.L, half: t.hw, wall: t.hw, x: R(t.x), y: R(t.y), tx: R(t.tx, 6), ty: R(t.ty, 6), line_o: R(o), line_v: R(v, 3), line_k: R(k, 5), line_t: ln.time, turns: t.turns.map((c) => ({ a: c.a, b: c.b, mid: c.mid, sg: c.sg, n: c.n })), box: t.box, kerb: kerb.map((q) => Array.from(q)), grip: { w, h, x: x0, y: y0, cell, data: b64(g), surface: b64(s) } }));

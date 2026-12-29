@@ -116,7 +116,7 @@ static func stick(v: float, dead := 0.10, curve := 1.5) -> float:
 func update(dt: float, k: KartPhysicsSolver) -> void:
 	var sp := absf(k.u)
 	# Past this angle the front tyres only scrub, so keys and thumbs stop here.
-	var useful := clampf((1.05 * 13.5 / maxf(sp * sp, 1.0) + 0.115) / k._smax, 0.25, 1.0)
+	var useful := clampf((1.05 * 17.5 / maxf(sp * sp, 1.0) + 0.095) / k._smax, 0.25, 1.0)
 	# Keyboard: ramped so a tap is a small correction and a hold is a full corner.
 	var want := (_any(STEER_R) - _any(STEER_L)) * useful
 	var rate := 1.7 if signf(want) == signf(_ks) or _ks == 0.0 else 4.0

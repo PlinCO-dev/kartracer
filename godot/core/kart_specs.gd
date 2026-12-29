@@ -14,15 +14,15 @@ static func _chassis() -> Dictionary:
 	return {
 		"mass_kart": 82.0, "mass_driver": 74.0, "mass_torso": 38.0,
 		"wheelbase": 1.05, "front_share": 0.42, "track_f": 1.06, "track_r": 1.18,
-		"cg_h": 0.31, "torso_h": 0.44,
+		"cg_h": 0.255, "torso_h": 0.44,
 		"izz": 21.0, "ixx_f": 4.2, "ixx_r": 7.6, "iyy": 17.0,
 		"tyre_k": 92000.0, "tyre_c": 1150.0,      # vertical stiffness and damping of a 1 bar slick
 		"frame_k": 9800.0, "frame_c": 46.0,       # torsion between front and rear frame, N·m/rad
 		"caster": 0.33, "scrub": 0.155, "kpi": 0.19,
-		"steer_max": 0.43, "ackermann": 0.32,
+		"steer_max": 0.40, "ackermann": 0.32,
 		"r_f": 0.131, "r_r": 0.140,
-		"mu": 1.84, "front_grip": 0.75, "alpha_p_f": 0.18, "load_sens": 0.04, "alpha_p": 0.12, "kappa_p": 0.105,
-		"axle_i": 0.135, "brake_max": 330.0, "cda": 0.72, "roll_res": 0.017,
+		"mu": 2.45, "front_grip": 0.75, "alpha_p_f": 0.135, "load_sens": 0.04, "alpha_p": 0.09, "kappa_p": 0.085,
+		"axle_i": 0.135, "brake_max": 430.0, "cda": 0.72, "roll_res": 0.017,
 		"half_w": 0.66, "nose": 1.05, "tail": 0.42,
 	}
 
