@@ -1,7 +1,7 @@
 class_name IndoorHall
 extends Hall
 ## The hall round scenes/indoor_track.tscn. The scene brings the floor, curbs, barriers and fixtures;
-## this adds the slab round it, the walls and roof, skid marks, and the dents.
+## this adds the slab round it, the walls and roof, skid marks.
 ## The walls karts hit are BarrierWorld's: long bodies without seams, which the scene's row of separate
 ## blocks could not give.
 
@@ -13,6 +13,8 @@ const SLIDE_FULL := 2.4
 var marks := TrackDecalManager.new()
 var _env: Environment
 var _white: ImageTexture
+var _barriers := []
+var _plain := {}                # barrier -> [its material, its place], while it has been knocked about
 var _last := {}                 # solver -> where each wheel left its last mark
 
 func build(t: TrackData) -> void:
@@ -44,8 +46,7 @@ func _scene() -> void:
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	s.get_node("Lights").reparent(roof)      # out of the way of the top-down camera
 	floor_mat = (s.get_node("TrackLayout/TrackFloor") as MeshInstance3D).material_override
-	for n: String in ["red", "white"]:
-		single_dents.append(load("res://materials/mat_barrier_%s.tres" % n))
+	_barriers = s.get_node("Barriers").get_children()
 
 ## Bare concrete out to the walls, a little below the track. Black vertex colour: no rubber.
 func _slab() -> void:
@@ -85,6 +86,22 @@ func _share(m: ShaderMaterial) -> ShaderMaterial:
 
 func barriers() -> void:
 	pass                        # in the scene already
+
+func blocks() -> Array:
+	return _barriers.map(func(m: MeshInstance3D) -> Array: return [m.global_position, 2.0, m])
+
+func loosen(b: Variant) -> MeshInstance3D:
+	_plain[b] = [b.material_override, b.global_transform]
+	b.material_override = b.material_override.duplicate()
+	return b
+
+func mend(b: Variant, m: MeshInstance3D) -> void:
+	m.material_override = _plain[b][0]
+	m.reparent(self)
+	m.global_transform = _plain[b][1]
+
+func tyres_by(_at: Vector3, _reach: float) -> PackedInt32Array:
+	return PackedInt32Array()
 
 func set_floor(asphalt: bool) -> void:
 	# Asphalt is the same slab, darker and matt.

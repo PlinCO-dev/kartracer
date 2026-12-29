@@ -11,6 +11,7 @@ signal telemetry_pressed
 signal marshal_pressed
 signal order_pressed
 signal feel_step(steering: float, grip: float, power: float)
+signal barrier_step(kg: float)
 signal touch_mode(on: bool)
 
 enum Source { NONE, KEYS, PAD, WHEEL, TOUCH, TILT }
@@ -84,6 +85,8 @@ func _input(e: InputEvent) -> void:
 					KEY_4: feel_step.emit(0, 2.5, 0)
 					KEY_5: feel_step.emit(0, 0, -10)
 					KEY_6: feel_step.emit(0, 0, 10)
+					KEY_7: barrier_step.emit(-BarrierWorld.WEIGHT[2])
+					KEY_8: barrier_step.emit(BarrierWorld.WEIGHT[2])
 		else:
 			_keys.erase(c)
 	elif e is InputEventScreenTouch:

@@ -5,6 +5,7 @@ extends Control
 signal go
 signal tier(name: String)
 signal helmet(kind: int)
+signal barrier(kg: float)
 const TRACKS := [["Indoor 350", "indoor350", "Indoor, 350 m"], ["Home Twelve", "home12", "Indoor, 313 m"]]   # name, data file, note
 var opt := {"track": 0, "kart": 0, "helmet": 0, "floor": 0, "wheel": 0, "rivals": 2, "help": true, "line": false, "tilt": false, "sound": true}
 var _panel: PanelContainer
@@ -17,6 +18,7 @@ var _where: Label
 var _hint: Label
 var _helmet: Button
 var _paused := false
+var _weights: Array = []       # [label, slider] here and beside the track
 const YE := Color("#f0d312")
 
 func _style(c: Color, r := 8, pad := 14) -> StyleBoxFlat:
@@ -143,11 +145,12 @@ func _ready() -> void:
 		b.pressed.connect(func() -> void: tier.emit(n))
 		v.add_child(b)
 		_tiers[n] = b
+	v.add_child(weight_slider(true))
 	show_tier(KartSpecs.TIERS.average)
 	_go = _pick("Drive", true)
 	_go.pressed.connect(func() -> void: go.emit())
 	v.add_child(_go)
-	_hint = _label("Arrows or WASD drive. C camera, M map, L order, T tyre data, R back on track, Esc pause. Hold brake to reverse. Keys 1 2 steering, 3 4 grip, 5 6 power", 17, Color(1, 1, 1, 0.7))
+	_hint = _label("Arrows or WASD drive. C camera, M map, L order, T tyre data, R back on track, Esc pause. Hold brake to reverse. Keys 1 2 steering, 3 4 grip, 5 6 power, 7 8 barrier weight", 17, Color(1, 1, 1, 0.7))
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_hint)
 	refresh()
@@ -175,7 +178,7 @@ func set_mode(paused: bool, touch: bool) -> void:
 	_paused = paused
 	_title.text = "Paused" if paused else "Kartracer"
 	_go.text = "Carry on" if paused else "Drive"
-	_hint.text = "Left thumb steers. Slide up a pedal for more. Hold Brake when stopped to reverse" if touch else "Arrows or WASD drive. C camera, M map, L order, T tyre data, R back on track, Esc pause. Hold brake to reverse. Keys 1 2 steering, 3 4 grip, 5 6 power"
+	_hint.text = "Left thumb steers. Slide up a pedal for more. Hold Brake when stopped to reverse" if touch else "Arrows or WASD drive. C camera, M map, L order, T tyre data, R back on track, Esc pause. Hold brake to reverse. Keys 1 2 steering, 3 4 grip, 5 6 power, 7 8 barrier weight"
 	_btns.tilt.visible = touch
 
 ## Lit while the dials match the tier. Pressing it puts them back.
@@ -187,6 +190,50 @@ func show_tier(feel: Dictionary) -> void:
 			on = on and absf(t[q] - feel[q]) < 0.01
 		_tiers[n].text = "%s setup: steering %s, grip %s, power %s" % [n.capitalize(), str(t.steering).trim_suffix(".0"), str(t.grip).trim_suffix(".0"), str(t.power).trim_suffix(".0")]
 		_paint(_tiers[n], on)
+
+## A slider for the weight of the barriers. focus: a gamepad or the arrow keys can get to it.
+func weight_slider(focus: bool) -> Control:
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", _style(Color("#2a2c31") if focus else Color(0.055, 0.06, 0.07, 0.88)))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 14)
+	pc.add_child(h)
+	var l := _label("", 22, YE, "700")
+	l.custom_minimum_size.x = 188
+	h.add_child(l)
+	var s := HSlider.new()
+	s.min_value = BarrierWorld.WEIGHT[0]
+	s.max_value = BarrierWorld.WEIGHT[1]
+	s.step = BarrierWorld.WEIGHT[2]
+	s.custom_minimum_size = Vector2(120, 34)
+	s.size_flags_horizontal = SIZE_EXPAND_FILL
+	s.size_flags_vertical = SIZE_SHRINK_CENTER
+	s.focus_mode = Control.FOCUS_ALL if focus else Control.FOCUS_NONE
+	for st: String in ["slider", "grabber_area", "grabber_area_highlight"]:
+		var b := StyleBoxFlat.new()
+		b.bg_color = Color("#4a4d55") if st == "slider" else YE
+		b.set_corner_radius_all(4)
+		b.content_margin_top = 4
+		b.content_margin_bottom = 4
+		s.add_theme_stylebox_override(st, b)
+	if focus:
+		# The slider has no ring of its own, so the box round it lights up.
+		var plain := pc.get_theme_stylebox("panel")
+		var lit := plain.duplicate() as StyleBoxFlat
+		lit.border_color = Color.WHITE
+		lit.set_border_width_all(3)
+		s.focus_entered.connect(func() -> void: pc.add_theme_stylebox_override("panel", lit))
+		s.focus_exited.connect(func() -> void: pc.add_theme_stylebox_override("panel", plain))
+	h.add_child(s)
+	_weights.append([l, s])
+	show_weight(BarrierWorld.WEIGHT[3])
+	s.value_changed.connect(func(kg: float) -> void: barrier.emit(kg))
+	return pc
+
+func show_weight(kg: float) -> void:
+	for w in _weights:
+		w[0].text = "Barriers %d kg" % int(kg)
+		w[1].set_value_no_signal(kg)
 
 func refresh() -> void:
 	_where.text = TRACKS[opt.track][2]

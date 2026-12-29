@@ -9,9 +9,9 @@ var track: TrackData
 var info: Dictionary
 var floor_mat: ShaderMaterial
 var line_mesh: MeshInstance3D
-var dents: Array[ShaderMaterial] = []   # materials that show dents
-var single_dents: Array[ShaderMaterial] = []   # and those that show one at a time
-var loose := {}                 # blocks that are bodies of their own
+var _drawn := {}                # block -> [multimesh, number, its place, material]
+var _tyre_mm: MultiMesh
+var _tyre_at: Array[Transform3D] = []
 var roof := Node3D.new()        # hidden from the top-down camera
 var _rect := Vector4()
 
@@ -80,9 +80,9 @@ func _box(size: Vector3, m: Material, at: Vector3, parent: Node3D = self) -> Mes
 	b.size = size
 	return _mesh(b, m, at, parent)
 
-func _many(mesh: Mesh, m: Material, xf: Array[Transform3D], parent: Node3D = self, colors := PackedColorArray()) -> void:
+func _many(mesh: Mesh, m: Material, xf: Array[Transform3D], parent: Node3D = self, colors := PackedColorArray()) -> MultiMesh:
 	if xf.is_empty():
-		return
+		return null
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = colors.size() > 0
@@ -97,6 +97,7 @@ func _many(mesh: Mesh, m: Material, xf: Array[Transform3D], parent: Node3D = sel
 	n.material_override = m
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(n)
+	return mm
 
 func set_floor(asphalt: bool) -> void:
 	floor_mat.set_shader_parameter("albedo_tex", load("res://assets/asphalt.jpg" if asphalt else "res://assets/concrete.jpg"))
@@ -119,54 +120,88 @@ func _floor() -> void:
 	p.size = Vector2(_rect.z, _rect.w)
 	_mesh(p, floor_mat, Vector3(_rect.x + _rect.z / 2, 0, _rect.y + _rect.w / 2))
 
-## Drawn after BarrierWorld has taken out the blocks that move.
+## Every barrier, for BarrierWorld to make a body of: [where its middle stands, length, what loosen() needs].
+func blocks() -> Array:
+	return info.blocks.map(func(b: Array) -> Array: return [Vector3(b[0], 0, b[1]), b[3], b])
+
+## Gives a barrier a mesh of its own, fine enough to dent, in place of its share of the big one.
+func loosen(b: Variant) -> MeshInstance3D:
+	if not _drawn.has(b):
+		return null
+	var d: Array = _drawn[b]
+	d[0].set_instance_transform(d[1], Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), (d[2] as Transform3D).origin))
+	var m := MeshInstance3D.new()
+	m.mesh = block_mesh(true)
+	m.material_override = d[3].duplicate()
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(m)
+	m.global_transform = d[2]
+	return m
+
+func mend(b: Variant, m: MeshInstance3D) -> void:
+	var d: Array = _drawn[b]
+	d[0].set_instance_transform(d[1], d[2])
+	m.queue_free()
+
+## Loose tyres that lean on a stretch of wall: their numbers.
+func tyres_by(at: Vector3, reach: float) -> PackedInt32Array:
+	var l := PackedInt32Array()
+	for i in _tyre_at.size():
+		if Vector2(_tyre_at[i].origin.x - at.x, _tyre_at[i].origin.z - at.z).length() < reach:
+			l.append(i)
+	return l
+
+func shift_tyre(i: int, by: Vector3) -> void:
+	_tyre_mm.set_instance_transform(i, _tyre_at[i].translated(by))
+
 func barriers() -> void:
 	var lists: Array = [[], [], [], []]
 	var n := 0
 	for b in info.blocks:
-		if loose.has(b):
-			continue
 		var bs := Basis(Vector3.UP, -b[2]).scaled_local(Vector3(b[3], 1, 1))
 		var k := int(b[4])
 		n += 1
 		if k == 0 and n % 11 == 3:
 			k = 3
-		lists[k].append(Transform3D(bs, Vector3(b[0], 0, b[1])))
+		_drawn[b] = [k, lists[k].size(), Transform3D(bs, Vector3(b[0], 0, b[1])), null]
+		lists[k].append(_drawn[b][2])
 	var unit := block_mesh()
+	var mms := []
 	for k in 4:
 		var a: Array[Transform3D] = []
 		a.assign(lists[k])
-		_many(unit, block_mat(k, true), a)
+		mms.append(_many(unit, block_mat(k), a))
+	for b in _drawn:
+		var k: int = _drawn[b][0]
+		_drawn[b][0] = mms[k]
+		_drawn[b][3] = block_mat(k)
 	# Worn kart slicks stand behind the blocks; tractor tyres lie round the columns.
 	var ty: Array[Transform3D] = []
 	for q in info.tyres:
 		ty.append(Transform3D((Basis(Vector3.UP, -q[2]) * Basis(Vector3.RIGHT, PI / 2)).scaled(Vector3.ONE * q[3]), Vector3(q[0], 0.2 * q[3], q[1])))
-	_many(_tyre([Vector2(0.12, -0.10), Vector2(0.19, -0.10), Vector2(0.20, -0.07), Vector2(0.187, 0.0), Vector2(0.20, 0.07), Vector2(0.19, 0.10)], 11), solid(Color("#1d1d1f"), null, 0.3), ty)
+	_tyre_at = ty
+	_tyre_mm = _many(_tyre([Vector2(0.12, -0.10), Vector2(0.19, -0.10), Vector2(0.20, -0.07), Vector2(0.187, 0.0), Vector2(0.20, 0.07), Vector2(0.19, 0.10)], 11), solid(Color("#1d1d1f"), null, 0.3), ty)
 	var bt: Array[Transform3D] = []
 	for q in info.big:
 		bt.append(Transform3D(Basis(Vector3.UP, q[2]), Vector3(q[0], 0.24, q[1])))
 	_many(_tyre([Vector2(0.36, -0.20), Vector2(0.62, -0.24), Vector2(0.76, -0.20), Vector2(0.80, 0.0), Vector2(0.76, 0.20), Vector2(0.62, 0.24), Vector2(0.36, 0.20), Vector2(0.33, 0.0), Vector2(0.36, -0.20)], 36, 0.045), solid(Color("#19191b"), null, 0.2), bt)
 
-static var _block: ArrayMesh
+static var _block := {}
 var _block_mats := {}
 
 ## 0 yellow, 1 black, 2 red, 3 yellow with a dark panel.
-## flex: the version whose vertices dent.
-func block_mat(k: int, flex := false) -> ShaderMaterial:
-	var key := k + (10 if flex else 0)
-	if not _block_mats.has(key):
+func block_mat(k: int) -> ShaderMaterial:
+	if not _block_mats.has(k):
 		var tex: Texture2D = load("res://assets/barrier-%s.jpg" % ["yellow", "black", "yellow", "panel"][k])
-		_block_mats[key] = solid(Color(1, 0.16, 0.12) if k == 2 else Color.WHITE, tex, 0.8 if k == 1 else 0.65)
-		if flex:
-			_block_mats[key].shader = load("res://shaders/barrier_flex.gdshader")
-			dents.append(_block_mats[key])
-	return _block_mats[key]
+		_block_mats[k] = solid(Color(1, 0.16, 0.12) if k == 2 else Color.WHITE, tex, 0.8 if k == 1 else 0.65)
+		_block_mats[k].shader = load("res://shaders/barrier_flex.gdshader")
+	return _block_mats[k]
 
 ## One moulded HDPE unit, a metre long: sides that lean in, a softened lip, and a top whose rounded tongue
-## laps over the next block. A raised badge with a hand hole sits in the middle.
-static func block_mesh() -> ArrayMesh:
-	if _block:
-		return _block
+## laps over the next block. A raised badge with a hand hole sits in the middle. fine: cut up small, to dent.
+static func block_mesh(fine := false) -> ArrayMesh:
+	if _block.has(fine):
+		return _block[fine]
 	var s := SurfaceTool.new()
 	s.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var h := 0.47
@@ -179,8 +214,19 @@ static func block_mesh() -> ArrayMesh:
 			s.add_vertex(p[i])
 	var quad := func(a: Vector3, b: Vector3, c: Vector3, d: Vector3, u0: Vector2, u1: Vector2, col := Color.WHITE) -> void:
 		var t := [Vector2(u0.x, u1.y), Vector2(u1.x, u1.y), Vector2(u1.x, u0.y), Vector2(u0.x, u0.y)]
-		tri.call([a, c, b], [t[0], t[2], t[1]], col)
-		tri.call([a, d, c], [t[0], t[3], t[2]], col)
+		# a to b is the long way.
+		var nx := 14 if fine and (b - a).length() > 0.8 else 1
+		var ny := 5 if nx > 1 and (d - a).length() > 0.2 else 1
+		for ix in nx:
+			for iy in ny:
+				var p := []
+				var uv := []
+				for g: Vector2 in [Vector2(ix, iy), Vector2(ix + 1, iy), Vector2(ix + 1, iy + 1), Vector2(ix, iy + 1)]:
+					var w := Vector2(g.x / nx, g.y / ny)
+					p.append(a.lerp(b, w.x).lerp(d.lerp(c, w.x), w.y))
+					uv.append((t[0] as Vector2).lerp(t[1], w.x).lerp((t[3] as Vector2).lerp(t[2], w.x), w.y))
+				tri.call([p[0], p[2], p[1]], [uv[0], uv[2], uv[1]], col)
+				tri.call([p[0], p[3], p[2]], [uv[0], uv[3], uv[2]], col)
 	# Wall profile, half width against height.
 	var prof := [Vector2(0.24, 0.0), Vector2(0.222, h - 0.045), Vector2(0.214, h - 0.014), Vector2(0.196, h)]
 	var vs := [0.99, 0.12, 0.07, 0.03]
@@ -214,8 +260,8 @@ static func block_mesh() -> ArrayMesh:
 	ring.call(0.205, 0.082, h + 0.009, Color(0.80, 0.80, 0.80))
 	ring.call(0.190, 0.069, h + 0.0105, Color(1.0, 1.0, 1.0))
 	ring.call(0.085, 0.036, h + 0.012, Color(0.035, 0.032, 0.03))
-	_block = s.commit()
-	return _block
+	_block[fine] = s.commit()
+	return _block[fine]
 
 ## Turned shape from a profile of (radius, height); lug lifts every other segment into a tread bar.
 func _tyre(prof: Array, seg: int, lug := 0.0) -> ArrayMesh:

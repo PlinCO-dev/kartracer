@@ -58,6 +58,10 @@ func go() -> void:
 				# Both karts report a touch, on every frame it lasts: that is one knock.
 				var key := mini(q.body.get_instance_id(), o.get_instance_id()) ^ maxi(q.body.get_instance_id(), o.get_instance_id())
 				var now := Engine.get_physics_frames()
+				# The beginner drives into people without a look; that one is not on the rivals.
+				var other := field.filter(func(r): return r.body == o)
+				if other and (q.ai == null and other[0].at() > q.at() or other[0].ai == null and q.at() > other[0].at()):
+					return
 				if i > 40.0:
 					if now - int(touch.get(key, -999)) > 240: knocks[0] += 1
 					touch[key] = now)

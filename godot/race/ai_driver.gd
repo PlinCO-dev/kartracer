@@ -7,9 +7,9 @@ extends BotDriver
 ## over to AiWallRecovery when it has hit something.
 
 const MARGIN := 0.80            # a kart's middle stays this far off the walls
-const LONG := 2.0               # nose to tail
-const WIDE := 1.40              # side by side, wheels all but touching
-const STOP := 3.4               # braking it counts on, m/s2
+const LONG := 2.08              # nose to tail
+const WIDE := 1.44              # side by side, wheels all but touching
+const STOP := 2.7               # braking it counts on, m/s2
 ## name: pace, skill, nerve. Skill 1 repeats the same lap for ever; nerve 0 waits, 1 goes for every gap.
 const DRIVERS := {
 	"Rook": [1.0, 0.95, 0.75], "Juno": [0.975, 0.75, 1.0], "Pike": [0.99, 0.95, 0.35], "Vale": [0.96, 0.6, 0.9],
@@ -79,7 +79,7 @@ func think(dt: float) -> void:
 	_next_slip -= dt
 	_slip -= dt
 	if _next_slip < 0.0 and open > 14.0 and not starting:
-		_slip = lerpf(1.8, 0.8, skill)
+		_slip = lerpf(3.2, 1.8, skill)
 		_next_slip = lerpf(18.0, 75.0, skill)
 	var room := t.wall - MARGIN
 	# It steers at a point some way ahead, so that is where the room has to be.
@@ -91,20 +91,24 @@ func think(dt: float) -> void:
 	var front_gap := 1e9
 	cap = 99.0
 	var drift := _drift(k, t)
+	# On the inside of a bend there is less road between two karts than along the middle of it.
+	var bend := wrapf(t.heading((i + 4) % t.n) - t.heading((i - 2 + t.n) % t.n), -PI, PI) / (6.0 * t.ds)
 	for o in field:
 		if o == me or o.body.ghost:
 			continue
 		var ok := o.body.solver
 		var gap := wrapf(t.distance(ok.px, ok.py, ok.track_i) - here, -lap / 2.0, lap / 2.0)
+		if absf(gap) < 8.0:
+			gap *= clampf(1.0 - bend * (k.track_n + ok.track_n) / 2.0, 0.6, 1.3)
 		var reach := 6.0 + k.u * k.u / (2.0 * STOP)
-		if gap < -LONG - 2.5 or gap > reach:
+		if gap < -8.0 or gap > reach:
 			continue
 		var side := ok.track_n - k.track_n
 		var closing := k.u - ok.u
 		var soon := side + clampf((_drift(ok, t) - drift) * 0.35, -0.7, 0.7)
 		# A quicker rival has pulled out to pass, or I have just made a mistake: lift and let it go.
-		if o.ai and o.ai._mark == me and absf(side) > 1.0 and gap < 1.6 and gap > -5.0 and open > 2.0 and (_slip > 0.0 or o.ai.pace > pace + lerpf(0.0, 0.02, nerve)):
-			cap = minf(cap, maxf(t.line_v[i] * 0.72, ok.u - lerpf(2.6, 1.8, nerve)))
+		if o.ai and o.ai._mark == me and absf(side) > 1.0 and gap < 1.6 and gap > -8.0 and open > (8.0 if gap < -LONG else 2.0) and (_slip > 0.0 or o.ai.pace > pace + lerpf(0.0, 0.02, nerve)):
+			cap = minf(cap, maxf(t.line_v[i] * 0.72, ok.u - lerpf(2.2, 1.6, nerve)))
 		var space := WIDE + (0.30 if o.ai == null else 0.0) + lerpf(0.30, 0.12, nerve)
 		# Next to me, or about to be: that side is theirs.
 		if gap < LONG + 0.3 + maxf(0.0, closing) * 0.5 and gap > -LONG - 0.3 + minf(0.0, closing) * 0.5 and absf(side) > 0.75:
@@ -112,16 +116,17 @@ func think(dt: float) -> void:
 			if side > 0.0: hi = minf(hi, minf(ok.track_n, room) - space)
 			else: lo = maxf(lo, maxf(ok.track_n, -room) + space)
 			# Side by side with a bend coming: one of the two lets the other in, never both or neither.
-			if corner > 0.25 and not starting and absf(side) < 2.4 and not _stranded(o) and _yields(o, gap):
+			if corner > 0.35 and not starting and absf(side) < 2.4 and not _stranded(o) and _yields(o, gap):
 				cap = minf(cap, maxf(1.5, ok.u - 1.4))
 				boxed = true
 			continue
-		if gap <= 0.3:
+		# Pulled out far enough to go by: no reason to lift any more.
+		if gap <= 0.3 or o == _mark and absf(side) > WIDE:
 			continue
 		# In front, or both of us are headed for the same piece of road.
 		var merging := not starting and _join < 1.0 and gap < 6.0
 		if absf(side) < WIDE or absf(soon) < WIDE - 0.1 or merging:
-			var keep := LONG + 0.35 + k.u * lerpf(0.16, 0.05, nerve)
+			var keep := LONG + 0.50 + k.u * lerpf(0.16, 0.05, nerve)
 			if starting: keep += 0.4
 			# Behind a standing kart, stop with room to steer round it.
 			elif _stranded(o): keep += 1.6
@@ -142,7 +147,7 @@ func think(dt: float) -> void:
 		var ok := front.body.solver
 		boxed = boxed or cap < k.u + 0.5
 		var edge := t.line_v[i] * pace_now - ok.u
-		if _stranded(front) or _hold <= 0.0 and not yellow and front_gap < lerpf(4.5, 7.5, nerve) and edge > lerpf(1.1, -0.3, nerve) and open > lerpf(16.0, 7.0, nerve):
+		if _stranded(front) or front.ai and front.ai._slip > 0.0 and open > 5.0 and not yellow or _hold <= 0.0 and not yellow and front_gap < lerpf(4.5, 7.5, nerve) and edge > lerpf(1.1, -0.3, nerve) and open > lerpf(20.0, 11.0, nerve):
 			_side = _way_by(t, i, ok.track_n, front, room)
 			_mark = front if _side != 0.0 else null
 	if _side != 0.0:
@@ -152,7 +157,7 @@ func think(dt: float) -> void:
 		_stuck += dt
 		if gap < -LONG - 0.6 or gap > 12.0 or _mark.body.ghost:
 			_side = 0.0                    # by, or it got away
-		elif not _stranded(_mark) and (yellow or open <= 0.0 or _stuck > lerpf(2.5, 5.0, nerve)) or absf(want + t.line_o[i]) > room + 0.1:
+		elif not _stranded(_mark) and (yellow or open <= 0.0 or _stuck > lerpf(4.0, 8.0, nerve)) or absf(want + t.line_o[i]) > room + 0.1:
 			_side = 0.0
 			_hold = lerpf(4.0, 1.2, nerve)
 		if _side == 0.0:
@@ -160,6 +165,9 @@ func think(dt: float) -> void:
 			_mark = null
 	if _side == 0.0:
 		_stuck = 0.0
+		if _slip > 0.0 and open > 0.0:
+			# Runs wide while it sorts itself out, on the side it is on already.
+			want = signf(t.line_o[i]) * (room - 0.15) - t.line_o[i]
 	shift = move_toward(shift, want, dt * lerpf(1.3, 2.1, nerve) * (1.0 - 0.4 * corner))
 	shift += (1.0 - skill) * 0.10 * wobble * dt if _join >= 1.0 and want == 0.0 else 0.0
 	var raw := _raw(t, ahead)

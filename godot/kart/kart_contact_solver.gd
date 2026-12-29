@@ -58,13 +58,9 @@ func setup(spec: Dictionary, track: TrackData) -> void:
 	for c in get_children():
 		if c is CollisionShape3D:
 			c.free()
-	# One convex hull right round the bumpers, with cut corners so that it slides off seams.
-	var n: float = spec.nose - solver._b
-	var q: float = spec.tail + solver._b
-	var w: float = spec.half_w
-	var plan := [[n, 0.26], [n - 0.10, 0.44], [n - 0.36, w - 0.02], [0.0, w], [-q + 0.16, w], [-q + 0.03, w - 0.12], [-q, w - 0.28]]
+	# One convex hull right round the bodywork, as long and as wide as the kart that is drawn.
 	var pts := PackedVector3Array()
-	for p in plan:
+	for p: Array in spec.outline:
 		for s in [-1.0, 1.0]:
 			for y in [LOW, HIGH]:
 				pts.append(Vector3(p[0], y, p[1] * s))
@@ -197,6 +193,8 @@ func _contacts(state: PhysicsDirectBodyState3D) -> void:
 			peak_imp = maxf(peak_imp, push)
 			peak_slide = maxf(peak_slide, slide)
 			mat = "hdpe" if is_primary else "rubber_tire"
+			if other is BarrierBlock:
+				other.struck(push, pos, -flat)
 			hit_pos = pos
 			into_wall = -flat
 	if mat != "none":

@@ -1,8 +1,7 @@
 shader_type spatial;
 render_mode world_vertex_coords;
-// Moulded HDPE barrier: pebble grain, black rubber scuffs at kart height, and a dent where a kart
-// hits. The impact is given in world space, so barriers can share one material: only those within
-// impact_radius of the point move.
+// Moulded HDPE barrier: pebble grain, black rubber scuffs at kart height, and the dents karts leave.
+#include "dent.gdshaderinc"
 
 uniform vec3 base_color : source_color = vec3(0.8, 0.02, 0.02);
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
@@ -18,22 +17,16 @@ uniform float scuff_amount : hint_range(0.0, 1.0) = 0.75;
 uniform float rough_clean : hint_range(0.0, 1.0) = 0.35;
 uniform float rough_scuffed : hint_range(0.0, 1.0) = 0.78;
 
-group_uniforms impact;
-uniform vec3 impact_point = vec3(0.0);                // world space
-uniform vec3 impact_normal = vec3(0.0, 0.0, 1.0);     // world space, the way the plastic is pushed
-uniform float impact_magnitude = 0.0;                 // metres at the deepest point
-uniform float impact_radius : hint_range(0.05, 4.0) = 0.8;
-
 varying vec3 world_pos;
 varying vec3 world_normal;
 
+varying float bruise;
+
 void vertex() {
 	world_pos = VERTEX;  // before the dent, so the grain moves with the plastic
-	world_normal = normalize(NORMAL);
-	if (impact_magnitude > 0.0 && dot(impact_normal, impact_normal) > 0.0) {
-		float near = 1.0 - smoothstep(0.0, impact_radius, distance(VERTEX, impact_point));
-		VERTEX += normalize(impact_normal) * impact_magnitude * near;
-	}
+	vec3 n = normalize(NORMAL);
+	bruise = dent(MODEL_MATRIX, VERTEX, n);
+	world_normal = n;
 }
 
 float hash(vec2 p) {
@@ -75,10 +68,11 @@ void fragment() {
 			+ value_noise(vec2(along * 6.0 + 31.0, world_pos.y * 95.0)) * 0.4;
 	float patches = value_noise(vec2(along * 0.55, world_pos.x * 0.31 - world_pos.z * 0.47));
 	float scuff = height * smoothstep(0.30, 0.62, streaks * 0.65 + patches * 0.45) * (1.0 - w.y) * scuff_amount;
+	scuff = max(scuff, bruise * smoothstep(0.25, 0.6, streaks) * 0.8);
 
 	n = normalize(n + bump * grain_strength * mix(1.0, 0.5, scuff));
 	ALBEDO = mix(base_color * albedo, vec3(0.025), scuff);
-	AO = orm.r;
+	AO = orm.r * (1.0 - 0.5 * bruise);
 	ROUGHNESS = mix(rough_clean, rough_scuffed, scuff);
 	METALLIC = 0.0;
 	SPECULAR = 0.5;

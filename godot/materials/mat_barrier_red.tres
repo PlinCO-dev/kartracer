@@ -20,7 +20,3 @@ shader_parameter/scuff_high = null
 shader_parameter/scuff_amount = null
 shader_parameter/rough_clean = null
 shader_parameter/rough_scuffed = null
-shader_parameter/impact_point = null
-shader_parameter/impact_normal = null
-shader_parameter/impact_magnitude = null
-shader_parameter/impact_radius = null

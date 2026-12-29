@@ -11,6 +11,11 @@ const TWO_STROKE := 1
 ## Crank torque of an open 125 cc water-cooled two-stroke, N·m at 1000 rpm steps from 0 to 15000.
 const TORQUE_125: PackedFloat32Array = [0.0, 6.0, 8.5, 9.5, 10.5, 11.8, 13.4, 15.6, 17.8, 19.4, 20.4, 20.0, 18.2, 15.0, 10.5, 5.0]
 
+## Half the outline of the bodywork seen from above, nose first: metres ahead of the centre of mass, and
+## out to the side. Traced from the model with test/hulls.gd, which fails when a kart and its outline
+## part. A kart with other bodywork gets an "outline" of its own.
+const BUMPERS := [[1.131, 0.13], [1.089, 0.27], [1.007, 0.426], [0.918, 0.534], [0.772, 0.665], [-0.347, 0.693], [-0.573, 0.693], [-0.818, 0.665], [-0.856, 0.546], [-0.903, 0.15]]
+
 ## Set-ups by level of driver, as dial percentages. Average is what a new player starts with.
 const TIERS := {
 	"average": {"steering": 42.5, "grip": 52.5, "power": 130.0},
@@ -32,7 +37,7 @@ static func _chassis() -> Dictionary:
 		"r_f": 0.131, "r_r": 0.140,
 		"mu": 2.45, "axle_bind": 0.35, "front_grip": 0.83, "alpha_p_f": 0.135, "load_sens": 0.04, "alpha_p": 0.09, "kappa_p": 0.085,
 		"axle_i": 0.135, "brake_max": 430.0, "cda": 0.72, "roll_res": 0.017,
-		"half_w": 0.66, "nose": 1.05, "tail": 0.42,
+		"outline": BUMPERS,
 	}
 
 ## Centre of mass from the parts: a low chassis carrying a reclined driver.

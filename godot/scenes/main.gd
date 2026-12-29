@@ -8,7 +8,6 @@ var world: BarrierWorld
 var track_i := -1
 var env_node := WorldEnvironment.new()
 var baked_env: Environment          # what the karts reflect in the baked hall
-var flex := BarrierFlexManager.new()
 var racers: Array[Racer] = []
 var me: Racer                       # the player
 var solver: KartPhysicsSolver       # and their kart
@@ -46,13 +45,14 @@ const FEEL := {"steering": [0.0, 100.0, 2.5], "grip": [0.0, 100.0, 2.5], "power"
 var feel: Dictionary = KartSpecs.TIERS.average.duplicate()
 var _feel_l := {}
 const SAVE := "user://feel3.json"
+const SAVE_WALLS := "user://barriers.json"
+var barrier_kg: float = BarrierWorld.WEIGHT[3]
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		var p := a.split("=")
 		_args[p[0]] = p[1] if p.size() > 1 else "1"
 	menu.opt.track = clampi(int(_args.get("track", "0")), 0, GameMenu.TRACKS.size() - 1)
-	add_child(flex)
 	_light()
 	add_child(input)
 	add_child(audio)
@@ -86,9 +86,15 @@ func _ready() -> void:
 	input.order_pressed.connect(tower.toggle)
 	input.touch_mode.connect(func(_on: bool) -> void: _screens())
 	input.feel_step.connect(_feel)
+	menu.barrier.connect(_barrier_weight)
+	input.barrier_step.connect(func(d: float) -> void: _barrier_weight(barrier_kg + d))
 	menu.tier.connect(_tier)
 	menu.helmet.connect(func(k: int) -> void: view.set_helmet(k))
 	_load_feel()
+	if FileAccess.file_exists(SAVE_WALLS):
+		var kg := FileAccess.get_file_as_string(SAVE_WALLS)
+		if kg.is_valid_float():
+			_barrier_weight(float(kg), false)
 	_buttons()
 	get_window().focus_exited.connect(func() -> void:
 		if playing and not demo: _pause())
@@ -135,11 +141,9 @@ func _open(i: int) -> void:
 	hall.build(track)
 	world = BarrierWorld.new()
 	add_child(world)
+	world.weight = barrier_kg
 	world.build(track, hall)
 	hall.barriers()
-	flex.clear()
-	flex.materials = hall.dents
-	flex.single = hall.single_dents
 	var own := hall.environment()
 	env_node.environment = own if own else baked_env
 	sun.light_energy = hall.sun_energy()
@@ -225,6 +229,7 @@ func _buttons() -> void:
 				b.pressed.connect(func() -> void: _feel(d if q == "steering" else 0.0, d if q == "grip" else 0.0, d if q == "power" else 0.0))
 				row.add_child(b)
 		v.add_child(row)
+	v.add_child(menu.weight_slider(false))
 	ui.add_child(v)
 	ui.move_child(v, 2)
 	_feel(0, 0, 0)
@@ -254,6 +259,16 @@ func _feel(ds: float, dg: float, dp: float) -> void:
 		var f := FileAccess.open(SAVE, FileAccess.WRITE)
 		if f:
 			f.store_string(JSON.stringify(feel))
+
+## kg for each 2 m of barrier. Heavy ones hardly move and dent more; light ones are shoved aside.
+func _barrier_weight(kg: float, save := true) -> void:
+	barrier_kg = clampf(kg, BarrierWorld.WEIGHT[0], BarrierWorld.WEIGHT[1])
+	world.set_weight(barrier_kg)
+	menu.show_weight(barrier_kg)
+	if save:
+		var f := FileAccess.open(SAVE_WALLS, FileAccess.WRITE)
+		if f:
+			f.store_string(str(barrier_kg))
 
 func _load_feel() -> void:
 	var got := {}
@@ -322,7 +337,6 @@ func _racer(n: int) -> Racer:
 	var q := Racer.new()
 	add_child(q)
 	q.setup(n, track, kart_i)
-	q.body.barrier_impact.connect(flex.on_barrier_impact)
 	var snd := KartCollisionAudio.new()
 	snd.slot = n
 	snd.ear = cam
