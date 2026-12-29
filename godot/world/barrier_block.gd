@@ -25,6 +25,9 @@ var links: Array = []            # [neighbour, my end, its end], ends in body sp
 var look: MeshInstance3D         # its own mesh, once it has one
 var source: Variant              # what the hall draws it from
 var dents: Array[Vector4] = []   # along, height, depth, radius, in body space
+var wear: BarrierWear            # marks on it, once it has any
+var last := 0.0                  # BarrierWorld's clock when it was last touched
+var _rubs := {}                  # part of a kart -> [from, to, N s, slide m/s, tyre, seconds since, rows]
 var fresh := 0.0                 # seconds since the last blow, for the plastic springing back
 var changed := false
 var _quiet := 0
@@ -56,11 +59,49 @@ func moved() -> float:
 func put_back() -> void:
 	rest = Vector2.ZERO
 	rest_turn = 0.0
-	dents.clear()
+	clean()
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
 	global_transform = home
 	sleeping = true
+
+## No dents, no marks, and nothing left in memory of them.
+func clean() -> void:
+	dents.clear()
+	_rubs.clear()
+	wear = null
+
+## A kart is leaning on it. Called for every contact of every physics step. x: how far forward on the kart.
+func rubbed(kart: int, at: Vector3, push: float, slide: float, x: float) -> void:
+	if push < 0.2:
+		return
+	var z := (global_transform.affine_inverse() * at).z
+	var key := kart * 32 + int((x + 2.0) * 4.0)
+	var r: Array = _rubs.get(key, [])
+	if r.is_empty() or r[5] > 0.15 or absf(z - r[1]) > 0.5:
+		var tyre := x > -0.80 and x < -0.38
+		r = [z, z, 0.0, 0.0, tyre, 0.0, BarrierWear.rows(tyre, randi())]
+		_rubs[key] = r
+	r[1] = z
+	r[2] += push
+	r[3] = maxf(r[3], slide)
+	r[5] = 0.0
+	touched.emit(self)
+
+## Puts what has been rubbed since the last frame on the picture.
+func mark(dt: float) -> void:
+	for key in _rubs.keys():
+		var r: Array = _rubs[key]
+		if r[2] > 0.0:
+			if wear == null:
+				wear = BarrierWear.new()
+			wear.rub(r[0], r[1], r[2], r[3], r[6], r[4])
+			r[0] = r[1]
+			r[2] = 0.0
+			r[3] = 0.0
+		r[5] += dt
+		if r[5] > 0.3:
+			_rubs.erase(key)
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	var dt := state.step

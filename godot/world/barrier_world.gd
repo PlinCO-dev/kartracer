@@ -10,6 +10,8 @@ const SECONDARY := KartContactSolver.LAYER_SECONDARY_OBSTACLE
 const KART := KartContactSolver.LAYER_KART
 const LOW := KartContactSolver.LOW
 const HIGH := KartContactSolver.HIGH
+const WORN := 80                         # barriers that may be marked, dented or shoved at once
+const TIDY := 300.0                      # seconds after the last touch until a barrier is put right
 const WEIGHT := [10.0, 500.0, 10.0, 60.0]   # kg for each 2 m of wall: least, most, step, to begin with
 
 var track: TrackData
@@ -18,6 +20,9 @@ var hdpe := PhysicsMaterial.new()
 var rubber := PhysicsMaterial.new()
 var walls: Array[BarrierBlock] = []
 var weight: float = WEIGHT[3]
+var clock := 0.0
+var worn := {}                           # blocks that are not as new, the only ones that take up memory
+var _sweep := 0.0
 var _busy := {}                          # blocks whose looks are still changing
 var _tyres := {}                         # block -> tyres that lean on it
 var stacks: Array[RigidBody3D] = []
@@ -41,17 +46,56 @@ func build(t: TrackData, h: Hall) -> void:
 ## Put everything back where it stood, for a restart.
 func reset() -> void:
 	for w in walls:
-		w.put_back()
-		if w.look:
-			hall.mend(w.source, w.look)
-			w.look = null
-		for i in _tyres.get(w, []):
-			hall.shift_tyre(i, Vector3.ZERO)
+		_renew(w)
 	_busy.clear()
 	for b: RigidBody3D in homes:
 		b.linear_velocity = Vector3.ZERO
 		b.angular_velocity = Vector3.ZERO
 		b.global_transform = homes[b]
+
+## As new, and what was kept for its looks is let go.
+func _renew(w: BarrierBlock) -> void:
+	w.put_back()
+	if w.look:
+		hall.mend(w.source, w.look)
+		w.look = null
+	for i in _tyres.get(w, []):
+		hall.shift_tyre(i, Vector3.ZERO)
+	_tyres.erase(w)
+	_busy.erase(w)
+	worn.erase(w)
+
+## Now and then: barriers nobody has touched for a long time are put right, and when too many are worn, the
+## ones left alone the longest. Never in front of the camera or next to a kart. Shoved ones hang together,
+## so they go back together.
+func tidy() -> void:
+	var list := worn.keys()
+	list.sort_custom(func(a: BarrierBlock, b: BarrierBlock) -> bool: return a.last < b.last)
+	var karts := get_tree().get_nodes_in_group("kart")
+	var cam := get_viewport().get_camera_3d()
+	for w: BarrierBlock in list:
+		if not worn.has(w):
+			continue
+		var old := clock - w.last > TIDY
+		if not old and worn.size() <= WORN:
+			break
+		var group: Array[BarrierBlock] = [w]
+		var i := 0
+		while i < group.size():
+			for l in group[i].links:
+				var o: BarrierBlock = l[0]
+				if not group.has(o) and o.moved() > 0.002: group.append(o)
+			i += 1
+		if group.all(func(b: BarrierBlock) -> bool: return _can_renew(b, karts, cam, old)):
+			for b in group: _renew(b)
+
+func _can_renew(w: BarrierBlock, karts: Array, cam: Camera3D, old: bool) -> bool:
+	if not w.sleeping or clock - w.last < (TIDY if old else 10.0):
+		return false
+	var at := w.home.origin
+	if cam and cam.global_position.distance_to(at) < 45.0 and (cam.is_position_in_frustum(at) or cam.global_position.distance_to(at) < 5.0):
+		return false
+	return karts.all(func(k: Node3D) -> bool: return k.global_position.distance_to(at) > 6.0)
 
 func _static(layer: int, mat: PhysicsMaterial) -> StaticBody3D:
 	var b := StaticBody3D.new()
@@ -148,12 +192,20 @@ func _wall(from: Array, side: float, s0: float, s1: float) -> BarrierBlock:
 
 ## Looks follow the bodies. Only barriers that have been touched cost anything.
 func _process(dt: float) -> void:
+	clock += dt
+	_sweep += dt
+	if _sweep > 5.0:
+		_sweep = 0.0
+		tidy()
 	for w: BarrierBlock in _busy.keys():
 		w.fresh += dt
+		w.mark(dt)
+		if not w.sleeping: w.last = clock
 		if w.look == null:
-			if w.moved() < 0.002 and w.dents.is_empty():
+			if w.moved() < 0.002 and w.dents.is_empty() and w.wear == null:
 				if w.sleeping: _busy.erase(w)
 				continue
+			worn[w] = true
 			w.look = hall.loosen(w.source)
 			if w.look == null:             # nothing is drawn, as in some tests
 				_busy.erase(w)
@@ -167,12 +219,16 @@ func _process(dt: float) -> void:
 		for i in _tyres[w]:
 			hall.shift_tyre(i, w.global_position - w.home.origin)
 		var m: ShaderMaterial = w.look.material_override
+		if w.wear and w.wear.show(dt):
+			m.set_shader_parameter("wear_tex", w.wear.texture)
+			m.set_shader_parameter("wear_face", -signf((w.look.get_meta("at") as Transform3D).basis.z.x))
+			m.set_shader_parameter("wear_turn", signf((w.look.get_meta("at") as Transform3D).basis.x.z))
 		if w.changed:
 			w.changed = false
 			_show_dents(w, m)
 		var spring := 0.7 * exp(-w.fresh * 9.0) * cos(w.fresh * 38.0)
 		m.set_shader_parameter("dent_spring", spring if w.fresh < 0.6 else 0.0)
-		if w.sleeping and w.fresh > 0.7:
+		if w.sleeping and w.fresh > 0.7 and w._rubs.is_empty() and not (w.wear and w.wear.dirty):
 			_busy.erase(w)
 
 ## From the body's axes to the mesh's: the long side is x there, the thickness z.

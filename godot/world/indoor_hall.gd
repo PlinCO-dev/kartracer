@@ -99,6 +99,7 @@ func mend(b: Variant, m: MeshInstance3D) -> void:
 	m.material_override = _plain[b][0]
 	m.reparent(self)
 	m.global_transform = _plain[b][1]
+	_plain.erase(b)
 
 func tyres_by(_at: Vector3, _reach: float) -> PackedInt32Array:
 	return PackedInt32Array()

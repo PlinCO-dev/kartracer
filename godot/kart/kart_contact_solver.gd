@@ -51,6 +51,7 @@ func _init() -> void:
 
 func setup(spec: Dictionary, track: TrackData) -> void:
 	solver.setup(spec, track)
+	add_to_group("kart")
 	mass = solver._m
 	center_of_mass_mode = CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = Vector3(0, (LOW + HIGH) / 2, 0)
@@ -189,7 +190,11 @@ func _contacts(state: PhysicsDirectBodyState3D) -> void:
 				state.apply_impulse(-along.normalized() * push * 0.15, pos - state.transform.origin)
 			if push > 40.0 or slide > 0.5:
 				kart_collision.emit(push, slide, local, other)
-		elif push > peak_imp or slide > peak_slide:
+		else:
+			if other is BarrierBlock:
+				other.rubbed(solver.get_instance_id() & 0xffffff, pos, push, slide, lp.x)
+			if push <= peak_imp and slide <= peak_slide:
+				continue
 			peak_imp = maxf(peak_imp, push)
 			peak_slide = maxf(peak_slide, slide)
 			mat = "hdpe" if is_primary else "rubber_tire"
