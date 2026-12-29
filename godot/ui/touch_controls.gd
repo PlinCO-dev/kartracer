@@ -29,7 +29,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		if e.pressed:
 			if e.position.x < size.x * 0.5:
-				if _wheel_id < 0 and not input.tilt:
+				if _wheel_id < 0 and not input.tilting():
 					_wheel_id = e.index
 					_wheel_x = e.position.x
 			else:
@@ -75,7 +75,7 @@ func _process(dt: float) -> void:
 func _draw() -> void:
 	var u := _unit()
 	var ink := Color(1, 1, 1, 0.75)
-	if not input.tilt:
+	if not input.tilting():
 		var c := _wheel_c()
 		var a := input.touch_steer * 1.5
 		draw_circle(c, 23 * u, Color(0.05, 0.055, 0.06, 0.35))

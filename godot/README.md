@@ -16,7 +16,7 @@ It needs the 4.7 export templates. Serve the folder over http.
 | C, T, R, Esc | camera, tyre data, reset, menu |
 | Tab or M, L | marshal's map and log, order by position or best lap |
 
-Gamepads, racing wheels and touch work without set-up. In the menu, the d-pad or left stick moves, A picks, B or Start carries on. While driving, the right stick looks around: a light push pans, a firm one snaps to the left or right, down is the rear view (`core/look_around.gd`). Tilt steering needs a build outside a sandboxed web frame.
+Gamepads, racing wheels and touch work without set-up. In the menu, the d-pad or left stick moves, A picks, B or Start carries on. While driving, the right stick looks around: a light push pans, a firm one snaps to the left or right, down is the rear view (`core/look_around.gd`). On a touch screen the button with the steering wheel switches tilt steering on and off; the engine has no motion sensors in a browser, so `tools/shell.html` reads them. The page goes full screen on the first tap or key press, which is the soonest a browser allows (`core/full_screen.gd`).
 
 ## Where things are
 

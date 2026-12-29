@@ -22,10 +22,16 @@ var brake := 0.0
 var look := Vector2.ZERO     # right stick, down is positive
 var source := Source.NONE
 var help := true             # eases wheelspin and lock-up
-var tilt := false
+var tilt := false:
+	set(on):
+		tilt = on
+		tilt_ok = false
+		_tilt0 = 0.0
+		if _motion: _motion.want(on)
 var reverse := false
 var _back := 0.0
-var tilt_ok := false
+var tilt_ok := false         # the sensor has answered; until then the thumb wheel stays
+var _motion: JavaScriptObject   # the engine has no motion sensors in a browser, so the page reads them
 var touch_steer := 0.0       # written by the on-screen controls
 var touch_throttle := 0.0
 var touch_brake := 0.0
@@ -57,6 +63,8 @@ const BRAKE := [KEY_DOWN, KEY_S, KEY_SPACE]
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	touch_ui = DisplayServer.is_touchscreen_available()
+	if OS.has_feature("web"):
+		_motion = JavaScriptBridge.get_interface("KartTilt")
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
@@ -152,6 +160,20 @@ static func max_steer(k: KartPhysicsSolver) -> float:
 static func key_rate(k: KartPhysicsSolver, useful: float, base: float) -> float:
 	return base * k.response * lerpf(1.0, clampf(useful * 1.25, 0.75, 1.0), k.hold_on)
 
+## Tilt in radians, to the right positive, as a share of full lock: all of it at 30 degrees, nothing in
+## the first one and a half, so a phone held level goes straight.
+static func tilt_steer(roll: float) -> float:
+	return signf(roll) * clampf((absf(roll) - 0.026) * 2.0, 0.0, 1.0)
+
+## What tilt steering is waiting for: "", "ask" (the next tap asks for permission), "wait", "denied".
+func tilt_trouble() -> String:
+	if not tilt or tilt_ok:
+		return ""
+	return str(_motion.state()) if _motion else "wait"
+
+func tilting() -> bool:
+	return tilt and tilt_ok
+
 ## The steering dial on anything analogue. Low settings calm the middle and slow the hands, high ones
 ## bite early and follow the thumb at once. Neutral at 50 %.
 func _analogue(v: float, k: KartPhysicsSolver, dt: float) -> float:
@@ -210,14 +232,19 @@ func update(dt: float, k: KartPhysicsSolver) -> void:
 		_set_touch(false)
 
 	if tilt:
-		var g := Input.get_accelerometer()
-		if g.length() > 3.0:
+		var roll := INF
+		if _motion:
+			var r: Variant = _motion.roll()
+			if r != null: roll = float(r)
+		else:
+			var g := Input.get_accelerometer()
+			if g.length() > 3.0: roll = atan2(g.x, Vector2(g.y, g.z).length())
+		if roll != INF:
 			tilt_ok = true
-			var roll := atan2(g.x, Vector2(g.y, g.z).length())
-			_tilt0 = lerpf(_tilt0, clampf(roll * 1.9, -1.0, 1.0), minf(1.0, dt * 14.0))
+			_tilt0 = lerpf(_tilt0, tilt_steer(roll), minf(1.0, dt * 14.0))
 	match source:
 		Source.TOUCH, Source.TILT:
-			steer = _analogue(_tilt0 if tilt and tilt_ok else touch_steer, k, dt) * useful
+			steer = _analogue(_tilt0 if tilting() else touch_steer, k, dt) * useful
 		Source.PAD:
 			steer = _analogue(pad_s, k, dt) * useful
 		Source.WHEEL:

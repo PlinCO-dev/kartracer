@@ -2,22 +2,49 @@
 <html lang="en"><head><meta charset="utf-8"><title>Kartracer</title>
 <meta name="claude:search" content="Kartracer, an indoor go-kart driving simulator you play in the browser. Pick an electric or 125 cc two-stroke kart and lap a twelve-turn hall track from the driver's eyes, a chase camera or above. Real kart physics with a lifting inside wheel, tyre data, engine and tyre sound, keyboard, gamepad, wheel or touch controls.">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="manifest" href="game.webmanifest"><link rel="icon" href="index.icon.png"><link rel="apple-touch-icon" href="index.apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#101114">
 <style>
+#say{display:none;position:absolute;left:50%;bottom:18%;transform:translateX(-50%);max-width:min(420px,84vw);padding:12px 18px;border-radius:8px;background:#f0d312;color:#141518;text-align:center;pointer-events:none}
 html,body{margin:0;height:100%;background:#101114;color:#f2f2ee;overflow:hidden;touch-action:none;font:600 18px/1.4 "Arial Narrow",system-ui,sans-serif;-webkit-user-select:none;user-select:none}
 #canvas{position:absolute;inset:0;width:100%;height:100%;display:block;outline:none}
 #load{position:absolute;inset:0;display:grid;align-content:center;justify-items:center;gap:14px;background:#101114;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);text-align:center}
 #load b{font-size:44px;line-height:1;color:#f0d312;font-style:italic}#bar{width:min(320px,70vw);height:8px;background:#2a2c31;border-radius:4px;overflow:hidden}#bar i{display:block;height:100%;width:0;background:#f0d312}
 #turn{display:none;position:absolute;left:0;right:0;bottom:12px;text-align:center;pointer-events:none;text-shadow:0 1px 3px #000}@media(orientation:portrait) and (max-width:600px){#turn{display:block}}
 </style></head><body>
-<canvas id="canvas" tabindex="0"></canvas><div id="turn">Turn your phone sideways to drive</div>
+<canvas id="canvas" tabindex="0"></canvas><div id="say" role="status"></div><div id="turn">Turn your phone sideways to drive</div>
 <div id="load"><b>Kartracer</b><div id="bar"><i></i></div><span id="msg">Loading</span></div>
 <script src="graph.js"></script><script src="index.js"></script>
 <script>
 // The feel dials, kept in this browser. Written at once, so the last change always survives a reload.
+// Full screen and motion sensors. Browsers only allow either from inside a tap or a key press, so both wait for one.
+{
+const root = document.documentElement, ask = root.requestFullscreen || root.webkitRequestFullscreen, now = () => document.fullscreenElement || document.webkitFullscreenElement, app = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone === true;
+let first = true, entered = -1e9, timer = 0;
+const say = (t) => { const s = document.getElementById('say'); s.textContent = t; s.style.display = 'block'; clearTimeout(timer); timer = setTimeout(() => { s.style.display = 'none'; }, 6000); };
+// Held sideways, so that steering by tilt does not turn the picture round.
+const enter = () => { entered = performance.now(); return Promise.resolve(ask.call(root, { navigationUI: 'hide' })).then(() => { try { return screen.orientation.lock('landscape').catch(() => {}); } catch {} }); };
+window.KartScreen = { changed: null, full: () => !!now() || app, toggle() {
+  if (performance.now() - entered < 1000) return;      // this very tap has just done it
+  if (now()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+  else if (ask) enter().catch(() => say('The browser did not allow full screen. Tap the button again.'));
+  else if (!app) say('This browser has no full screen for games. On an iPhone, tap Share, then Add to Home Screen, and open the game from there.'); } };
+for (const e of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(e, () => window.KartScreen.changed && window.KartScreen.changed());
+const M = window.DeviceOrientationEvent, must = !!(M && M.requestPermission);
+let want = false, allowed = !must, denied = false, asking = false, up = null;
+const heard = (e) => { if (e.beta === null || e.gamma === null) return; const b = e.beta * Math.PI / 180, g = e.gamma * Math.PI / 180; up = [-Math.cos(b) * Math.sin(g), Math.sin(b)]; };   // which way is up, along the phone's own short and long sides
+const permit = (tap) => { if (!want || allowed || denied || asking) return; asking = true; M.requestPermission().then((r) => { allowed = r === 'granted'; denied = !allowed && tap; if (allowed) listen(); }, () => {}).finally(() => { asking = false; }); };
+const listen = () => { removeEventListener('deviceorientation', heard); if (want && allowed) addEventListener('deviceorientation', heard); };
+window.KartTilt = { want(on) { want = !!on; up = null; listen(); if (navigator.userActivation && navigator.userActivation.isActive) permit(false); }, state: () => denied ? 'denied' : allowed ? 'wait' : 'ask',
+  // How far the picture is turned to the right, in radians, however the phone is held. Null until the sensor answers.
+  roll() { if (!up) return null; const a = ((screen.orientation ? screen.orientation.angle : window.orientation) || 0) * Math.PI / 180; return Math.asin(Math.max(-1, Math.min(1, up[1] * Math.sin(a) - up[0] * Math.cos(a)))); } };
+const gesture = (e) => { if (e.type === 'keydown' && (e.key === 'Escape' || e.repeat)) return; permit(true); if (first && ask && !app) { first = false; if (!now()) enter().catch(() => { first = true; entered = -1e9; }); } };
+for (const e of ['touchend', 'pointerup', 'click', 'keydown']) addEventListener(e, gesture, true);
+}
 window.KartFeel = { save(s, g, p) { try { localStorage.setItem('kart.feel3', s + ',' + g + ',' + p); } catch {} }, load() { try { return localStorage.getItem('kart.feel3') || ''; } catch { return ''; } } };
 {
 // The engine is one 35 MB file, shipped in parts. Hand them to the engine as a single stream.
-const parts = {"index.wasm": ["wasm-0.bin", "wasm-1.bin"], "index.pck": ["pck-0.bin", "pck-1.bin"]}, total = 60476699, real = window.fetch.bind(window), bar = document.querySelector('#bar i'), msg = document.getElementById('msg'), box = document.getElementById('load'), canvas = document.getElementById('canvas');
+const parts = {"index.wasm": ["wasm-0.bin", "wasm-1.bin"], "index.pck": ["pck-0.bin", "pck-1.bin"]}, total = 60483903, real = window.fetch.bind(window), bar = document.querySelector('#bar i'), msg = document.getElementById('msg'), box = document.getElementById('load'), canvas = document.getElementById('canvas');
 let got = 0; const seen = (n) => { got += n; const p = Math.min(1, got / total); bar.style.width = p * 100 + '%'; msg.textContent = p < 1 ? 'Loading ' + Math.round(p * 100) + '%' : 'Getting the graphics ready. The first start can take a minute.'; };
 // One part. If the connection drops, ask again and skip what has already been handed on.
 const part = async (u, give) => { let sent = 0; for (let n = 0; ; n++) { try { const r = await real(u); if (!r.ok) throw new Error(u + ' ' + r.status); const s = r.body.getReader(); let at = 0; for (;;) { const { done, value } = await s.read(); if (done) return; const skip = Math.min(value.length, Math.max(0, sent - at)); at += value.length; if (skip < value.length) { sent = at; give(value.subarray(skip)); n = 0; } } } catch (e) { if (n >= 5) throw e; await new Promise((k) => setTimeout(k, 500 * 2 ** n)); } } };

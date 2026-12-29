@@ -6,6 +6,8 @@ signal go
 signal tier(name: String)
 signal helmet(kind: int)
 signal barrier(kg: float)
+signal full_screen
+signal tilt(on: bool)
 const TRACKS := [["Indoor 350", "indoor350", "Indoor, 350 m"], ["Home Twelve", "home12", "Indoor, 313 m"]]   # name, data file, note
 const LAPS := [5, 10, 20, 0]
 var opt := {"track": 0, "kart": 0, "helmet": 0, "floor": 0, "wheel": 0, "rivals": 2, "laps": 1, "help": true, "line": false, "tilt": false, "sound": true}
@@ -17,6 +19,9 @@ var _title: Label
 var _note: Label
 var _where: Label
 var _hint: Label
+var full: Button               # full screen, beside the title
+var _touch := false
+var _trouble := ""
 var _helmet: Button
 var _paused := false
 var _weights: Array = []       # [label, slider] here and beside the track
@@ -56,11 +61,19 @@ func _pick(txt: String, big := false) -> Button:
 	b.add_theme_stylebox_override("focus", ring)
 	return b
 
+## A picture on a button, alone or before its text.
+func icon(b: Button, name: String) -> Button:
+	b.icon = load("res://assets/ui/%s.svg" % name)
+	b.add_theme_constant_override("icon_max_width", 28)
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER if b.text == "" else HORIZONTAL_ALIGNMENT_LEFT
+	return b
+
 func _paint(b: Button, on: bool) -> void:
 	for st in ["normal", "hover", "pressed"]:
 		b.add_theme_stylebox_override(st, _style((YE if st == "normal" else YE.lightened(0.15)) if on else (Color("#2a2c31") if st == "normal" else Color("#3a3d43"))))
 	for st in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		b.add_theme_color_override(st, Color("#141518") if on else Color("#f2f2ee"))
+		b.add_theme_color_override(st.replace("font", "icon").replace("icon_color", "icon_normal_color"), Color("#141518") if on else Color("#f2f2ee"))
 
 func _label(txt: String, fs: int, c: Color, w := "600") -> Label:
 	var l := Label.new()
@@ -102,7 +115,18 @@ func _ready() -> void:
 	v.add_theme_constant_override("separation", 10)
 	_panel.add_child(v)
 	_title = _label("Kartracer", 52, YE, "900")
-	v.add_child(_title)
+	_title.size_flags_horizontal = SIZE_EXPAND_FILL
+	var top := HBoxContainer.new()
+	top.add_child(_title)
+	full = icon(_pick(""), "full")
+	full.size_flags_horizontal = SIZE_SHRINK_END
+	full.size_flags_vertical = SIZE_SHRINK_CENTER
+	full.custom_minimum_size = Vector2(60, 52)
+	full.tooltip_text = "Full screen"
+	full.pressed.connect(func() -> void: full_screen.emit())
+	_paint(full, false)
+	top.add_child(full)
+	v.add_child(top)
 	_where = _label("", 20, Color(1, 1, 1, 0.75))
 	v.add_child(_where)
 	_choice(v, "track", TRACKS.map(func(t: Array) -> String: return t[0]))
@@ -139,7 +163,9 @@ func _ready() -> void:
 		var b := _pick(q[1])
 		b.pressed.connect(func() -> void:
 			opt[q[0]] = not opt[q[0]]
+			if q[0] == "tilt": tilt.emit(opt.tilt)
 			refresh())
+		if q[0] == "tilt": icon(b, "wheel")
 		h.add_child(b)
 		_btns[q[0]] = b
 	for n: String in KartSpecs.TIERS:
@@ -180,8 +206,25 @@ func set_mode(paused: bool, touch: bool, over := false) -> void:
 	_paused = paused
 	_title.text = "Race over" if over else "Paused" if paused else "Kartracer"
 	_go.text = "Race again" if over else "Carry on" if paused else "Drive"
-	_hint.text = "Left thumb steers. Slide up a pedal for more. Hold Brake when stopped to reverse" if touch else "Arrows or WASD drive. C camera, M map, L order, T tyre data, R back on track, Esc pause. Hold brake to reverse. Keys 1 2 steering, 3 4 grip, 5 6 power, 7 8 barrier weight"
+	_touch = touch
+	_tell()
 	_btns.tilt.visible = touch
+
+func _tell() -> void:
+	if not _touch:
+		_hint.text = "Arrows or WASD drive. C camera, M map, L order, T tyre data, R back on track, Esc pause. Hold brake to reverse. Keys 1 2 steering, 3 4 grip, 5 6 power, 7 8 barrier weight"
+	elif _trouble == "denied":
+		_hint.text = "The browser has blocked the motion sensors, so your left thumb steers. Allow motion for this site, then reload"
+	elif opt.tilt:
+		_hint.text = "Hold the phone level and turn it like a steering wheel. Slide up a pedal for more. Hold Brake when stopped to reverse"
+	else:
+		_hint.text = "Left thumb steers. Slide up a pedal for more. Hold Brake when stopped to reverse"
+
+## Why tilt does not steer yet, from KartInputProvider.tilt_trouble().
+func tilt_trouble(why: String) -> void:
+	if why != _trouble:
+		_trouble = why
+		_tell()
 
 ## Lit while the dials match the tier. Pressing it puts them back.
 func show_tier(feel: Dictionary) -> void:
@@ -245,6 +288,7 @@ func refresh() -> void:
 			_paint(_btns[k][i], opt[k] == i)
 	for k in ["help", "line", "tilt", "sound"]:
 		_paint(_btns[k], opt[k])
+	_tell()
 	_paint(_go, true)
 	var sp: Dictionary = KartSpecs.all()[opt.kart]
 	_note.text = "%s. Kart %d kg, driver %d kg" % [sp.note, sp.mass_kart, sp.mass_driver]

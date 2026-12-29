@@ -1,0 +1,1 @@
+{ "name": "Kartracer", "short_name": "Kartracer", "start_url": "./", "scope": "./", "display": "fullscreen", "orientation": "landscape", "background_color": "#101114", "theme_color": "#101114", "icons": [{ "src": "index.icon.png", "sizes": "any", "type": "image/png" }, { "src": "index.apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }] }

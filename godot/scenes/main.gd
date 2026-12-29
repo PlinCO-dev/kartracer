@@ -29,6 +29,9 @@ var banner := MarshalBanner.new()
 var marshal := MarshalOverlay.new()
 var touch := TouchControls.new()
 var menu := GameMenu.new()
+var full := FullScreen.new()
+var _full_b: Button
+var _tilt_b: Button
 var mode := Cam.EYES
 var playing := false
 var started := false
@@ -94,6 +97,9 @@ func _ready() -> void:
 	menu.barrier.connect(_barrier_weight)
 	input.barrier_step.connect(func(d: float) -> void: _barrier_weight(barrier_kg + d))
 	menu.tier.connect(_tier)
+	menu.full_screen.connect(full.toggle)
+	menu.tilt.connect(_tilt)
+	full.changed.connect(_show_full)
 	menu.helmet.connect(func(k: int) -> void: view.set_helmet(k))
 	_load_feel()
 	if FileAccess.file_exists(SAVE_WALLS):
@@ -204,6 +210,22 @@ func _buttons() -> void:
 		b.modulate.a = 0.88
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(b)
+	# Pictures only, to keep the row short: tilt steering (touch screens) and full screen.
+	_tilt_b = menu.icon(menu._btn(""), "wheel")
+	_tilt_b.tooltip_text = "Tilt to steer"
+	_tilt_b.pressed.connect(func() -> void:
+		menu.opt.tilt = not menu.opt.tilt
+		_tilt(menu.opt.tilt)
+		menu.refresh())
+	_full_b = menu.icon(menu._btn(""), "full")
+	_full_b.tooltip_text = "Full screen"
+	_full_b.pressed.connect(full.toggle)
+	for b: Button in [_tilt_b, _full_b]:
+		b.custom_minimum_size.x = 60
+		b.modulate.a = 0.88
+		menu._paint(b, false)
+		h.add_child(b)
+	_show_full()
 	var v := VBoxContainer.new()
 	v.name = "Bar"
 	bar = v
@@ -239,6 +261,14 @@ func _buttons() -> void:
 	ui.add_child(v)
 	ui.move_child(v, 2)
 	_feel(0, 0, 0)
+
+func _show_full() -> void:
+	for b: Button in [menu.full, _full_b]:
+		menu.icon(b, "window" if full.on() else "full")
+
+func _tilt(on: bool) -> void:
+	if input.tilt != on: input.tilt = on
+	menu._paint(_tilt_b, on)
 
 func _tier(n: String) -> void:
 	var t: Dictionary = KartSpecs.TIERS[n]
@@ -303,12 +333,13 @@ func _screens() -> void:
 	tower.small = input.touch_ui
 	if not playing: marshal.visible = false
 	touch.visible = playing and input.touch_ui
+	_tilt_b.visible = input.touch_ui
 	ui.get_node("Bar").visible = playing
 	menu.set_mode(started, input.touch_ui, director.finished.has(me))
 
 func _apply() -> void:
 	input.help = menu.opt.help
-	input.tilt = menu.opt.tilt
+	_tilt(menu.opt.tilt)
 	audio.on = menu.opt.sound
 	hall.line_mesh.visible = menu.opt.line
 	view.set_wheel(menu.opt.wheel)
@@ -483,6 +514,7 @@ func _process(dt: float) -> void:
 	view.set_ghost(me.body.ghost and mode != Cam.EYES)
 	view.set_dash(int(round(solver.speed() * 3.6)), Hud.time_text(me.lap), int(solver.rpm()))
 	_move_camera(dt)
+	if menu.visible: menu.tilt_trouble(input.tilt_trouble())
 	if _args.has("probe") and OS.has_feature("web"):
 		JavaScriptBridge.get_interface("window").set("kartJson", JSON.stringify({"v": solver.u, "steer": solver.steer, "wheel": rad_to_deg(solver.wheel_a), "thr": solver.throttle, "brk": solver.brake, "load": Array(solver.load), "slip": Array(solver.slip_raw), "src": input.source, "touch": input.touch_ui, "playing": playing, "steering": solver.steering_pct, "grip": solver.grip_pct, "power": solver.power_pct, "count": _count, "fps": Engine.get_frames_per_second(), "cpu": Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, "phys": Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, "karts": racers.size(), "order": tower.order().map(func(q): return q.title), "log": director.log, "best": me.best, "at": racers.map(func(q): return snappedf(q.progress(), 0.1)), "rpm": solver.rpm(), "regrips": view.rig.regrips}))
 

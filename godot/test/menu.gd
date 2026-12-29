@@ -57,6 +57,16 @@ func _run() -> void:
 		if b.is_visible_in_tree() and b not in seen: missed.append(b.text)
 	check(missed.is_empty() and seen.size() > 10, "d-pad reaches all %d buttons %s" % [seen.size(), missed])
 
+	# Tilt steering: level is straight, 30 degrees is full lock, and the thumb wheel stays until a sensor answers.
+	var st := KartInputProvider.tilt_steer
+	check(st.call(0.0) == 0.0 and st.call(0.02) == 0.0 and is_equal_approx(st.call(0.6), 1.0) and is_equal_approx(st.call(-0.6), -1.0) and st.call(0.2) > 0.3 and st.call(0.2) < 0.4, "tilt angle to steering")
+	menu.set_mode(false, true)
+	menu._btns.tilt.pressed.emit()
+	check(main.input.tilt and not main.input.tilting() and menu.opt.tilt, "tilt switched on, thumb wheel kept without a sensor")
+	menu._btns.tilt.pressed.emit()
+	check(not main.input.tilt, "tilt switched off")
+	menu.set_mode(false, false)
+
 	menu._go.grab_focus()
 	await stick(JOY_AXIS_LEFT_Y, -1.0)
 	check(at() != menu._go and menu.is_ancestor_of(at()), "left stick moves")
