@@ -43,6 +43,7 @@ const ARM_K := 62.0             # N m per radian the arms put up
 const ARM_C := 1.75
 const HAND_SLOW := 6.1086524   # fastest the arms turn the wheel: 350 degrees a second at 0 % steering
 const HAND_FAST := 7.8539816   # and 450 at 100 %
+const ARM_A := 110.0           # and how hard, rad/s2: about 0.07 s from still to full speed
 const ARM_W := 24.0            # how briskly they start and stop that movement, rad/s, critically damped
 
 # Steering column.
@@ -340,7 +341,7 @@ func _column() -> void:
 	# The arms ease into a movement, run at a human top speed, and ease out of it.
 	var top := lerpf(HAND_SLOW, HAND_FAST, steering_pct * 0.01)
 	var was := arm_v
-	arm_v = clampf(arm_v + (ARM_W * ARM_W * (want - arm_target) - 2.0 * ARM_W * arm_v) * H, -top, top)
+	arm_v = clampf(arm_v + clampf(ARM_W * ARM_W * (want - arm_target) - 2.0 * ARM_W * arm_v, -ARM_A, ARM_A) * H, -top, top)
 	arm_target += arm_v * H
 	var sat := steer_torque / _steer_ratio
 	# Kicks: front tyres on ridges, joints and rough paint. Phase follows distance, so a kerb
