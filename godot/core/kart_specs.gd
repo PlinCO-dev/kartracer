@@ -14,17 +14,22 @@ static func _chassis() -> Dictionary:
 	return {
 		"mass_kart": 82.0, "mass_driver": 74.0, "mass_torso": 38.0,
 		"wheelbase": 1.05, "front_share": 0.42, "track_f": 1.06, "track_r": 1.18,
-		"cg_h": 0.255, "torso_h": 0.44,
+		"cg_kart": 0.14, "cg_driver": 0.31, "torso_h": 0.42,
 		"izz": 21.0, "ixx_f": 4.2, "ixx_r": 7.6, "iyy": 17.0,
 		"tyre_k": 92000.0, "tyre_c": 1150.0,      # vertical stiffness and damping of a 1 bar slick
 		"frame_k": 9800.0, "frame_c": 46.0,       # torsion between front and rear frame, N·m/rad
-		"caster": 0.33, "scrub": 0.155, "kpi": 0.19,
+		"caster": 0.33, "scrub": 0.10, "kpi": 0.19,
 		"steer_max": 0.40, "ackermann": 0.32,
 		"r_f": 0.131, "r_r": 0.140,
-		"mu": 2.45, "front_grip": 0.75, "alpha_p_f": 0.135, "load_sens": 0.04, "alpha_p": 0.09, "kappa_p": 0.085,
+		"mu": 2.45, "axle_bind": 0.35, "front_grip": 0.83, "alpha_p_f": 0.135, "load_sens": 0.04, "alpha_p": 0.09, "kappa_p": 0.085,
 		"axle_i": 0.135, "brake_max": 430.0, "cda": 0.72, "roll_res": 0.017,
 		"half_w": 0.66, "nose": 1.05, "tail": 0.42,
 	}
+
+## Centre of mass from the parts: a low chassis carrying a reclined driver.
+static func _weigh(s: Dictionary) -> Dictionary:
+	s["cg_h"] = (s.mass_kart * s.cg_kart + s.mass_driver * s.cg_driver) / (s.mass_kart + s.mass_driver)
+	return s
 
 static func electric() -> Dictionary:
 	var s := _chassis()
@@ -34,7 +39,7 @@ static func electric() -> Dictionary:
 		"motor_torque": 30.0, "motor_power": 15000.0, "motor_rpm": 8000.0, "motor_j": 0.0042,
 		"ratio": 4.6, "regen": 5.0, "eff": 0.95,
 	}, true)
-	return s
+	return _weigh(s)
 
 static func two_stroke() -> Dictionary:
 	var s := _chassis()
@@ -44,4 +49,4 @@ static func two_stroke() -> Dictionary:
 		"engine_j": 0.0031, "idle": 2600.0, "limit": 14200.0, "clutch_on": 4200.0, "clutch_max": 34.0,
 		"drag0": 1.1, "drag1": 0.0026, "ratio": 8.1, "eff": 0.94,
 	}, true)
-	return s
+	return _weigh(s)

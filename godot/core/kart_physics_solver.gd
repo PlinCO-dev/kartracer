@@ -63,6 +63,7 @@ var hold_on := 0.0       # 0 pure tyres, 1 no slide
 var lat_max := 1.78      # what the kart can corner at, g
 var response := 1.0      # speed of every steering reaction, 1 at 50 %
 var _mu_scale := 1.0
+var _jack_on := 1.0
 var _touch := 0.0        # time left since the last barrier contact
 var _side := 0.0         # cornering force supplied by the hold, m/s2
 
@@ -181,6 +182,7 @@ var _cmax := 0.0
 var _d0 := 0.0
 var _d1 := 0.0
 var _mfb := 0.0
+var _bind := 1.0
 var _n0 := 0.0
 var _curve := PackedFloat64Array()
 var _x := PackedFloat64Array([0, 0, 0, 0])
@@ -247,6 +249,7 @@ func setup(s: Dictionary, t: TrackData = null) -> void:
 		_d0 = s.drag0
 		_d1 = s.drag1
 		_curve = PackedFloat64Array(KartSpecs.TORQUE_125)
+	_bind = s.axle_bind
 	_mfb = tan(PI / (2.0 * MF_C))
 	_n0 = _m * G * 0.25
 	_x[FL] = _a
@@ -411,6 +414,12 @@ func step() -> void:
 	# Vertical: four unilateral tyre springs under a twisting frame.
 	var jk := _jack * sin(delta) if use_jacking else 0.0
 	var jk0 := _jack0 * (1.0 - cos(delta)) if use_jacking else 0.0
+	# The steering's levering effect fades as the inside rear runs out of weight to give, because the
+	# frame flexes instead of carrying the wheel up.
+	var spare := clampf((minf(load[RL], load[RR]) - 25.0) / 150.0, 0.0, 1.0)
+	_jack_on += (spare - _jack_on) * 0.12
+	jk *= _jack_on
+	jk0 *= _jack_on
 	var fz := 0.0
 	var mp := 0.0
 	var mrf := 0.0
@@ -454,7 +463,9 @@ func step() -> void:
 			# A contact patch is some 15 cm long, so grip changes over that length, not at once.
 			grip[i] += (track.grip_at(cx, cy) - grip[i]) * 0.3
 			surface[i] = track.surface_at(cx, cy)
-		var vx := u - r * _y[i]
+		# Rear tyres share one axle. Their soft sidewalls wind up and take part of the difference in
+		# path length before the tread has to slide.
+		var vx := u - r * _y[i] * (1.0 if i < 2 else _bind)
 		var vy := v + r * _x[i]
 		if i < 2:
 			var ca := cos(angle[i])
@@ -521,13 +532,18 @@ func step() -> void:
 	# centre of mass, so leaning out loads the outside tyres.
 	var mt := _mt * G
 	var ml := -_h * (sf_y + _m * clampf(_side, -9.0, 9.0) * 0.5) * (1.0 - 0.2 * hold_on) + mt * lean_y - _mt * (_ht - _h) * ay * 0.35
+	# With the mass this low the inside tyres go light but stay on the floor. The last few percent of
+	# weight can never be levered off them, whatever a slide or a barrier does to the kart.
+	var tip := 0.78 * _m * G * absf(_y[RR])
+	ml = clampf(ml, -tip, tip)
 	var twist := 0.0
 	if use_flex:
 		twist = _kf * (roll_f - roll_r) + _cf * (roll_fv - roll_rv)
 	else:
 		twist = 60000.0 * (roll_f - roll_r) + 90.0 * (roll_fv - roll_rv)
 	heave_v += (fz / _m - G) * H
-	pitch_v += (mp - _h * sf_x + mt * lean_x) / _iyy * H
+	var squat := clampf(-_h * sf_x + mt * lean_x, -0.5 * _m * G * _b, 0.5 * _m * G * _a)
+	pitch_v += (mp + squat) / _iyy * H
 	roll_fv += (mrf + ml * 0.36 - twist) / _ixf * H
 	roll_rv += (mrr + ml * 0.64 + twist) / _ixr * H
 	heave += heave_v * H

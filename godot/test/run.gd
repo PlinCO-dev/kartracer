@@ -61,13 +61,13 @@ func _init() -> void:
 		for st in [0.25, 0.4, 0.6, 1.0]:
 			var a := corner(kart(0), st, sp)
 			print("     v %4.1f  steer %.2f  got %.1f m/s  %.2f g  radius %.1f m  inside rear %4.0f N, %4.1f mm up  beta %.1f deg" % [sp, st, a.u, a.ay / 9.81, a.u / a.r, a.rr, a.gap * 1000, rad_to_deg(atan(a.beta / a.u))])
-	var c1 := corner(kart(0), 0.6, 9.0)
-	ok(c1.gap > 0.0005 and c1.rr < 30, "inside rear lifts clear of the floor in a hard corner", "%.1f mm" % (c1.gap * 1000))
+	var c1 := corner(kart(0), 1.0, 9.0)
+	ok(c1.rr < 200 and c1.gap == 0.0, "hard corner: inside rear goes light but stays on the floor", "%.0f N left of 483" % c1.rr)
 	var kn := kart(0)
 	kn.use_jacking = false
 	var c2 := corner(kn, 0.8, 5.0)
 	var c3 := corner(kart(0), 0.8, 5.0)
-	ok(c3.r > c2.r * 1.02, "without the lift the solid axle binds and the kart pushes wide", "radius %.2f m with, %.2f m without" % [c3.u / c3.r, c2.u / c2.r])
+	ok(c3.r > c2.r * 1.01, "without that lightening the solid axle binds and the kart pushes wide", "radius %.2f m with, %.2f m without" % [c3.u / c3.r, c2.u / c2.r])
 	print("Feel dials")
 	var slips: Array[float] = []
 	var gees: Array[float] = []
@@ -215,12 +215,14 @@ func _init() -> void:
 		var lift := 0
 		var prev := 0
 		var peak := 0.0
+		var most_up := 0.0
 		for j in 240 * 200:
 			if j % 4 == 0:
 				bot.drive(k, track)
 				k.steer = bot.steer; k.throttle = bot.throttle; k.brake = bot.brake
 			k.step()
 			peak = maxf(peak, absf(k.ay))
+			most_up = maxf(most_up, maxf(maxf(k.gap[0], k.gap[1]), maxf(k.gap[2], k.gap[3])))
 			if k.gap[2] > 0.0005 or k.gap[3] > 0.0005: lift += 1
 			if k.hit > 0.4: hits += 1; hard = maxf(hard, k.hit)
 			k.hit = 0.0
@@ -228,6 +230,7 @@ func _init() -> void:
 				laps.append(j / 240.0 - last); last = j / 240.0
 				if laps.size() == 5: break
 			prev = k.track_i
+		ok(most_up < 0.003, "all four tyres stay down for five laps", "highest %.1f mm" % (most_up * 1000))
 		ok(laps.size() == 5 and hits == 0, k.spec.name, "%s  contacts %d (%.1f)  peak %.2f g  inside rear up %.0f%% of the time  temps %s" % [str(laps.map(func(q): return snappedf(q, 0.01))), hits, hard, peak / 9.81, 100.0 * lift / (last * 240), str(Array(k.temp).map(func(q): return int(q)))])
 	print("%d failed" % fails)
 	quit(1 if fails else 0)

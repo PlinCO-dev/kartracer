@@ -80,6 +80,7 @@ func _ready() -> void:
 	v.add_child(_label("Home Twelve, indoor, 313 m", 20, Color(1, 1, 1, 0.75)))
 	_choice(v, "kart", ["Volt 15 electric", "Stroker 125"])
 	_note = _label("", 18, Color(1, 1, 1, 0.75))
+	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_note)
 	_choice(v, "floor", ["Sealed concrete", "Grippy asphalt"])
 	var h := GridContainer.new()
@@ -115,7 +116,8 @@ func refresh() -> void:
 	for k in ["help", "line", "tilt", "sound"]:
 		_paint(_btns[k], opt[k])
 	_paint(_go, true)
-	_note.text = KartSpecs.all()[opt.kart].note
+	var sp: Dictionary = KartSpecs.all()[opt.kart]
+	_note.text = "%s. Kart %d kg, driver %d kg" % [sp.note, sp.mass_kart, sp.mass_driver]
 
 func _process(_d: float) -> void:
 	# One column that always fits: scales down on short phone screens.
