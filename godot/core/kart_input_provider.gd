@@ -18,6 +18,8 @@ var brake := 0.0
 var source := Source.NONE
 var help := true             # eases wheelspin and lock-up
 var tilt := false
+var reverse := false
+var _back := 0.0
 var tilt_ok := false
 var touch_steer := 0.0       # written by the on-screen controls
 var touch_throttle := 0.0
@@ -114,11 +116,11 @@ static func stick(v: float, dead := 0.10, curve := 1.5) -> float:
 func update(dt: float, k: KartPhysicsSolver) -> void:
 	var sp := absf(k.u)
 	# Past this angle the front tyres only scrub, so keys and thumbs stop here.
-	var useful := clampf((1.05 * 15.5 / maxf(sp * sp, 1.0) + 0.135) / 0.47, 0.3, 1.0)
+	var useful := clampf((1.05 * 13.5 / maxf(sp * sp, 1.0) + 0.115) / k._smax, 0.25, 1.0)
 	# Keyboard: ramped so a tap is a small correction and a hold is a full corner.
 	var want := (_any(STEER_R) - _any(STEER_L)) * useful
-	var rate := 3.6 if signf(want) == signf(_ks) or _ks == 0.0 else 8.0
-	_ks = move_toward(_ks, want, (rate if want != 0.0 else 6.0) * dt)
+	var rate := 1.7 if signf(want) == signf(_ks) or _ks == 0.0 else 4.0
+	_ks = move_toward(_ks, want, (rate if want != 0.0 else 2.4) * dt)
 	_kt = move_toward(_kt, _any(GAS), (5.0 if _any(GAS) > 0.0 else 12.0) * dt)
 	_kb = move_toward(_kb, _any(BRAKE), (4.0 if _any(BRAKE) > 0.0 else 14.0) * dt)
 
@@ -169,15 +171,30 @@ func update(dt: float, k: KartPhysicsSolver) -> void:
 			steer = pad_s
 		_:
 			steer = _ks
+	# Held brake at a standstill backs the kart off a barrier.
+	_back = _back + dt if absf(k.u) < 0.6 + 1.6 * float(reverse) and maxf(_kb, maxf(pad_b, touch_brake)) > 0.5 and maxf(_kt, maxf(pad_t, touch_throttle)) < 0.1 else 0.0
+	reverse = _back > 0.35
 	throttle = maxf(_kt, maxf(pad_t, touch_throttle))
 	brake = maxf(_kb, maxf(pad_b, touch_brake))
 	# A resting foot on the brake must not kill the drive.
 	if brake < 0.06:
 		brake = 0.0
+	if reverse:
+		throttle = -0.45
+		brake = 0.0
+		return
 	if help:
-		var spin := maxf(k.slip[2] if k.load[2] > 1.0 else 0.0, k.slip[3] if k.load[3] > 1.0 else 0.0)
+		# Catch the tail: if the kart turns more than the wheels ask for, wind some lock off.
+		var delta := steer * k._smax
+		var turn := k.u * delta / (1.05 + 0.0052 * k.u * k.u)
+		var excess := k.r - turn
+		if absf(k.u) > 3.0 and excess * signf(k.r) > 0.45:
+			steer = clampf(steer - clampf((excess - 0.45 * signf(k.r)) * 0.28, -0.6, 0.6), -1.0, 1.0)
+		# Judge by the tyres that carry the kart. The inside one is meant to be light and slipping.
+		var sl := k.load[2] * k.load[2] + k.load[3] * k.load[3] + 1.0
+		var spin := (k.slip[2] * k.load[2] * k.load[2] + k.slip[3] * k.load[3] * k.load[3]) / sl
 		if throttle > 0.0 and brake == 0.0:
-			throttle *= clampf(1.0 - (spin - 0.85) * 0.75, 0.12, 1.0)
+			throttle *= clampf(1.0 - (spin - 0.52) * 1.1, 0.12, 1.0)
 		if brake > 0.0:
 			# Hold the rear tyres near their peak instead of letting the axle stop.
 			brake *= clampf(1.0 - (spin - 0.8) * 0.8, 0.22, 1.0) * lerpf(1.0, 0.72, absf(steer))

@@ -23,8 +23,9 @@ const FL := 0
 const FR := 1
 const RL := 2
 const RR := 3
-const MF_C := 1.5
+const MF_C := 1.40
 const T_AMB := 24.0
+const T_START := 55.0      # out of the tyre warmers
 const T_OPT := 78.0
 
 # Controls, written by the owner each frame.
@@ -41,7 +42,7 @@ const OVERLOCK := 0.6981317     # 40 more for catching a slide
 const COLUMN_I := 0.036         # wheel, column and front wheels seen from the rim, kg m2
 const ARM_K := 62.0             # N m per radian the arms put up
 const ARM_C := 1.75
-const HAND_SPEED := 15.0        # fastest a driver turns the wheel, rad/s
+const HAND_SPEED := 8.5        # fastest a driver turns the wheel, rad/s
 
 # Steering column.
 var wheel_a := 0.0
@@ -284,6 +285,7 @@ func place(x: float, y: float, heading: float, speed := 0.0) -> void:
 	for i in 4:
 		load[i] = _sag[i] * _kt
 		slip[i] = 0.0
+		temp[i] = T_START
 	if track:
 		track_i = track.nearest(px, py)
 
@@ -350,7 +352,7 @@ func _mf(s: float) -> float:
 
 func _heat_grip(t: float) -> float:
 	var d := (t - T_OPT) / (62.0 if t < T_OPT else 48.0)
-	return maxf(0.72, 1.0 - 0.15 * d * d)
+	return maxf(0.72, 1.0 - 0.09 * d * d)
 
 ## Combined-slip tyre force in the wheel's own axes. Results in _tfx, _tfy, _slope.
 func _tyre(i: int, n: float, vlong: float, vlat: float, wr: float) -> void:
@@ -365,6 +367,8 @@ func _tyre(i: int, n: float, vlong: float, vlat: float, wr: float) -> void:
 	var mu := (_mu_f if i < 2 else _mu) * grip[i] * clampf(1.0 - _ls * (n / _n0 - 1.0), 0.75, 1.15)
 	if use_heat:
 		mu *= _heat_grip(temp[i])
+	# A tyre dragged along without turning smears its surface and holds less.
+	mu *= 1.0 - 0.13 * clampf((absf(kx) - 3.0) / 5.0, 0.0, 1.0)
 	var peak := mu * n
 	var f := _mfb * MF_C if s < 1e-4 else _mf(s) / s
 	_tfx = peak * f * kx
@@ -513,7 +517,12 @@ func _drive(rear_x: float, rear_k: float) -> void:
 	var inertia := _iax
 	var t_ax := 0.0
 	clutch_slip = 0.0
-	if _kind == KartSpecs.ELECTRIC:
+	if throttle < 0.0:
+		# Reverse: a slow, gentle drive on either kart, for backing out of trouble.
+		engine_w = maxf(_idle, 0.0)
+		drive_torque = throttle * 20.0
+		t_ax = throttle * 170.0 * clampf(1.0 + axle_w * _rr / 1.8, 0.0, 1.0)
+	elif _kind == KartSpecs.ELECTRIC:
 		engine_w = axle_w * _ratio
 		var w := absf(engine_w)
 		var t := minf(_tq, _pw / maxf(w, 1.0)) * clampf((_wmax - w) / (_wmax * 0.05), 0.0, 1.0) * throttle
@@ -591,7 +600,7 @@ func _barriers() -> void:
 			hit = -vn
 			hit_x = wx
 			hit_y = wy
-		var ft := -clampf(vt * 900.0, -0.2 * f, 0.2 * f)
+		var ft := -clampf(vt * 900.0, -0.11 * f, 0.11 * f)
 		rub = maxf(rub, absf(vt))
 		var jx := (nx * f + tx * ft) * H
 		var jy := (ny * f + ty * ft) * H
@@ -602,7 +611,13 @@ func _barriers() -> void:
 		u += (ch * ix + sh * iy) / _m
 		v += (-sh * ix + ch * iy) / _m
 		r += iz / _izz
-		_jolt = clampf(_jolt + iz * 0.9, -60.0, 60.0)
+		# Pods and bumpers are long and smooth and the blocks give, so a side touch is spread along
+		# the kart: it soaks up the swing and lays a glancing kart along the wall, not into it.
+		var off := wrapf(yaw - track.heading(track_i), -PI, PI)
+		r -= r * minf(1.0, 16.0 * H)
+		if absf(off) < 1.25 and off * track_n > 0.0:
+			r -= off * 70.0 * H * maxf(clampf(u / 6.0, 0.0, 1.0), 0.3 * maxf(throttle, 0.0))
+		_jolt = clampf(_jolt + iz * 0.4, -14.0, 14.0)
 
 ## Total kinetic energy, for the tests.
 func energy() -> float:

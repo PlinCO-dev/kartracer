@@ -2,7 +2,6 @@ class_name KartView
 extends Node3D
 ## Draws one kart and driver from the solver's state. Kart space: x forward, y up, z right.
 
-const TILT := 0.46
 const RF := 0.131
 const RR := 0.140
 var rig := DriverRig.new()
@@ -73,6 +72,10 @@ func build(kind: int) -> void:
 	fit = JSON.parse_string(FileAccess.get_file_as_string("res://assets/driver_fit.json"))
 	eye = DriverRig._v(fit.eye)
 	add_child(body)
+	var seat := Node3D.new()
+	seat.name = "SeatMountPoint"
+	seat.position = DriverRig._v(fit.hip)
+	body.add_child(seat)
 	var src: Node = load("res://assets/kart.glb").instantiate()
 	_dress(src)
 	var take := func(n: String, to: Node3D) -> Node3D:
@@ -86,7 +89,7 @@ func build(kind: int) -> void:
 	stroke = take.call("TwoStroke", body)
 	set_kind(kind)
 	column.position = DriverRig._v(fit.wheel)
-	column.basis = Basis(Vector3(0, 0, 1), Vector3(sin(TILT), cos(TILT), 0), Vector3(-cos(TILT), sin(TILT), 0))
+	column.basis = Basis(Vector3(0, 0, 1), Vector3(sin(fit.tilt), cos(fit.tilt), 0), Vector3(-cos(fit.tilt), sin(fit.tilt), 0))
 	body.add_child(column)
 	column.add_child(spin)
 	take.call("SteeringWheel", spin)
@@ -209,6 +212,8 @@ func _driver() -> void:
 	att.call("FootL", boot.duplicate())
 	att.call("FootR", boot.duplicate())
 	rig.setup(fit, sk, Quaternion(column.basis))
+	var h: int = rig.idx.Head
+	eye = rig.at[h] + rig.ab[h] * Vector3(0.115, 0.098, 0)
 	src.queue_free()
 
 ## Fingers. Closed on the rim they breathe with the load; in the air they open.

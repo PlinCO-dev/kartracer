@@ -10,17 +10,18 @@ const ELBOW := Vector2(6, 148)
 const KNEE := Vector2(6, 140)
 const FLEX := 70.0             # wrist flexion and extension
 const DEVIATE := 25.0          # wrist radial and ulnar deviation
-const ROLL := 0.62             # how far a closed hand may roll round the tube
-const WRIST_AT := Vector3(0.036, -0.012, 0.076)   # wrist in rim space, right hand
+const ROLL := 0.8             # how far a closed hand may roll round the tube
+const WRIST_AT := Vector3(0.036, -0.015, 0.0755)   # wrist in rim space, right hand
 const REGRIP_AT := 2.0071286   # 115 degrees
 const REGRIP_TIME := 0.12
 const CLAVICLE := 30.0
 const SHOULDER := 118.0
 const HIP := 100.0
-const REST_HIPS := 0.34906585
-const REST_LUMBAR := 0.41887902
-const REST_THORAX := 0.22689280
-const REST_HEAD := 0.05235988
+# Low and reclined: pelvis 34 degrees back, spine 38 easing to 34, head carried upright.
+const REST_HIPS := 0.59341195
+const REST_LUMBAR := 0.66322512
+const REST_THORAX := 0.59341195
+const REST_HEAD := 0.13962634
 const REST_FOOT := 1.06465084
 const REST_PRESS := 0.36651914
 
@@ -71,10 +72,14 @@ var targets: Array[Node3D] = []                  # LeftHandIKTarget, RightHandIK
 var ease := PackedFloat32Array([0.0, 0.0])      # fingers eased while the hand is turned
 var _tilt := PackedFloat32Array([0.0, 0.0])
 static var EASE: Array = JSON.parse_string(FileAccess.get_file_as_string("res://assets/hand_fit.json")).tilt_open
+var _twist0: Array[float] = [INF, INF]
 var _mt := 0.0
 var _from := 0.0
 var _to := 0.0
-var _swivel := PackedFloat32Array([0.0, 0.0])
+var _swivel := PackedFloat32Array([1.1, 1.1])   # elbow angle round the shoulder-wrist line
+var _wheel := 0.0
+var twist := PackedFloat32Array([0.0, 0.0])        # hand roll about the forearm, radians
+const TWIST_SHARE := 0.6
 var _groll := PackedFloat32Array([0.0, 0.0])
 var info := {"hand": 0.0, "heel": 0.0, "flex": 0.0, "dev": 0.0, "rib": 9.0, "elbow_y": 9.0, "elbow_min": 999.0, "elbow_max": 0.0, "knee_min": 999.0, "knee_max": 0.0, "hips": 0.0}
 var lean := Vector2.ZERO       # torso movement: x to the right, y forward, metres
@@ -121,6 +126,8 @@ func setup(f: Dictionary, s: Skeleton3D, rest := Quaternion.IDENTITY) -> void:
 		at.append(Vector3.ZERO)
 		bone.append(s.find_bone(b.name) if s else -1)
 	for i in 80:
+		if i == 60:
+			_twist0 = [INF, INF]
 		update(0.016, rest, 0, 0, 0, 0, 0, 0, 0, 0)
 	reset_info()
 	_rest_thorax = at[idx.Neck]
@@ -224,7 +231,7 @@ func _arm(k: int, sd: float, dt: float, wheel_q: Quaternion, iT: int) -> void:
 	fr.origin += Vector3(0, 0, 0.085) * open[k] + fr.basis.x * sd * 0.03 * open[k]
 	# A hand turned on the rim eases its fingers and lifts its palm just enough to stay outside the
 	# tube. The amounts come from the sculpting tool, which measures the real glove surface.
-	var ti := clampf(absf(_tilt[k]) / 5.0, 0.0, 6.99)
+	var ti := clampf(absf(_tilt[k]) / 5.0, 0.0, 11.99)
 	var t0: Array = EASE[int(ti)]
 	var t1: Array = EASE[int(ti) + 1]
 	ease[k] = lerpf(t0[0], t1[0], ti - int(ti))
@@ -252,10 +259,14 @@ func _arm(k: int, sd: float, dt: float, wheel_q: Quaternion, iT: int) -> void:
 			break
 		a += 3.0
 	var bone_dir := (tgt - at[up]).normalized()
+	# Pole target: about 30 cm out from the ribs and a little below the shoulder line. The arm that
+	# pushes the wheel (outside of the turn) flares up and out for leverage; the one that pulls tucks
+	# down towards the hip.
+	var turn := clampf(_wheel / 1.75, -1.0, 1.0) * sd
+	var rest := 1.10 + (0.20 * -turn if turn < 0.0 else -0.42 * turn)
 	for q in 5:
-		var sw := clampf(_swivel[k] + (q - 2) * 0.5 * span, -0.75, 1.3)
-		# Zero hangs down and out; positive lifts the elbow outwards.
-		var pole := Vector3(-0.15, -cos(sw + 0.75), sd * sin(sw + 0.75))
+		var sw := clampf(_swivel[k] + (q - 2) * 0.5 * span, rest - 0.5, rest + 0.28)
+		var pole := Vector3(-0.12, -cos(sw), sd * sin(sw))
 		var flex := _solve(at[up], tgt, U, FO, pole, ELBOW)
 		var f := hb.inverse() * (_end - _mid).normalized()
 		# Bend at the wrist about the rim, then the sideways part.
@@ -265,7 +276,7 @@ func _arm(k: int, sd: float, dt: float, wheel_q: Quaternion, iT: int) -> void:
 		var fe := rad_to_deg(ang + roll)
 		var dv := rad_to_deg(asin(clampf(along.y, -1, 1)) - asin(clampf(f.y, -1, 1)))
 		var gap := _rib_gap(_mid)
-		var cost := maxf(0.0, absf(fe) - FLEX * 0.8) * 0.12 + maxf(0.0, absf(dv) - DEVIATE * 0.6) * 0.3 + maxf(0.0, 0.07 - gap) * 120.0 + absf(sw - 0.25) * 0.8 + maxf(0.0, _mid.y - at[up].y + 0.06) * 20.0
+		var cost := maxf(0.0, absf(fe) - FLEX * 0.8) * 0.12 + maxf(0.0, absf(dv) - DEVIATE * 0.6) * 0.3 + maxf(0.0, 0.07 - gap) * 120.0 + absf(sw - rest) * 1.1 + maxf(0.0, _mid.y - at[up].y + 0.06) * 20.0
 		if cost < best:
 			best = cost
 			b_mid = _mid
@@ -294,6 +305,20 @@ func _arm(k: int, sd: float, dt: float, wheel_q: Quaternion, iT: int) -> void:
 	at[fo] = _mid
 	at[ha] = _end
 	ab[ha] = ab[fo]
+	# Radius over ulna: the forearm carries most of the hand's roll along its length, so the sleeve
+	# twists evenly instead of pinching at the wrist.
+	var tw: int = idx["ForearmTwist" + n]
+	var axis := (_end - _mid).normalized()
+	var out := grip_b.x * sd
+	out = (out - axis * out.dot(axis)).normalized()
+	var ref := ab[fo] * Vector3.BACK * sd
+	twist[k] = ref.signed_angle_to(out, axis)
+	if is_inf(_twist0[k]):
+		_twist0[k] = twist[k]
+	twist[k] = wrapf(twist[k] - _twist0[k], -PI, PI)
+	at[tw] = ab[fo] * off[tw] + at[fo]
+	ab[tw] = Quaternion(axis, clampf(twist[k], -1.9, 1.9) * TWIST_SHARE) * ab[fo]
+	info["twist"] = maxf(info.get("twist", 0.0), absf(twist[k]))
 	if open[k] < 0.02:
 		info.hand = maxf(info.hand, _end.distance_to(wrist))
 	info.elbow_min = minf(info.elbow_min, fl)
@@ -334,6 +359,7 @@ func update(dt: float, wheel_q: Quaternion, wheel_a: float, torque: float, throt
 	info.hips = bp
 	var pull := clampf(absf(lat) * 0.42 + absf(torque) / 26.0, 0.0, 1.0)
 	tension = lerpf(tension, pull, 1.0 - exp(-dt * 14.0))
+	_wheel = wheel_a
 	_shuffle(dt, wheel_a)
 	for k in 2:
 		var sd := -1.0 if k == 0 else 1.0

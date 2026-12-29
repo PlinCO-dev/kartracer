@@ -68,7 +68,8 @@ def body(p):
     for s in (-1, 1):
         a = arm(p, s); r = np.linalg.norm(p - AT['UpperArm' + S(s)], axis=-1); d = su(d, a, .003 + .045 * np.exp(-(r / .11) ** 2))
         l = leg(p, s); r = np.linalg.norm(p - AT['Thigh' + S(s)], axis=-1); d = su(d, l, .003 + .05 * np.exp(-(r / .14) ** 2))
-    return d - .0045
+    d = d - .0045; fl = .080 - p[..., 1] + .5 * np.maximum(p[..., 0] + .02, 0) * -1    # sat on: the seat pan flattens whatever would go through it
+    return -su(-d, -fl, .02)
 
 def march(f, lo, hi, h, cut=None):
     n = [int(np.ceil((b - a) / h)) + 1 for a, b in zip(lo, hi)]; g = np.empty(n, np.float32); y, z = np.meshgrid(lo[1] + np.arange(n[1]) * h, lo[2] + np.arange(n[2]) * h, indexing='ij')
@@ -84,7 +85,7 @@ def smooth(v, t, x, n):
     return x
 
 # ---- body mesh. Sleeves stop inside the gloves, legs inside the boots, neck inside the collar.
-v, n, t = march(body, (-.62, -.02, -.42), (.72, .80, .42), .0105)
+v, n, t = march(body, (-.78, -.02, -.52), (.80, .84, .52), .0105)
 def keep(c):
     k = np.ones(len(c), bool)
     for s in 'LR':
@@ -95,10 +96,13 @@ t = t[keep(v[t].mean(1))]; u, inv = np.unique(t, return_inverse=True); v, n, t =
 # ---- skin weights: nearest bone and its neighbours, then relaxed over the surface
 names = [b['name'] for b in fit['bones']]; ends = {'Hips': (P('Hips', 0, -.05, 0), P('Hips', 0, .04, 0), .12), 'Lumbar': (P('Lumbar', 0, .05, 0), P('Lumbar', 0, .10, 0), .11), 'Thorax': (P('Thorax', 0, .05, 0), P('Thorax', 0, .24, 0), .13), 'Neck': (P('Neck', 0, 0, 0), P('Neck', 0, .08, 0), .05), 'Head': (P('Head', 0, .06, 0), P('Head', 0, .1, 0), .03)}
 for s, q in (('L', -1), ('R', 1)): ends.update({'Clavicle' + s: (P('Thorax', .0, fit['l2'], q * .05), AT['UpperArm' + s] + (AT['Clavicle' + s] - AT['UpperArm' + s]) * .25, .05), 'UpperArm' + s: (AT['UpperArm' + s], AT['ForeArm' + s], .052), 'ForeArm' + s: (AT['ForeArm' + s], AT['Hand' + s], .044), 'Hand' + s: (AT['Hand' + s], AT['Hand' + s] + V(.001, 0, 0), .0), 'Thigh' + s: (AT['Thigh' + s] + (AT['Shank' + s] - AT['Thigh' + s]) * .12, AT['Shank' + s], .078), 'Shank' + s: (AT['Shank' + s], AT['Foot' + s], .055), 'Foot' + s: (AT['Foot' + s], AT['Foot' + s] + V(.001, 0, 0), .0)})
+for q_ in ('ForearmTwistL', 'ForearmTwistR'): ends[q_] = (V(0, 0, 0), V(.001, 0, 0), -9.0)
 D = np.stack([seg(v, *map(np.asarray, ends[q][:2]))[1] - ends[q][2] for q in names], 1); dom = D.argmin(1); par = [names.index(b['parent']) if b['parent'] else -1 for b in fit['bones']]; adj = np.eye(len(names), dtype=bool)
 for i, p_ in enumerate(par):
     if p_ >= 0: adj[i, p_] = adj[p_, i] = True
 W = np.exp(-np.maximum(D - D[np.arange(len(v)), dom][:, None], 0) / .016) * adj[dom]; W /= W.sum(1, keepdims=True); W = smooth(v, t, W, 14)
+for s_ in 'LR':  # the sleeve hands its roll over gradually: none at the elbow, all of the twist bone by the cuff
+    i_, j_ = names.index('ForeArm' + s_), names.index('ForearmTwist' + s_); h_ = names.index('Hand' + s_); k_ = sm(.12, .92, seg(v, AT['ForeArm' + s_], AT['Hand' + s_])[0]); m_ = W[:, i_] + W[:, h_]; W[:, h_] = 0; W[:, j_] = m_ * k_; W[:, i_] = m_ * (1 - k_)
 o = np.argsort(-W, 1)[:, :4]; ww = np.take_along_axis(W, o, 1); ww /= ww.sum(1, keepdims=True)
 
 # ---- suit panels, stored as signed distances so that the shader draws crisp seams at any range
@@ -111,14 +115,14 @@ for s, q in (('L', -1), ('R', 1)):
     for (a, b, lift, th) in ((AT['UpperArm' + s], AT['ForeArm' + s], .9, .012), (AT['ForeArm' + s], AT['Hand' + s], .9, .012), (AT['Thigh' + s], AT['Shank' + s], .5, .026), (AT['Shank' + s], AT['Foot' + s], .5, .02)):
         ax = (b - a) / np.linalg.norm(b - a); pr = v - a; tt = pr @ ax; pr = pr - tt[:, None] * ax; w = V(0, lift, q); w = w - (w @ ax) * ax; w /= np.linalg.norm(w); i_ = ({0: 'UpperArm', 1: 'ForeArm', 2: 'Thigh', 3: 'Shank'}[[(AT['UpperArm' + s] is a), (AT['ForeArm' + s] is a), (AT['Thigh' + s] is a), (AT['Shank' + s] is a)].index(True)] + s); f1 += FW[i_] * (pr @ w - th)
 TL = (v - AT['Thorax']) @ R['Thorax']; LL = (v - AT['Lumbar']) @ R['Lumbar']; wt = 1 - sum(FW[k + s] for k in ('UpperArm', 'ForeArm', 'Thigh', 'Shank') for s in 'LR')
-f1 += np.clip(wt, 0, 1) * (np.abs(TL[:, 2]) - (.118 - .10 * np.clip(TL[:, 1] - .17, 0, .2) * 0)); F[:, 0] = f1                                   # blue: outer sleeves, flanks, outer legs
+f1 += np.clip(wt, 0, 1) * (np.abs(TL[:, 2]) - (.118 - .10 * np.clip(TL[:, 1] - .17, 0, .2) * 0)); f1 += sum(.045 * np.exp(-(np.linalg.norm(v - AT['ForeArm' + s_] - R['UpperArm' + s_] @ V(-.03, 0, 0), axis=1) / .05) ** 2) for s_ in 'LR'); F[:, 0] = f1                                   # blue: outer sleeves, flanks, outer legs
 F[:, 1] = np.where(part < 2, TL[:, 1] - (.205 - .55 * np.abs(TL[:, 2]) * sm(-.06, .05, TL[:, 0])) - .5 * sum(FW[k_ + s_] for k_ in ('UpperArm', 'ForeArm') for s_ in 'LR'), -.2)                         # light yoke over the shoulders
 F[:, 2] = np.where(part == 0, .019 - np.abs(LL[:, 1] - .015), -.2)                                                                                      # belt
 F[:, 3] = np.maximum.reduce([.03 - np.linalg.norm(v - AT[k + s], axis=1) if k == 'Hand' else .048 - np.linalg.norm(v - (AT['Shank' + s] + R['Shank' + s] @ V(.05, 0, 0)), axis=1) for k in ('Hand', 'Shank') for s in 'LR'] + [np.where(part == 0, .0045 - np.abs(TL[:, 2]), -.2) * (TL[:, 0] > 0) - .2 * (TL[:, 0] <= 0)])  # knee pads, cuffs, zip
 
 # ---- hands, in rim space at three o'clock: x away from the hub, y along the rim, z to the driver.
 # 24 bones a side: wrist, three for the thumb, and metacarpal, three phalanges and a pad per finger.
-RIM_R, TUBE = .15, .0165; WR = V(.036, -.012, .076); FORE = V(*fit['fore'][1]); BACK = -FORE   # BACK runs from the wrist up the arm
+RIM_R, TUBE = .15, .0165; WR = V(.036, -.015, .0755); FORE = V(*fit['fore'][1]); BACK = -FORE   # BACK runs from the wrist up the arm
 def warp(p, sg=1): q = np.array(p, np.float64); q[..., 0] += sg * (-(q[..., 1] ** 2) / (2 * RIM_R)); return q        # the rim is curved, so is the grasp
 FIN = [('Index', .0305, .0106), ('Middle', .0088, .0112), ('Ring', -.0130, .0108), ('Little', -.0330, .0096)]; HB, HP = ['Wrist'], [WR]; Hpar = [-1]; caps = {'Wrist': (WR, WR + BACK * .05, .030)}
 def bone(n, at, par_): HB.append(n); HP.append(at); Hpar.append(HB.index(par_))
@@ -148,7 +152,7 @@ for i in MC:
     for j in MC: hadj[i, j] = True
     hadj[i, 1] = hadj[1, i] = True
 HW = np.exp(-np.maximum(HD - HD[np.arange(len(hv)), hd_][:, None], 0) / .0045) * hadj[hd_]; HW /= HW.sum(1, keepdims=True); HW = smooth(hv, ht, HW, 6)
-back = hq[:, 0] - .040; HF = np.stack([np.minimum(back, .0045 - np.abs(hq[:, 2] - .030 - .35 * np.abs(hq[:, 1] + .002))), .004 - np.abs((hq - WR) @ BACK - .066), (hq - WR) @ BACK - .034, np.minimum(np.hypot(hq[:, 0], hq[:, 2]) * -1 + TUBE + .006, .05)], 1)
+back = hq[:, 0] - .040; HF = np.stack([np.minimum(back, .0045 - np.abs(hq[:, 2] - .030 - .35 * np.abs(hq[:, 1] + .002))), .0035 - np.abs((hq - WR) @ BACK - .058), (hq - WR) @ BACK - .034, np.minimum(np.hypot(hq[:, 0], hq[:, 2]) * -1 + TUBE + .006, .05)], 1)
 # Tendons stand out on the back of the hand when it grips hard.
 ten = sum(np.exp(-(seg(hq, caps[n_ + 'Metacarpal'][0] + V(.012, 0, 0), FQ[n_][0][0] + V(.010, 0, 0))[1] / .0045) ** 2) for n_ in FQ); HM = hn * (.0016 * ten * sm(.036, .044, hq[:, 0]))[:, None]
 # How far a tilted hand must open to stay out of the tube, checked on the real skinned surface.
@@ -160,15 +164,15 @@ def pose(o_):
     return sum(HW[:, i:i + 1] * ((hv - HPw[i]) @ G[i][0].T + G[i][1]) for i in range(24))
 def clear(x): c = V(-RIM_R, 0, 0); q = x - c; return (np.hypot(np.hypot(q[:, 0], q[:, 1]) - RIM_R, q[:, 2]) - TUBE).min()
 al = -WR / np.linalg.norm(WR); sd_ = np.cross(al, V(0, 1, 0)); sd_ /= np.linalg.norm(sd_); from scipy.spatial.transform import Rotation as Ro; table, left = [], []
-for deg_ in range(0, 36, 5):
+for deg_ in range(0, 61, 5):
     best = None
-    for o_ in np.linspace(0, 1.3, 14):
+    for o_ in np.linspace(0, 1.7, 18):
         base_ = pose(o_)
-        for sh_ in np.arange(0, .0165, .0005):
+        for sh_ in np.arange(0, .0245, .001):
             if best and o_ + sh_ * 60 >= best[0]: break
             c_ = min(clear(base_ @ Ro.from_rotvec(sd_ * np.radians(g_)).as_matrix().T + V(sh_, 0, 0)) for g_ in (deg_, -deg_))
             if c_ >= .0: best = (o_ + sh_ * 60, round(float(o_), 3), round(float(sh_), 4), c_); break
-    table.append(best[1:3] if best else [1, .02]); left.append(best[3] if best else -1)
+    table.append(best[1:3] if best else [1.7, .024]); left.append(best[3] if best else -1)
 base_clear = min(left)
 json.dump({'bones': len(HB), 'names': HB, 'parents': Hpar, 'at': [q.tolist() for q in HPw], 'open': OPEN, 'clearance': float(base_clear), 'tilt_open': table, 'back': BACK.tolist()}, open(A + 'hand_fit.json', 'w')); print('hand: %d bones, clearance %.2f mm, opening by tilt %s' % (len(HB), base_clear * 1000, table))
 

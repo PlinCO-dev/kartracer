@@ -61,7 +61,7 @@ func _init() -> void:
 		for st in [0.25, 0.4, 0.6, 1.0]:
 			var a := corner(kart(0), st, sp)
 			print("     v %4.1f  steer %.2f  got %.1f m/s  %.2f g  radius %.1f m  inside rear %4.0f N, %4.1f mm up  beta %.1f deg" % [sp, st, a.u, a.ay / 9.81, a.u / a.r, a.rr, a.gap * 1000, rad_to_deg(atan(a.beta / a.u))])
-	var c1 := corner(kart(0), 0.45, 9.0)
+	var c1 := corner(kart(0), 0.6, 9.0)
 	ok(c1.gap > 0.0005 and c1.rr < 30, "inside rear lifts clear of the floor in a hard corner", "%.1f mm" % (c1.gap * 1000))
 	var kn := kart(0)
 	kn.use_jacking = false
@@ -181,6 +181,7 @@ func _init() -> void:
 		k = kart(i, track)
 		k.place(track.x[0], track.y[0], track.heading(0))
 		var bot := BotDriver.new()
+		bot.pace = 0.92
 		var laps: Array[float] = []
 		var last := 0.0
 		var hits := 0

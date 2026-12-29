@@ -58,7 +58,7 @@ func _ready() -> void:
 	menu.go.connect(_go)
 	input.pause_pressed.connect(func() -> void: _pause() if playing else _go())
 	input.camera_pressed.connect(func() -> void: _camera((mode + 1) % 3))
-	input.reset_pressed.connect(_reset)
+	input.reset_pressed.connect(_rescue)
 	input.telemetry_pressed.connect(func() -> void: hud.telemetry = not hud.telemetry)
 	input.touch_mode.connect(func(_on: bool) -> void: _screens())
 	_buttons()
@@ -116,7 +116,7 @@ func _buttons() -> void:
 	h.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	h.position = Vector2(-18, 18)
 	h.add_theme_constant_override("separation", 8)
-	for q in [["Tyres", func() -> void: hud.telemetry = not hud.telemetry], ["Camera", func() -> void: _camera((mode + 1) % 3)], ["Reset", _reset], ["Menu", _pause]]:
+	for q in [["Tyres", func() -> void: hud.telemetry = not hud.telemetry], ["Camera", func() -> void: _camera((mode + 1) % 3)], ["Reset", _rescue], ["Menu", _pause]]:
 		var b := menu._btn(q[0])
 		b.pressed.connect(q[1])
 		menu._paint(b, false)
@@ -169,6 +169,15 @@ func _reset() -> void:
 	hud.lap_n = 1
 	_count = 3.0
 	demo = false
+	_cam_yaw = solver.yaw
+
+## Back on the racing line where you are, standing still, facing the right way. This lap won't count.
+func _rescue() -> void:
+	if _count > 0.0 or not started:
+		return
+	var i := solver.track_i
+	solver.place(track.line_x(i), track.line_y(i), track.heading(i))
+	_far = -track.n
 	_cam_yaw = solver.yaw
 
 func _camera(m: int) -> void:

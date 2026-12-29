@@ -26,4 +26,6 @@ Gamepads, racing wheels and touch work without set-up. Tilt steering needs a bui
 
 ## Tests
 
-    for t in run rig audio; do godot --headless --path godot -s test/$t.gd; done
+    for t in run rig audio human; do godot --headless --path godot -s test/$t.gd; done
+
+`test/human.gd` drives like an ordinary keyboard player (on/off keys, a fifth of a second late) and fails if the karts spin or keep hitting barriers. Run it after any change to handling.

@@ -3,7 +3,7 @@ extends SceneTree
 func _init() -> void:
 	var f: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/driver_fit.json"))
 	var rig := DriverRig.new()
-	var t := 0.46
+	var t: float = f.tilt
 	rig.setup(f, null, Basis(Vector3(0, 0, 1), Vector3(sin(t), cos(t), 0), Vector3(-cos(t), sin(t), 0)).get_rotation_quaternion())
 	for i in f.bones.size():
 		var a := rig.at[i]

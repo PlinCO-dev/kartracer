@@ -21,7 +21,7 @@ func drive(k: KartPhysicsSolver, t: TrackData) -> void:
 	var kap := 2.0 * l / maxf(f * f + l * l, 0.5)
 	# Feed forward the bend, then correct with yaw rate so a slide gets caught.
 	var want := kap * sp
-	steer = clampf((atan(kap * 1.05) + (want - k.r) * 0.10) / 0.47, -1.0, 1.0)
+	steer = clampf((atan(kap * 1.05) + (want - k.r) * 0.10) / k._smax, -1.0, 1.0)
 	# Slowest thing coming up within braking distance.
 	var target := 99.0
 	var q := 0.0

@@ -6,7 +6,7 @@ func ok(c: bool, n: String, i := "") -> void:
 	if not c: fails += 1
 func _init() -> void:
 	var fit: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/driver_fit.json"))
-	var t := 0.46
+	var t: float = fit.tilt
 	var base := Basis(Vector3(0, 0, 1), Vector3(sin(t), cos(t), 0), Vector3(-cos(t), sin(t), 0)).get_rotation_quaternion()
 	var rig := DriverRig.new()
 	rig.setup(fit, null, base)

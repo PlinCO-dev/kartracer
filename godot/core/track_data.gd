@@ -29,6 +29,7 @@ var g := PackedFloat32Array()
 var surf := PackedByteArray()        # surface ID per cell, see SurfaceAudioProfile
 var base_surface := 0                # what the clean floor is made of
 var kerb: Array = []
+var floor_grip := 1.0                # sealed concrete 1.0, asphalt more
 
 static func load_file(path: String) -> TrackData:
 	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
@@ -70,7 +71,11 @@ func grip_at(px: float, py: float) -> float:
 	var j := int((py - g_y) / g_cell)
 	if i < 0 or j < 0 or i >= g_w or j >= g_h:
 		return 0.7
-	return g[j * g_w + i]
+	return g[j * g_w + i] * floor_grip
+
+func set_floor(kind: int) -> void:
+	base_surface = SurfaceAudioProfile.ASPHALT if kind == 1 else SurfaceAudioProfile.CONCRETE
+	floor_grip = 1.07 if kind == 1 else 1.0
 
 ## Surface ID under a point: 0 sealed concrete, 1 asphalt, 2 painted kerb, 3 dust.
 func surface_at(px: float, py: float) -> int:

@@ -81,7 +81,7 @@ func set_floor(asphalt: bool) -> void:
 	floor_mat.set_shader_parameter("tile", 3.2 if asphalt else 5.5)
 	floor_mat.set_shader_parameter("gloss", 0.12 if asphalt else 1.0)
 	floor_mat.set_shader_parameter("tint", Vector3(0.62, 0.62, 0.64) if asphalt else Vector3(0.92, 0.91, 0.90))
-	track.base_surface = SurfaceAudioProfile.ASPHALT if asphalt else SurfaceAudioProfile.CONCRETE
+	track.set_floor(1 if asphalt else 0)
 
 func _floor() -> void:
 	floor_mat = ShaderMaterial.new()
