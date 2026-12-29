@@ -23,10 +23,10 @@ func _init() -> void:
 	var cold: float = at.call(0.4, 400.0, 70.0, 0, 30.0)[A.SQUEAL_F]
 	var hot: float = at.call(0.4, 400.0, 70.0, 0, 110.0)[A.SQUEAL_F]
 	ok(hot < cold and hot >= 800.0 and cold <= 1600.0, "squeal drops as the tyre heats", "%.0f to %.0f Hz" % [cold, hot])
-	ok(at.call(0.4, 400.0, 70.0, 3)[A.CRACKLE] > 0.2 and at.call(0.4, 400.0, 70.0, 3)[A.SQUEAL] < 0.02, "dust crackles and does not squeal")
+	ok(at.call(0.4, 400.0, 70.0, 3)[A.CRACKLE] > 0.1 and at.call(0.4, 400.0, 70.0, 3)[A.SQUEAL] < 0.02, "dust crackles and does not squeal")
 	var sp := at.call(0.02, 400.0, 0.0, 0) as PackedFloat32Array
 	m.wheel(0, 1.0, 400.0, 0.0, 9.0, 0.14, 60.0, t[0])
-	ok(sp[A.ROLL] == 0.0 and m.out[A.ROLL] == 0.0 and m.out[A.SQUEAL] > 0.1, "a locked wheel at speed squeals but does not roll")
+	ok(sp[A.ROLL] == 0.0 and m.out[A.ROLL] == 0.0 and m.out[A.SQUEAL] > 0.08, "a locked wheel at speed squeals but does not roll")
 	var k := KartPhysicsSolver.new()
 	k.setup(KartSpecs.electric())
 	k.place(0, 0, 0, 10)

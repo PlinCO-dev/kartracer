@@ -30,9 +30,9 @@ var _clock := 0.0
 var _slow := 0.0
 var _count := 0.0
 var _args := {}
-var feel := {"steering": 100, "grip": 100}
+var feel := {"steering": 55.0, "grip": 62.5}
 var _feel_l := {}
-const SAVE := "user://feel.json"
+const SAVE := "user://feel2.json"
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -135,8 +135,8 @@ func _buttons() -> void:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 6)
 		row.alignment = BoxContainer.ALIGNMENT_END
-		for d in [-5, 0, 5]:
-			if d == 0:
+		for d: float in [-2.5, 0.0, 2.5]:
+			if d == 0.0:
 				var pc := PanelContainer.new()
 				pc.add_theme_stylebox_override("panel", menu._style(Color(0.055, 0.06, 0.07, 0.88)))
 				var l := menu._label("", 22, Color("#f0d312"), "700")
@@ -151,19 +151,19 @@ func _buttons() -> void:
 				b.size_flags_horizontal = Control.SIZE_SHRINK_END
 				b.custom_minimum_size.x = 56
 				menu._paint(b, false)
-				b.pressed.connect(func() -> void: _feel(d if q == "steering" else 0, d if q == "grip" else 0))
+				b.pressed.connect(func() -> void: _feel(d if q == "steering" else 0.0, d if q == "grip" else 0.0))
 				row.add_child(b)
 		v.add_child(row)
 	ui.add_child(v)
 	ui.move_child(v, 2)
 	_feel(0, 0)
 
-func _feel(ds: int, dg: int) -> void:
-	feel.steering = clampi(int(feel.steering) + ds, 0, 100)
-	feel.grip = clampi(int(feel.grip) + dg, 0, 100)
+func _feel(ds: float, dg: float) -> void:
+	feel.steering = clampf(feel.steering + ds, 0.0, 100.0)
+	feel.grip = clampf(feel.grip + dg, 0.0, 100.0)
 	solver.set_feel(feel.steering, feel.grip)
-	_feel_l.steering.text = "Steering %d%%" % feel.steering
-	_feel_l.grip.text = "Grip %d%%" % feel.grip
+	_feel_l.steering.text = "Steering %s%%" % String.num(feel.steering, 1).trim_suffix(".0")
+	_feel_l.grip.text = "Grip %s%%" % String.num(feel.grip, 1).trim_suffix(".0")
 	if ds == 0 and dg == 0:
 		return
 	if OS.has_feature("web"):
@@ -179,13 +179,13 @@ func _load_feel() -> void:
 	if OS.has_feature("web"):
 		var w := JavaScriptBridge.get_interface("KartFeel")
 		var p := str(w.load()).split(",") if w else PackedStringArray()
-		if p.size() == 2 and p[0].is_valid_int() and p[1].is_valid_int():
-			feel = {"steering": clampi(int(p[0]), 0, 100), "grip": clampi(int(p[1]), 0, 100)}
+		if p.size() == 2 and p[0].is_valid_float() and p[1].is_valid_float():
+			feel = {"steering": clampf(float(p[0]), 0, 100), "grip": clampf(float(p[1]), 0, 100)}
 		return
 	if FileAccess.file_exists(SAVE):
 		var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
 		if d is Dictionary and d.has("steering") and d.has("grip"):
-			feel = {"steering": int(d.steering), "grip": int(d.grip)}
+			feel = {"steering": float(d.steering), "grip": float(d.grip)}
 
 func _screens() -> void:
 	menu.visible = not playing

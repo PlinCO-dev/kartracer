@@ -38,12 +38,12 @@ static func make(d: Dictionary) -> SurfaceAudioProfile:
 
 static func table() -> Array[SurfaceAudioProfile]:
 	return [
-		make({"title": "Sealed concrete", "roll_gain": 0.05, "roll_freq": 1500.0, "roll_q": 0.9, "rumble": 0.10,
-			"scrub_gain": 0.13, "scrub_freq": 2400.0, "squeal_from": 0.15, "squeal_full": 0.30, "squeal_gain": 0.30, "squeal_freq": 1320.0, "squeal_q": 16.0, "echo": 0.42}),
-		make({"title": "High-grip asphalt", "roll_gain": 0.15, "roll_freq": 640.0, "roll_q": 0.45, "rumble": 0.42,
-			"scrub_gain": 0.30, "scrub_freq": 1250.0, "squeal_from": 0.25, "squeal_full": 0.50, "squeal_gain": 0.16, "squeal_freq": 900.0, "squeal_q": 5.0, "echo": 0.22}),
-		make({"title": "Painted kerb", "roll_gain": 0.09, "roll_freq": 820.0, "roll_q": 0.6, "rumble": 0.5,
-			"scrub_gain": 0.18, "scrub_freq": 1500.0, "squeal_from": 0.25, "squeal_full": 0.45, "squeal_gain": 0.08, "squeal_freq": 1050.0, "squeal_q": 6.0, "ridge": 0.14, "echo": 0.32}),
-		make({"title": "Dusty floor", "roll_gain": 0.07, "roll_freq": 3400.0, "roll_q": 0.5, "rumble": 0.18,
-			"scrub_gain": 0.16, "scrub_freq": 3800.0, "squeal_from": 0.35, "squeal_full": 0.70, "squeal_gain": 0.02, "squeal_freq": 1000.0, "squeal_q": 3.0, "crackle": 0.5, "echo": 0.26}),
+		make({"title": "Sealed concrete", "roll_gain": 0.016, "roll_freq": 1100.0, "roll_q": 1.0, "rumble": 0.05,
+			"scrub_gain": 0.07, "scrub_freq": 2400.0, "squeal_from": 0.15, "squeal_full": 0.30, "squeal_gain": 0.20, "squeal_freq": 1320.0, "squeal_q": 16.0, "echo": 0.42}),
+		make({"title": "High-grip asphalt", "roll_gain": 0.020, "roll_freq": 420.0, "roll_q": 0.8, "rumble": 0.075,
+			"scrub_gain": 0.085, "scrub_freq": 1250.0, "squeal_from": 0.25, "squeal_full": 0.50, "squeal_gain": 0.13, "squeal_freq": 900.0, "squeal_q": 5.0, "echo": 0.22}),
+		make({"title": "Painted kerb", "roll_gain": 0.03, "roll_freq": 700.0, "roll_q": 0.6, "rumble": 0.14,
+			"scrub_gain": 0.07, "scrub_freq": 1500.0, "squeal_from": 0.25, "squeal_full": 0.45, "squeal_gain": 0.08, "squeal_freq": 1050.0, "squeal_q": 6.0, "ridge": 0.14, "echo": 0.32}),
+		make({"title": "Dusty floor", "roll_gain": 0.02, "roll_freq": 3000.0, "roll_q": 0.5, "rumble": 0.06,
+			"scrub_gain": 0.07, "scrub_freq": 3800.0, "squeal_from": 0.35, "squeal_full": 0.70, "squeal_gain": 0.02, "squeal_freq": 1000.0, "squeal_q": 3.0, "crackle": 0.22, "echo": 0.26}),
 	]

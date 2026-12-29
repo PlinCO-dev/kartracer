@@ -27,7 +27,7 @@
       w.body = body; w.roll = G(0, body); w.rf = F('bandpass', 900, 0.7, w.roll); loop(pink, w.rf, 1 + i * 0.03);
       w.rum = G(0, body); loop(brown, F('lowpass', 190, 0.6, w.rum), 0.9 + i * 0.05);
       w.cav = G(0, out); w.cf = F('bandpass', 210, 9, w.cav); loop(brown, w.cf, 1.2 + i * 0.07);
-      w.scr = G(0, body); w.sf = F('highpass', 1800, 0.8, F('lowpass', 8200, 0.5, w.scr)); loop(white, w.sf, 1 + i * 0.04);
+      w.scr = G(0, body); w.sf = F('highpass', 1800, 0.8, F('lowpass', 5200, 0.5, w.scr)); loop(white, w.sf, 1 + i * 0.04);
       w.sq = G(0, out); w.sb = F('bandpass', 1200, 8, w.sq); w.o = [[1, 'triangle', 0.9], [1.011, 'sine', 0.6], [2.02, 'sine', 0.16]].map(([m, t, g]) => ({ m, o: osc(t, G(g, w.sb), 1200) }));
       w.fm = G(18); loop(white, F('lowpass', 38, 0.6, w.fm), 0.4); for (const q of w.o) w.fm.connect(q.o.frequency); const rough = G(0.35, w.sq.gain); w.ra = G(0, rough); loop(white, F('lowpass', 70, 0.6, w.ra), 0.35);
       w.kb = G(0, body); w.ka = G(0, w.kb); loop(pink, F('bandpass', 640, 0.6, w.ka), 0.9); w.kt = G(0, w.ka); w.ko = osc(pulse, w.ka.gain, 40); w.kl = osc(pulse, G(0.55, w.kb), 40);
@@ -70,7 +70,7 @@
           set(en.o.frequency, hz, t, 0.012); set(en.h.frequency, hz * 0.5, t, 0.012); set(en.amo.frequency, hz, t, 0.012); set(en.jit.gain, 260 * (1 - up) ** 3 + 22 + (1 - th) * 90 * (1 - pipe), t, 0.05);
           set(en.g.gain, 0.055 + 0.13 * th + 0.05 * up, t, 0.025); set(en.lp.frequency, 900 + 2600 * up + (1300 + 3200 * pipe) * th, t, 0.03); set(en.p1.frequency, 380 + 330 * up, t, 0.04); set(en.p2.frequency, 1150 + 1100 * pipe, t, 0.04); set(en.p2.gain, 3 + 8 * pipe * th, t, 0.04); set(en.blat.gain, 0.5 + 0.8 * th, t, 0.03); set(en.ring.gain, 0.012 * up + 0.01 * th * pipe, t, 0.04);
         }
-        set(chain.gain, 0.018 * n + 0.012 * al * Math.min(1, v / 3), t, 0.04); set(cf.frequency, 1500 + v * 70, t, 0.05); set(wind.gain, 0.2 * (v / 24) ** 2, t, 0.1); set(wf.frequency, 300 + v * 22, t, 0.1);
+        set(chain.gain, 0.018 * n + 0.012 * al * Math.min(1, v / 3), t, 0.04); set(cf.frequency, 1500 + v * 70, t, 0.05); set(wind.gain, 0.035 * (v / 24) ** 2, t, 0.1); set(wf.frequency, 300 + v * 22, t, 0.1);
         set(rub.gain, a[o + 8], t, 0.02); set(rubf.frequency, 380 + 40 * a[o + 9], t, 0.04); if (a[o + 7] > 0) api.hit(a[o + 7]);
       },
       // HDPE block: a dull knock, a short hollow ring, and a slap when it is hard.

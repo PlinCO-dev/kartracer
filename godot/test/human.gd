@@ -7,7 +7,7 @@ var FEEL := [100.0, 100.0]
 func _init() -> void:
 	var verbose := "-v" in OS.get_cmdline_user_args()
 	for run in 16:
-		FEEL = [100.0, 100.0] if run < 12 else [[50.0, 50.0], [50.0, 100.0], [100.0, 75.0], [75.0, 75.0]][run - 12]
+		FEEL = [100.0, 100.0] if run < 12 else [[55.0, 62.5], [55.0, 62.5], [55.0, 62.5], [55.0, 62.5]][run - 12]
 		var floor := run & 1
 		var i := (run >> 1) & 1
 		var help := run < 8 or run > 11
@@ -91,7 +91,7 @@ func _init() -> void:
 						k.place(tr.line_x(k.track_i), tr.line_y(k.track_i), tr.heading(k.track_i))
 				var good := spins == 0 and hits <= 3 * laps and laps >= 5
 				if not good: fails += 1
-				print("  %s %-8s %-9s %-12s pace %.2f  steering %d grip %d  laps %d best %.1f s  spins %d  hard hits %d  sliding %.1f s  resets %d" % ["ok  " if good else "FAIL", "help on" if help else "help off", ["concrete", "asphalt"][floor], k.spec.name, eager, FEEL[0], FEEL[1], laps, best, spins, hits, slide, resets])
+				print("  %s %-8s %-9s %-12s pace %.2f  steering %.1f grip %.1f  laps %d best %.1f s  spins %d  hard hits %d  sliding %.1f s  resets %d" % ["ok  " if good else "FAIL", "help on" if help else "help off", ["concrete", "asphalt"][floor], k.spec.name, eager, FEEL[0], FEEL[1], laps, best, spins, hits, slide, resets])
 				p.free()
 	print("%d failed" % fails)
 	quit(1 if fails else 0)

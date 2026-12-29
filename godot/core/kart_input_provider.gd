@@ -8,7 +8,7 @@ signal pause_pressed
 signal camera_pressed
 signal reset_pressed
 signal telemetry_pressed
-signal feel_step(steering: int, grip: int)
+signal feel_step(steering: float, grip: float)
 signal touch_mode(on: bool)
 
 enum Source { NONE, KEYS, PAD, WHEEL, TOUCH, TILT }
@@ -65,10 +65,10 @@ func _input(e: InputEvent) -> void:
 					KEY_C: camera_pressed.emit()
 					KEY_R: reset_pressed.emit()
 					KEY_T: telemetry_pressed.emit()
-					KEY_1: feel_step.emit(-5, 0)
-					KEY_2: feel_step.emit(5, 0)
-					KEY_3: feel_step.emit(0, -5)
-					KEY_4: feel_step.emit(0, 5)
+					KEY_1: feel_step.emit(-2.5, 0)
+					KEY_2: feel_step.emit(2.5, 0)
+					KEY_3: feel_step.emit(0, -2.5)
+					KEY_4: feel_step.emit(0, 2.5)
 		else:
 			_keys.erase(c)
 	elif e is InputEventScreenTouch:

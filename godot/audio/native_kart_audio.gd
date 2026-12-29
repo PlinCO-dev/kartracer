@@ -244,7 +244,7 @@ func write(a: PackedFloat32Array) -> void:
 		motor2.to(0.0)
 		inv.to(0.0)
 	chain.to(0.01 * n)
-	wind.to(0.35 * n * n)
+	wind.to(0.06 * n * n)
 	rubv.to(a[KartAudio.RUB])
 	rev.wet = a[KartAudio.ECHO] * 0.4
 	AudioServer.set_bus_volume_db(out_bus, linear_to_db(maxf(0.0001, a[KartAudio.MASTER])))
