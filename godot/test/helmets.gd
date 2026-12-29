@@ -14,6 +14,9 @@ func box(n: Node) -> AABB:
 	return out
 
 func _init() -> void:
+	_run.call_deferred()
+
+func _run() -> void:
 	var v := KartView.new()
 	root.add_child(v)
 	v.build(0)
@@ -44,5 +47,38 @@ func _init() -> void:
 	ok(v.helmet.find_child("Visor", true, false).material_override is StandardMaterial3D, "changes while the kart is a ghost")
 	v.set_helmet(0)
 	ok(v.helmet == team and team.visible and holder.get_child_count() == kids, "team helmet goes back on, nothing left behind")
+	v.queue_free()
+	await _pad()
 	print("%d failed" % bad)
 	quit(bad)
+
+func _tap(b: JoyButton) -> void:
+	for down in [true, false]:
+		var e := InputEventJoypadButton.new()
+		e.button_index = b
+		e.pressed = down
+		Input.parse_input_event(e)
+		await process_frame
+		await process_frame
+
+## The Helmet row with a gamepad: down from the row above, across both arrows, A to press.
+func _pad() -> void:
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	for i in 5: await process_frame
+	var menu: GameMenu = main.menu
+	var row := menu._helmet.get_parent()
+	menu._btns.wheel[0].grab_focus()
+	await _tap(JOY_BUTTON_DPAD_DOWN)
+	ok(root.gui_get_focus_owner() and root.gui_get_focus_owner().get_parent() == row, "gamepad: down from the wheels lands on the Helmet row")
+	for i in 3: await _tap(JOY_BUTTON_DPAD_RIGHT)
+	ok(root.gui_get_focus_owner() == row.get_child(2), "gamepad: right arrow reached")
+	await _tap(JOY_BUTTON_A)
+	ok(menu.opt.helmet == 1 and main.view.helmet_kind == 1, "gamepad: A puts on the next helmet")
+	for i in 3: await _tap(JOY_BUTTON_DPAD_LEFT)
+	ok(root.gui_get_focus_owner() == row.get_child(0), "gamepad: left arrow reached")
+	for i in 2: await _tap(JOY_BUTTON_A)
+	ok(menu.opt.helmet == KartView.HELMETS.size() - 1 and main.view.helmet_kind == menu.opt.helmet, "gamepad: and goes back past the first")
+	await _tap(JOY_BUTTON_DPAD_DOWN)
+	ok(root.gui_get_focus_owner() and root.gui_get_focus_owner().get_parent() != row, "gamepad: down leaves the row")
+	main.queue_free()

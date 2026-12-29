@@ -14,7 +14,7 @@ It needs the 4.7 export templates. Serve the folder over http.
 | C, T, R, Esc | camera, tyre data, reset, menu |
 | Tab or M, L | marshal's map and log, order by position or best lap |
 
-Gamepads, racing wheels and touch work without set-up. Tilt steering needs a build outside a sandboxed web frame.
+Gamepads, racing wheels and touch work without set-up. In the menu, the d-pad or left stick moves, A picks, B or Start carries on. Tilt steering needs a build outside a sandboxed web frame.
 
 ## Where things are
 
@@ -53,7 +53,7 @@ Gamepads, racing wheels and touch work without set-up. Tilt steering needs a bui
 
 ## Tests
 
-    for t in run rig audio human pace dials contact director race body driver; do godot --headless --path godot --fixed-fps 20 -s test/$t.gd; done
+    for t in run rig audio human pace dials contact director race body driver menu helmets; do godot --headless --path godot --fixed-fps 20 -s test/$t.gd; done
     godot --headless --path godot --fixed-fps 20 -s test/race.gd -- indoor350
 
 `test/human.gd` drives like an ordinary keyboard player (on/off keys, a fifth of a second late) and fails if the karts spin or keep hitting barriers. Run it after any change to handling.
