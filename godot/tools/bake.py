@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Offline light baker for the indoor hall. Reads assets/home12.json, writes everything that is
 static so the game never has to compute it: barrier layout, floor lightmap with soft shadows,
-rubber and dust map, light volume, reflection panorama and livery. Run: python3 godot/tools/bake.py"""
+dust map, light volume, reflection panorama and livery. Run: python3 godot/tools/bake.py"""
 import json, math, os
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -60,24 +60,15 @@ Image.fromarray((rgb * 255).astype(np.uint8)).save(A + 'floor_light.png')
 Image.fromarray((np.clip(vol / 2, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8)).resize((256, int(256 * D / W)), Image.LANCZOS).save(A + 'hall_light.png')
 br = nd.gaussian_filter(np.array(im).astype(np.float32), (2, 2, 0)); Image.fromarray(br.clip(0, 255).astype(np.uint8)).resize((w // 2, h // 2), Image.BILINEAR).save(A + 'barrier_map.png')
 
-# ---- rubber, dust, drag marks
+# ---- dust along the barriers. Rubber comes from the karts, see world/tyre_rubber.gd
 idx = np.zeros((h, w), np.int32); best = np.full((h, w), 1e9, np.float32)
 from scipy.spatial import cKDTree
 tr = cKDTree(np.stack([x, y], 1)); q = np.stack([gx.ravel(), gy.ravel()], 1); d_, i_ = tr.query(q, distance_upper_bound=hw + 1.5); on = np.isfinite(d_); i2 = np.where(on, i_, 0)
 n_ = (q[:, 1] - y[i2]) * tx[i2] - (q[:, 0] - x[i2]) * ty[i2]; lat = np.where(on, n_, 99).reshape(h, w); lin = np.where(on, lo[i2], 0).reshape(h, w); lin = nd.gaussian_filter1d(lin, 0.1, axis=0)
 ln = np.exp(-((lat - lin) / 1.0) ** 2); inside = np.abs(lat) < hw
 noise = lambda s: (lambda q: (q - q.min()) / (q.max() - q.min()))(nd.gaussian_filter(rng.standard_normal((h, w)), s))
-rub = inside * (ln * .62 + .12) * (.7 + .5 * noise(6)); mk = Image.new('L', (w * 2, h * 2)); md = ImageDraw.Draw(mk); kap = np.abs(np.array(t['line_k']))
-for _ in range(520):  # tyre marks: pairs that follow the traffic, heavier where karts slide
-    i = int(rng.choice(N, p=(kap + .02) / (kap + .02).sum())) - 6; ln_ = int(rng.integers(8, 34)); o0 = rng.normal(0, .75); dr_ = rng.normal(0, .035); g = int(rng.integers(30, 120))
-    for e in (-.55, .55):
-        pts = []
-        for k in range(ln_):
-            j = (i + k) % N; o = np.clip(lo[j] + o0 + dr_ * k + e, -hw + .15, hw - .15); pts.append(((x[j] - ty[j] * o - X0) / px * 2, (y[j] + tx[j] * o - Y0) / py * 2))
-        a = Image.new('L', mk.size) if False else None; md.line(pts, fill=g, width=int(rng.integers(2, 5)))
-mk = np.array(mk.filter(ImageFilter.GaussianBlur(1.1)).resize((w, h), Image.LANCZOS)).astype(np.float32) / 255; rub = np.clip(rub + mk * inside, 0, 1)
-edge = np.clip((np.abs(lat) - (hw - 1.5)) / 1.5, 0, 1) * inside; dust = np.clip(edge * (.5 + .9 * noise(9)) - ln * 1.4, 0, 1) + (~inside) * .55 * noise(12)
-Image.fromarray(np.dstack([rub * 255, np.clip(dust, 0, 1) * 255, np.zeros_like(rub)]).astype(np.uint8)).save(A + 'floor_wear.png')
+edge = np.clip((np.abs(lat) - (hw - 1.5)) / 1.5, 0, 1) * inside; dust = np.clip(edge * (.5 + .9 * noise(9)), 0, 1) + (~inside) * .55 * noise(12)
+Image.fromarray((np.clip(dust, 0, 1) * 255).astype(np.uint8)).save(A + 'floor_wear.png')
 
 # ---- reflection panorama: the hall traced from kart height, high dynamic range
 pw, ph = 768, 384; u, v = np.meshgrid((np.arange(pw) + .5) / pw, (np.arange(ph) + .5) / ph); th, fi = v * math.pi, (u - .5) * 2 * math.pi

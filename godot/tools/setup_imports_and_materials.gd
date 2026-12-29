@@ -90,7 +90,8 @@ func _configure(path: String, size_limit: int) -> bool:
 
 func _make_materials() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(MATERIALS))
-	_save(_shader_material("track_concrete", "concrete", {}), "mat_track_concrete")
+	_save(_shader_material("track_concrete", "concrete", {"albedo_tex": load("res://assets/concrete.jpg"),
+		"normal_tex": load("res://assets/concrete-n.jpg"), "detail_tex": load("res://assets/concrete-d.jpg")}), "mat_track_concrete")
 	_save(_shader_material("hdpe_plastic", "hdpe_plastic", {"base_color": Color(0.78, 0.05, 0.04)}), "mat_barrier_red")
 	_save(_shader_material("hdpe_plastic", "hdpe_plastic", {"base_color": Color(0.90, 0.90, 0.88)}), "mat_barrier_white")
 

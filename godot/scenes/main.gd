@@ -435,8 +435,7 @@ func _physics_process(_dt: float) -> void:
 			q.body.solver.brake = q.ai.brake
 		if go or demo:
 			q.tick(h, best_of)
-			if q == me or Vector2(q.body.solver.px - solver.px, q.body.solver.py - solver.py).length() < 12.0:
-				hall.skid(q.body.solver)
+			hall.skid(q.body.solver)
 	if started and not (demo and not playing):
 		if go: director.tick(h)
 		flags.tick(h, go)

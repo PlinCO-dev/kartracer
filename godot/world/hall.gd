@@ -14,6 +14,7 @@ var _tyre_mm: MultiMesh
 var _tyre_at: Array[Transform3D] = []
 var roof := Node3D.new()        # hidden from the top-down camera
 var _rect := Vector4()
+var rubber := TyreRubber.new()
 
 ## The hall a track belongs in.
 static func of(t: TrackData) -> Hall:
@@ -26,13 +27,18 @@ func environment() -> Environment:
 func sun_energy() -> float:
 	return 1.5
 
-## Rubber left by sliding tyres, for halls that show it. Called sixty times a second.
-func skid(_k: KartPhysicsSolver) -> void:
-	pass
+## Rubber left by the tyres. Called for each kart sixty times a second.
+func skid(k: KartPhysicsSolver) -> void:
+	rubber.lay(k)
 
 ## For a restart.
 func reset() -> void:
-	pass
+	rubber.clear()
+
+func _rubber() -> void:
+	add_child(rubber)
+	rubber.setup(track)
+	rubber.dress(floor_mat)
 
 func build(t: TrackData) -> void:
 	track = t
@@ -41,6 +47,7 @@ func build(t: TrackData) -> void:
 	_rect = Vector4(r[0], r[1], r[2], r[3])
 	add_child(roof)
 	_floor()
+	_rubber()
 	_kerbs()
 	_shell()
 	_start()
@@ -104,7 +111,7 @@ func set_floor(asphalt: bool) -> void:
 	floor_mat.set_shader_parameter("normal_tex", load("res://assets/asphalt-n.jpg" if asphalt else "res://assets/concrete-n.jpg"))
 	floor_mat.set_shader_parameter("tile", 3.2 if asphalt else 4.0)
 	floor_mat.set_shader_parameter("gloss", 0.12 if asphalt else 1.0)
-	floor_mat.set_shader_parameter("tint", Vector3(0.62, 0.62, 0.64) if asphalt else Vector3(0.86, 0.84, 0.80))
+	floor_mat.set_shader_parameter("tint", Vector3(0.62, 0.62, 0.64) if asphalt else Vector3(0.90, 0.88, 0.85))
 	track.set_floor(1 if asphalt else 0)
 
 func _floor() -> void:
