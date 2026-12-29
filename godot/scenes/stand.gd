@@ -31,6 +31,8 @@ func _ready() -> void:
 	var kind := int(a.get("kart", 0))
 	v.build(kind)
 	v.first_person(a.has("fp"))
+	v.set_wheel(int(a.get("design", 0)))
+	v.set_dash(54, "0:54.94", 7650)
 	var k := KartPhysicsSolver.new()
 	k.setup(KartSpecs.all()[kind])
 	k.place(0, 0, 0)

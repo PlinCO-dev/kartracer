@@ -121,6 +121,35 @@ const rim = new Kit(), plate = new Kit(); {
   D.p.length && rim.add(rbox(0.112, 0.062, 0.02, 0.008), '#0c0d0e', [0, 0.066, 0.006]);
 }
 
+// ---- second steering wheel: round top, light clips at ten and two, wrapped grips, carbon lower rim, slotted black plate and a
+// wide display. The rim is the same circle at nine and three, so the hands fit both.
+const rimB = new Kit(), carbonB = new Kit(), plateB = new Kit(), lcdB = new Kit(); {
+  const R = 0.15, at = (a) => { const x = Math.cos(a), y = Math.sin(a), h = y * R, k = 0.014, f = -0.108 + (h + 0.108) * 0.16, m = Math.max(k - Math.abs(h - f), 0) / k; return new V3(x * R, Math.max(h, f) + m * m * k * 0.25, 0); };
+  const band = (K, a0, a1, r, color, { rib = 0, seg = 60, uv = 1 } = {}) => { // a length of rim from angle a0 to a1, with optional wrapped ribs
+    const pts = []; for (let i = 0; i <= seg; i++) pts.push(at(a0 + (a1 - a0) * i / seg)); const ring = 20, p = [], u = [], id = [], z = new V3(0, 0, 1), up = [];
+    for (let i = 0; i <= seg; i++) { const t = pts[Math.min(seg, i + 1)].clone().sub(pts[Math.max(0, i - 1)]).normalize(), n = new V3().crossVectors(t, z); up.push(n); const rr = r + rib * (Math.abs(Math.sin(i / seg * PI * 13)) - 0.6) - (i === 0 || i === seg ? 0.0015 : 0); for (let j = 0; j <= ring; j++) { const q = j / ring * 2 * PI; p.push(pts[i].x + n.x * Math.cos(q) * rr, pts[i].y + n.y * Math.cos(q) * rr, Math.sin(q) * rr); u.push(j / ring * 1.2 * uv, i / seg * Math.abs(a1 - a0) * 1.8 * uv); } }
+    for (let i = 0; i < seg; i++) for (let j = 0; j < ring; j++) { const a = i * (ring + 1) + j, b = a + ring + 1; id.push(a, b, a + 1, a + 1, b, b + 1); } const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(u, 2)); g.setIndex(id); g.computeVertexNormals(); K.put(g, color); };
+  const d = PI / 180, suede = '#17181b', wrap = '#101114', clip = '#cfcabd';
+  band(rimB, 51 * d, 129 * d, 0.0172, suede); band(rimB, 88.6 * d, 91.4 * d, 0.0175, '#f1f1ee', { seg: 4 });
+  for (const [a, b] of [[43, 51], [129, 137]]) band(rimB, a * d, b * d, 0.0178, clip, { seg: 8 });
+  band(rimB, 14 * d, 43 * d, 0.0163, wrap, { rib: 0.0011, seg: 90 }); band(rimB, 137 * d, 166 * d, 0.0163, wrap, { rib: 0.0011, seg: 90 }); band(rimB, -34 * d, 14 * d, 0.0162, wrap); band(rimB, 166 * d, 214 * d, 0.0162, wrap);
+  band(carbonB, 214 * d, 326 * d, 0.0174, '#3c3e42', { seg: 80, uv: 1.4 });
+  for (let i = 0; i < 46; i++) { const a = (219 + i * 102 / 45) * d, q = at(a), q2 = at(a + 0.01), l = Math.hypot(q.x, q.y); rimB.add(new T.BoxGeometry(0.0036, 0.0009, 0.0009), '#b9bcc0', [q.x * (1 - 0.0166 / l), q.y * (1 - 0.0166 / l), 0.0052], [0, 0, Math.atan2(q2.y - q.y, q2.x - q.x) + 0.35]); }
+  // Clips reach in to the corners of the display.
+  for (const s of [-1, 1]) { rimB.add(rbox(0.036, 0.019, 0.007, 0.003), clip, [s * 0.0895, 0.0855, 0.004], [0, 0, s * 0.78]); }
+  // Plate: a broad shield behind the display, and two long arms down to the grips with slots.
+  const sh = new T.Shape(), hs = [[0, 0.105], [0.052, 0.1], [0.066, 0.075], [0.052, 0.03], [0.046, 0.008], [0.1, -0.034], [0.138, -0.047], [0.126, -0.082], [0.082, -0.062], [0.04, -0.026], [0, -0.022]]; hs.forEach(([x, y], i) => (i ? sh.lineTo(x, y) : sh.moveTo(x, y))); [...hs].reverse().slice(1, -1).forEach(([x, y]) => sh.lineTo(-x, y)); sh.closePath();
+  const slot = (x, y, a, l, r) => { const h = new T.Path(), c = Math.cos(a), n = Math.sin(a); h.absarc(x + c * l, y + n * l, r, a - PI / 2, a + PI / 2, false); h.absarc(x - c * l, y - n * l, r, a + PI / 2, a + PI * 1.5, false); h.closePath(); sh.holes.push(h); };
+  for (const s of [-1, 1]) { slot(s * 0.09, -0.047, -s * 0.62, 0.012, 0.0052); slot(s * 0.058, -0.024, -s * 0.72, 0.006, 0.004); }
+  plateB.put(new T.ExtrudeGeometry(sh, { depth: 0.004, bevelEnabled: true, bevelSize: 0.001, bevelThickness: 0.001, bevelSegments: 1, curveSegments: 8 }).translate(0, 0, -0.010), '#101114');
+  for (const [x, y, r] of [[-0.021, -0.006, 0.0078], [0.021, -0.006, 0.0078], [0, 0.02, 0.005]]) { plateB.add(new T.CylinderGeometry(r, r, 0.007, 20), C.silver, [x, y, -0.002], RX); plateB.add(new T.CylinderGeometry(r * 0.5, r * 0.5, 0.0074, 6), '#1b1c1f', [x, y, -0.0019], RX); }
+  plateB.add(new T.CylinderGeometry(0.034, 0.03, 0.03, 20), '#2b2d31', [0, 0, -0.026], RX);
+  // Display: a rounded case with four buttons and a pale liquid-crystal window. The game writes the figures.
+  lcdB.add(rbox(0.150, 0.084, 0.022, 0.016), '#0d0e10', [0, 0.074, 0.006]); const flat = (w, h, r, z0, z1, color, x = 0, y = 0) => { const q = new T.Shape(), X = w / 2 - r, Y = h / 2 - r; q.moveTo(-X, -h / 2); q.lineTo(X, -h / 2); q.absarc(X, -Y, r, -PI / 2, 0); q.absarc(X, Y, r, 0, PI / 2); q.absarc(-X, Y, r, PI / 2, PI); q.absarc(-X, -Y, r, PI, PI * 1.5); lcdB.put(new T.ExtrudeGeometry(q, { depth: z1 - z0, bevelEnabled: false, curveSegments: 6 }).translate(x, y, z0), color); };
+  flat(0.140, 0.074, 0.012, 0.012, 0.0185, '#17181b', 0, 0.074); flat(0.106, 0.047, 0.003, 0.016, 0.0192, '#050506', 0, 0.080); flat(0.102, 0.043, 0.002, 0.016, 0.0197, '#98a08c', 0, 0.080);
+  for (const s of [-1, 1]) for (const y of [0.066, 0.094]) flat(0.0068, 0.0092, 0.002, 0.016, 0.0212, '#a9adb1', s * 0.0612, y);
+}
+
 // ---- driver
 const cloth = '#1a1b1e', nodes = [-1, 1].map((s) => { const n = new T.Object3D(); n.position.set(s * 0.15, 0.004, 0); return n; }), wg = new T.Group(), spin = new T.Group(); wg.position.copy(fit.wheel); spin.add(...nodes); wg.add(spin);
 const rig = new DriverRig({ fit, geo: { loft, oval }, cloth: null, suit: '#1c1e23', trim: '#1f5fbd', wheel: { group: wg, spin, nodes } }), hr = 0.137, hd = [0.022, hr * 0.6, 0], He = new Kit(), Vz = new Kit(); {
@@ -144,6 +173,7 @@ for (const [s, n] of [[-1, 'SpindleL'], [1, 'SpindleR']]) { const K = new Kit();
 const ROD = 0.33; { const K = new Kit(); K.bar([0.02, 0, 0], [ROD - 0.02, 0, 0], 0.0065, C.silver, 0.0065); for (const x of [0, ROD]) { K.add(new T.SphereGeometry(0.0115, 12, 8), C.chrome, [x, 0, 0]); } for (const x of [0.026, ROD - 0.026]) K.add(new T.CylinderGeometry(0.0095, 0.0095, 0.012, 6), C.gold, [x, 0, 0], [0, 0, PI / 2]); node({ name: 'TieRod', mesh: mesh('TieRod', [[K, 'metal']]) }); }
 { const K = new Kit(); K.add(rbox(0.034, PIT + 0.02, 0.008, 0.003), '#3a3d42', [0, -PIT / 2, 0]); K.add(new T.CylinderGeometry(0.017, 0.017, 0.022, 16), '#3a3d42', [0, 0, 0], RX); node({ name: 'Pitman', mesh: mesh('Pitman', [[K, 'metal']]) }); }
 node({ name: 'SteeringWheel', mesh: mesh('SteeringWheel', [[rim, 'grip'], [plate, 'alloy']]) });
+node({ name: 'SteeringWheelB', mesh: mesh('SteeringWheelB', [[rimB, 'grip'], [carbonB, 'seat'], [plateB, 'plastic'], [lcdB, 'plastic']]) });
 for (const [i, n] of [[-1, 'GloveL'], [1, 'GloveR']]) { const g = glove(i).geometry.clone().translate(-i * 0.15, -0.004, 0); node({ name: n, mesh: mesh(n, [[g, 'cloth']]) }); }
 for (const [r, n] of [[0, 'WheelF'], [1, 'WheelR']]) { const w = wheel(r, '#1b1c1f', '#26272a'); node({ name: n, mesh: mesh(n, [[w.children[0].geometry, 'rubber'], [w.children[1].geometry, 'metal']]) }); }
 for (const [q, n] of [[-1, 'PedalL'], [1, 'PedalR']]) node({ name: n, mesh: mesh(n, [[pedal(q), 'metal']]) }); node({ name: 'Boot', mesh: mesh('Boot', [[boot, 'cloth']]) }); node({ name: 'Helmet', mesh: mesh('Helmet', [[He, 'paintv'], [Vz, 'visor']]) });

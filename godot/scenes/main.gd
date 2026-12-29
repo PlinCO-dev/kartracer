@@ -200,6 +200,7 @@ func _apply() -> void:
 	input.tilt = menu.opt.tilt
 	audio.on = menu.opt.sound
 	hall.line_mesh.visible = menu.opt.line
+	view.set_wheel(menu.opt.wheel)
 	hall.set_floor(menu.opt.floor == 1)
 
 func _go() -> void:
@@ -286,7 +287,7 @@ func _process(dt: float) -> void:
 	solver.hit = 0.0
 	hud.demo = demo and playing
 	hud.lap = lap
-	view.set_dash(int(round(solver.speed() * 3.6)), Hud.time_text(lap))
+	view.set_dash(int(round(solver.speed() * 3.6)), Hud.time_text(lap), int(solver.rpm()))
 	_move_camera(dt)
 	if _args.has("probe") and OS.has_feature("web"):
 		JavaScriptBridge.get_interface("window").set("kartJson", JSON.stringify({"v": solver.u, "steer": solver.steer, "wheel": rad_to_deg(solver.wheel_a), "thr": solver.throttle, "brk": solver.brake, "load": Array(solver.load), "slip": Array(solver.slip_raw), "src": input.source, "touch": input.touch_ui, "playing": playing, "steering": solver.steering_pct, "grip": solver.grip_pct, "count": _count, "fps": Engine.get_frames_per_second(), "cpu": Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, "rpm": solver.rpm(), "regrips": view.rig.regrips}))

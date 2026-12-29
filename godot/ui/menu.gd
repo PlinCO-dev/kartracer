@@ -3,7 +3,7 @@ extends Control
 ## Start and pause screen.
 
 signal go
-var opt := {"kart": 0, "floor": 0, "help": true, "line": false, "tilt": false, "sound": true}
+var opt := {"kart": 0, "floor": 0, "wheel": 0, "help": true, "line": false, "tilt": false, "sound": true}
 var _panel: PanelContainer
 var _btns := {}
 var _go: Button
@@ -83,6 +83,7 @@ func _ready() -> void:
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_note)
 	_choice(v, "floor", ["Sealed concrete", "Grippy asphalt"])
+	_choice(v, "wheel", ["Round-top wheel", "Flat-top wheel"])
 	var h := GridContainer.new()
 	h.columns = 2
 	h.add_theme_constant_override("h_separation", 8)
@@ -110,7 +111,7 @@ func set_mode(paused: bool, touch: bool) -> void:
 	_btns.tilt.visible = touch
 
 func refresh() -> void:
-	for k in ["kart", "floor"]:
+	for k in ["kart", "floor", "wheel"]:
 		for i in _btns[k].size():
 			_paint(_btns[k][i], opt[k] == i)
 	for k in ["help", "line", "tilt", "sound"]:

@@ -89,7 +89,7 @@ v, n, t = march(body, (-.78, -.02, -.52), (.80, .84, .52), .0105)
 def keep(c):
     k = np.ones(len(c), bool)
     for s in 'LR':
-        w, e = AT['Hand' + s], AT['ForeArm' + s]; k &= ~(((c - w) @ ((w - e) / np.linalg.norm(w - e)) > -.032) & (np.linalg.norm(c - w, axis=1) < .12)); a, q = AT['Foot' + s], AT['Shank' + s]; k &= ~(((c - a) @ ((a - q) / np.linalg.norm(a - q)) > .0) & (np.linalg.norm(c - a, axis=1) < .14))
+        w, e = AT['Hand' + s], AT['ForeArm' + s]; k &= ~(((c - w) @ ((w - e) / np.linalg.norm(w - e)) > -.090) & (np.linalg.norm(c - w, axis=1) < .15)); a, q = AT['Foot' + s], AT['Shank' + s]; k &= ~(((c - a) @ ((a - q) / np.linalg.norm(a - q)) > .0) & (np.linalg.norm(c - a, axis=1) < .14))
     q = (c - AT['Neck']) @ R['Neck']; k &= ~((q[:, 1] > .05) & (np.hypot(q[:, 0], q[:, 2]) < .105)); return k
 t = t[keep(v[t].mean(1))]; u, inv = np.unique(t, return_inverse=True); v, n, t = v[u], n[u], inv.reshape(-1, 3)
 
@@ -121,60 +121,64 @@ F[:, 2] = np.where(part == 0, .019 - np.abs(LL[:, 1] - .015), -.2)              
 F[:, 3] = np.maximum.reduce([.03 - np.linalg.norm(v - AT[k + s], axis=1) if k == 'Hand' else .048 - np.linalg.norm(v - (AT['Shank' + s] + R['Shank' + s] @ V(.05, 0, 0)), axis=1) for k in ('Hand', 'Shank') for s in 'LR'] + [np.where(part == 0, .0045 - np.abs(TL[:, 2]), -.2) * (TL[:, 0] > 0) - .2 * (TL[:, 0] <= 0)])  # knee pads, cuffs, zip
 
 # ---- hands, in rim space at three o'clock: x away from the hub, y along the rim, z to the driver.
+# The hand stands up along the rim, as in the reference photo: heel of the palm below the grip, fingers rising and wrapping
+# round the far side, thumb hooked up the inside. The right index lies along the rim; the left one is closed.
 # 24 bones a side: wrist, three for the thumb, and metacarpal, three phalanges and a pad per finger.
-RIM_R, TUBE = .15, .0165; WR = V(.034, -.030, .0720); FORE = V(*fit['fore'][1]); BACK = -FORE   # BACK runs from the wrist up the arm
-def warp(p, sg=1): q = np.array(p, np.float64); q[..., 0] += sg * (-(q[..., 1] ** 2) / (2 * RIM_R)); return q        # the rim is curved, so is the grasp
-FIN = [('Index', .0345, .0106), ('Middle', .0128, .0112), ('Ring', -.0090, .0108), ('Little', -.0290, .0096)]; HB, HP = ['Wrist'], [WR]; Hpar = [-1]; caps = {'Wrist': (WR, WR + BACK * .05, .030)}
-def bone(n, at, par_): HB.append(n); HP.append(at); Hpar.append(HB.index(par_))
-TH = [V(.024, -.006, .062), V(.0055, .0125, .0445), V(-.0158, .0215, .0268), V(-.0287, .0265, .0035)]; TR = [.0150, .0138, .0130, .0112]
-for i, n_ in enumerate(('ThumbCMC', 'ThumbMCP', 'ThumbIP')): bone(n_, TH[i], 'Wrist' if i == 0 else HB[-1]); caps[n_] = (TH[i], TH[i + 1], TR[i])
-FQ = {}
-for n_, y_, r_ in FIN:
-    c_ = TUBE + r_ + .0006; q_ = [V((c_ + (.004 if k == 0 else 0)) * np.cos(a), y_ * (1 - .035 * k) + .0022 * k, (c_ + (.004 if k == 0 else 0)) * np.sin(a)) for k, a in enumerate(np.radians([24, -46, -103, -150]))]; FQ[n_] = (q_, r_); mc = WR + (q_[0] - WR) * .24 + V(.002, y_ * .25, 0)
-    bone(n_ + 'Metacarpal', mc, 'Wrist'); caps[HB[-1]] = (mc, q_[0], .0125)
-    for k, z_ in enumerate(('Proximal', 'Intermediate', 'Distal')): bone(n_ + z_, q_[k], HB[-1]); caps[HB[-1]] = (q_[k], q_[k + 1], r_)
-    bone(n_ + 'Pad', q_[3], HB[-1]); caps[HB[-1]] = (q_[3], q_[3] + V(1e-4, 0, 0), r_ * .8)
-def hand(p):
-    p = warp(p, -1); d = ell(p, V(.0375, -.002, .038), (.0140, .043, .040)); d = su(d, ell(p, V(.022, -.014, .050), (.0165, .024, .021)), .014); d = su(d, ell(p, V(.034, -.032, .046), (.014, .018, .028)), .014)   # palm, thenar and hypothenar pads
-    d = su(d, ell(p, WR + V(.001, .002, -.004), (.0235, .0285, .0225)), .02); d = su(d, cone(p, WR, WR + BACK * .030, .0275, .0305), .016)
-    f = None
-    for n_, (q_, r_) in FQ.items():
-        e = np.minimum.reduce([cone(p, q_[k], q_[k + 1], r_ * (1.07 - .06 * k), r_ * (1.01 - .06 * k), -.0006, .5, .3) for k in range(3)]); m_ = cone(p, caps[n_ + 'Metacarpal'][0] + V(.004, 0, 0), q_[0] + V(.0015, 0, 0), .0115, r_ * 1.12); e = su(e, m_, .006); f = e if f is None else su(f, e, .0022)
-    d = su(d, f, .008); f = np.minimum.reduce([cone(p, TH[k], TH[k + 1], TR[k], TR[k + 1]) for k in range(3)]); d = su(d, f, .009)
-    cu = -su(-cone(p, WR + BACK * .022, WR + BACK * .088, .0400, .0575), -((p - WR) @ BACK - .074), .006); d = su(d, cu, .008)
-    kn = .0011 * np.exp(-(((p[..., 0] - .047) / .006) ** 2)) * np.sin(p[..., 1] * 290) * (p[..., 2] > .0) * (p[..., 2] < .03); return np.maximum(d - .0004 + kn, TUBE + .0003 - np.hypot(p[..., 0], p[..., 2]))
-hv, hn, ht = march(hand, (-.045, -.15, -.045), (.16, .09, .17), .0034); hq = warp(hv, -1)
-HD = np.stack([seg(hq, *map(np.asarray, caps[q][:2]))[1] - caps[q][2] for q in HB], 1); HD[:, 0] = np.where((hq - WR) @ BACK > .0, HD[:, 0] - .02, .05 - .9 * ((hq - WR) @ BACK)); hd_ = HD.argmin(1); hadj = np.eye(24, dtype=bool)
-for i, p_ in enumerate(Hpar):
-    if p_ >= 0: hadj[i, p_] = hadj[p_, i] = True
-MC = [i for i, q in enumerate(HB) if 'Metacarpal' in q]
-for i in MC:
-    for j in MC: hadj[i, j] = True
-    hadj[i, 1] = hadj[1, i] = True
-HW = np.exp(-np.maximum(HD - HD[np.arange(len(hv)), hd_][:, None], 0) / .0045) * hadj[hd_]; HW /= HW.sum(1, keepdims=True); HW = smooth(hv, ht, HW, 6)
-back = hq[:, 0] - .040; HF = np.stack([np.minimum(back, .0045 - np.abs(hq[:, 2] - .030 - .35 * np.abs(hq[:, 1] + .002))), .0035 - np.abs((hq - WR) @ BACK - .058), (hq - WR) @ BACK - .034, np.minimum(np.hypot(hq[:, 0], hq[:, 2]) * -1 + TUBE + .006, .05)], 1)
-# Tendons stand out on the back of the hand when it grips hard.
-ten = sum(np.exp(-(seg(hq, caps[n_ + 'Metacarpal'][0] + V(.012, 0, 0), FQ[n_][0][0] + V(.010, 0, 0))[1] / .0045) ** 2) for n_ in FQ); HM = hn * (.0016 * ten * sm(.036, .044, hq[:, 0]))[:, None]
-# How far a tilted hand must open to stay out of the tube, checked on the real skinned surface.
-OPEN = {'Proximal': -50, 'Intermediate': -46, 'Distal': -26, 'ThumbMCP': 46, 'ThumbIP': 30, 'ThumbCMC': 24}; HPw = [warp(q) for q in HP]
-def Ry(a): c, s_ = np.cos(a), np.sin(a); return np.array([[c, 0, s_], [0, 1, 0], [-s_, 0, c]])
-def pose(o_):
-    G = [None] * 24
-    for i, n_ in enumerate(HB): a = np.radians(next((v_ for k, v_ in OPEN.items() if n_.endswith(k)), 0)) * o_; pt = HPw[i] - HPw[Hpar[i]] if Hpar[i] >= 0 else HPw[i]; r_, t_ = G[Hpar[i]] if Hpar[i] >= 0 else (np.eye(3), V(0, 0, 0)); G[i] = (r_ @ Ry(a), r_ @ pt + t_)
-    return sum(HW[:, i:i + 1] * ((hv - HPw[i]) @ G[i][0].T + G[i][1]) for i in range(24))
-def clear(x): c = V(-RIM_R, 0, 0); q = x - c; return (np.hypot(np.hypot(q[:, 0], q[:, 1]) - RIM_R, q[:, 2]) - TUBE).min()
-al = -WR / np.linalg.norm(WR); sd_ = np.cross(al, V(0, 1, 0)); sd_ /= np.linalg.norm(sd_); from scipy.spatial.transform import Rotation as Ro; table, left = [], []
-for deg_ in range(0, 1):
-    best = None
-    for o_ in np.linspace(0, 1.7, 18):
-        base_ = pose(o_)
-        for sh_ in np.arange(0, .0245, .001):
-            if best and o_ + sh_ * 60 >= best[0]: break
-            c_ = min(clear(base_ @ Ro.from_rotvec(sd_ * np.radians(g_)).as_matrix().T + V(sh_, 0, 0)) for g_ in (deg_, -deg_))
-            if c_ >= .0: best = (o_ + sh_ * 60, round(float(o_), 3), round(float(sh_), 4), c_); break
-    table.append(best[1:3] if best else [1.7, .024]); left.append(best[3] if best else -1)
-base_clear = min(left)
-json.dump({'bones': len(HB), 'names': HB, 'parents': Hpar, 'at': [q.tolist() for q in HPw], 'open': OPEN, 'clearance': float(base_clear), 'tilt_open': table, 'back': BACK.tolist()}, open(A + 'hand_fit.json', 'w')); print('hand: %d bones, clearance %.2f mm, opening by tilt %s' % (len(HB), base_clear * 1000, table))
+RIM_R, TUBE = .15, .0165; WR = V(.0320, -.0580, .0580); FORE = V(*fit['fore'][1]); BACK = -FORE   # BACK runs from the wrist up the arm
+from scipy.spatial.transform import Rotation as Ro
+def warp(p, sg=1): q = np.array(p, np.float64); q[..., 0] += sg * (np.sqrt(RIM_R ** 2 - np.clip(q[..., 1], -.022, .125) ** 2) - RIM_R); return q        # the rim is curved, so is the grasp; wrist and cuff stay straight
+def torus(p): return np.hypot(np.hypot(p[..., 0] + RIM_R, p[..., 1]) - RIM_R, p[..., 2])
+UPH = V(0, .81, -.586); UPH /= np.linalg.norm(UPH); THS = V(0, -UPH[2], UPH[1]); HR = np.stack([V(1, 0, 0), THS, UPH], 1)      # along the hand; towards the thumb side
+OUT2 = V(1, 0, 0) - BACK[0] * BACK; OUT2 /= np.linalg.norm(OUT2); TOP2 = np.cross(BACK, OUT2); TOP2 *= np.sign(TOP2[1])        # the same two across the cuff
+SPREAD = [.0315, .0100, -.0112, -.0305]; CUFF = .112
+def make_hand(point):
+    HB, HP, Hpar, caps = ['Wrist'], [WR], [-1], {'Wrist': (WR, WR + BACK * .05, .030)}
+    def bone(n, at, par_): HB.append(n); HP.append(at); Hpar.append(HB.index(par_))
+    TH = [V(.0215, -.0300, .0575), V(.0030, -.0010, .0445), V(-.0165, .0270, .0265), V(-.0250, .0530, .0135)]; TR = [.0150, .0136, .0126, .0108]
+    for i, n_ in enumerate(('ThumbCMC', 'ThumbMCP', 'ThumbIP')): bone(n_, TH[i], 'Wrist' if i == 0 else HB[-1]); caps[n_] = (TH[i], TH[i + 1], TR[i])
+    FQ = {}
+    #        knuckle and joint angles round the tube, degrees, and how far each segment climbs the rim
+    WRAP = {'Index': ([46, -6, -60, -104], [.0200, .0110, .0050]), 'Middle': ([21, -36, -92, -138], [.0195, .0100, .0040]), 'Ring': ([-9, -64, -116, -160], [.0180, .0090, .0040]), 'Little': ([-36, -86, -132, -172], [.0150, .0080, .0030])}
+    if point: WRAP['Index'] = ([44, 26, 15, 8], [.0340, .0250, .0190])
+    for (n_, r_), t_ in zip((('Index', .0108), ('Middle', .0112), ('Ring', .0108), ('Little', .0096)), SPREAD):
+        an, cl = WRAP[n_]; y_ = .0100 + t_ * THS[1]; c_ = TUBE + r_ + .0006; q_ = []
+        for k, a_ in enumerate(np.radians(an)): e_ = c_ + (.0045 if k == 0 else 0); q_.append(V(e_ * np.cos(a_), y_ + sum(cl[:k]), e_ * np.sin(a_)))
+        FQ[n_] = (q_, r_); mc = WR + (q_[0] - WR) * .24 + V(.002, 0, 0) + THS * t_ * .35
+        bone(n_ + 'Metacarpal', mc, 'Wrist'); caps[HB[-1]] = (mc, q_[0], .0125)
+        for k, z_ in enumerate(('Proximal', 'Intermediate', 'Distal')): bone(n_ + z_, q_[k], HB[-1]); caps[HB[-1]] = (q_[k], q_[k + 1], r_)
+        bone(n_ + 'Pad', q_[3], HB[-1]); caps[HB[-1]] = (q_[3], q_[3] + V(1e-4, 0, 0), r_ * .8)
+    kc = np.mean([FQ[q][0][0] for q in FQ], 0); mid_ = WR * .42 + kc * .58
+    def hand(p):
+        raw = p; p = warp(p, -1); d = ell(p, mid_ + V(.0045, 0, 0), (.0135, .0430, .0440), HR); d = su(d, ell(p, WR + UPH * .026 + THS * .014 + V(-.008, 0, 0), (.0150, .0170, .0270), HR), .014); d = su(d, ell(p, WR + UPH * .026 - THS * .018 + V(.002, 0, 0), (.0140, .0170, .0290), HR), .014)   # palm, thenar and hypothenar pads
+        d = su(d, ell(p, WR, (.0215, .0290, .0250), HR), .02); d = su(d, cone(p, WR, WR + BACK * .030, .0275, .0300), .016)
+        f = None
+        for n_, (q_, r_) in FQ.items():
+            e = np.minimum.reduce([cone(p, q_[k], q_[k + 1], r_ * (1.07 - .06 * k), r_ * (1.01 - .06 * k), -.0006, .5, .3) for k in range(3)]); m_ = cone(p, caps[n_ + 'Metacarpal'][0] + V(.004, 0, 0), q_[0] + V(.0015, 0, 0), .0115, r_ * 1.12); e = su(e, m_, .006); f = e if f is None else su(f, e, .0020)
+        d = su(d, f, .008); f = np.minimum.reduce([cone(p, TH[k], TH[k + 1], TR[k], TR[k + 1]) for k in range(3)]); d = su(d, f, .009)
+        d = su(d, cone(p, TH[1] + V(.004, .004, -.002), FQ['Index'][0][0] + V(-.006, -.004, 0), .0085, .0085), .012)       # web between thumb and hand
+        # Long gauntlet over the sleeve, gathered by elastic at the wrist.
+        a_ = (p - WR) @ BACK; cu = -su(-cone(p, WR + BACK * .014, WR + BACK * CUFF, .0310, .0620), -(a_ - CUFF + .006), .005); cu = cu + .0008 * np.sin(a_ * 640) * np.exp(-((a_ - .016) / .012) ** 2) + .0018 * noise(p, 1.6) * sm(.02, .05, a_); d = su(d, cu, .008)
+        return np.maximum(d - .0004, TUBE + .0006 - torus(raw))
+    hv, hn, ht = march(hand, (-.06, -.21, -.055), (.20, .135, .215), .0036); hq = warp(hv, -1); along = (hq - WR) @ UPH; arm = (hq - WR) @ BACK
+    HD = np.stack([seg(hq, *map(np.asarray, caps[q][:2]))[1] - caps[q][2] for q in HB], 1); HD[:, 0] = np.where(arm > .0, HD[:, 0] - .02, .05 - .9 * arm); hd_ = HD.argmin(1); hadj = np.eye(24, dtype=bool)
+    for i, p_ in enumerate(Hpar):
+        if p_ >= 0: hadj[i, p_] = hadj[p_, i] = True
+    MC = [i for i, q in enumerate(HB) if 'Metacarpal' in q]
+    for i in MC:
+        for j in MC: hadj[i, j] = True
+        hadj[i, 1] = hadj[1, i] = True
+    HW = np.exp(-np.maximum(HD - HD[np.arange(len(hv)), hd_][:, None], 0) / .0045) * hadj[hd_]; HW /= HW.sum(1, keepdims=True); HW = smooth(hv, ht, HW, 6)
+    # Panel fields: along the glove (fingers negative, cuff positive), across from the thumb-edge seam (outside positive),
+    # the web panel, and across the back of the hand.
+    k_ = sm(-.012, .012, arm); web = V(.006, .014, .036)
+    HF = np.stack([-along * (1 - k_) + arm * k_, (hq[:, 0] - .0270 + .10 * np.maximum(along - .05, 0)) * (1 - k_) + ((hq - WR) @ OUT2 - .001) * k_, .0250 - np.linalg.norm((hq - web) * V(1, .8, 1), axis=1), (hq - mid_) @ THS], 1)
+    # Tendons stand out on the back of the hand when it grips hard.
+    ten = sum(np.exp(-(seg(hq, caps[n_ + 'Metacarpal'][0] + V(.012, 0, 0), FQ[n_][0][0] + V(.010, 0, 0))[1] / .0045) ** 2) for n_ in FQ); HM = hn * (.0014 * ten * sm(.036, .044, hq[:, 0]))[:, None]
+    clear = float((torus(hv) - TUBE).min())
+    return dict(v=hv, n=hn, t=ht, W=HW, F=HF, M=HM, names=HB, par=Hpar, at=[warp(q) for q in HP], clear=clear)
+HANDS = {'R': make_hand(True), 'L': make_hand(False)}; HB, Hpar = HANDS['R']['names'], HANDS['R']['par']
+OPEN = {'Proximal': -50, 'Intermediate': -46, 'Distal': -26, 'ThumbMCP': 46, 'ThumbIP': 30, 'ThumbCMC': 24}
+json.dump({'bones': len(HB), 'names': HB, 'parents': Hpar, 'at': {k: [q.tolist() for q in h['at']] for k, h in HANDS.items()}, 'open': OPEN, 'clearance': min(h['clear'] for h in HANDS.values()), 'back': BACK.tolist(), 'wrist': WR.tolist()}, open(A + 'hand_fit.json', 'w')); print('hand: %d bones, clearance %s mm' % (len(HB), {k: round(h['clear'] * 1000, 2) for k, h in HANDS.items()}))
 
 # ---- helmet, head-bone space
 hc = V(.024, .086, 0)
@@ -210,7 +214,7 @@ def acc(a, ty, ct, tgt=34962, mm=False):
     gl['accessors'].append(e); return len(gl['accessors']) - 1
 def add(name, v, n, t, F, mat, skin=None, parent=None, jw=None, morph=None):
     # Panel distances travel in the two uv sets, in centimetres.
-    f = np.clip(F * 100, -9, 9).astype(np.float32); at = {'POSITION': acc(v.astype(np.float32), 'VEC3', 5126, mm=True), 'NORMAL': acc(n.astype(np.float32), 'VEC3', 5126), 'TEXCOORD_0': acc(f[:, :2].copy(), 'VEC2', 5126), 'TEXCOORD_1': acc(f[:, 2:].copy(), 'VEC2', 5126)}
+    f = np.clip(F * 100, -14, 14).astype(np.float32); at = {'POSITION': acc(v.astype(np.float32), 'VEC3', 5126, mm=True), 'NORMAL': acc(n.astype(np.float32), 'VEC3', 5126), 'TEXCOORD_0': acc(f[:, :2].copy(), 'VEC2', 5126), 'TEXCOORD_1': acc(f[:, 2:].copy(), 'VEC2', 5126)}
     if skin is not None: w4 = np.argsort(-jw, 1)[:, :4]; x4 = np.take_along_axis(jw, w4, 1); x4 = x4 / x4.sum(1, keepdims=True); at['JOINTS_0'] = acc(w4.astype(np.uint16), 'VEC4', 5123); at['WEIGHTS_0'] = acc(x4.astype(np.float32), 'VEC4', 5126)
     if mat not in [m['name'] for m in gl['materials']]: gl['materials'].append({'name': mat})
     mo = {'targets': [{'POSITION': acc(m_.astype(np.float32), 'VEC3', 5126, mm=True)} for m_ in morph.values()]} if morph else {}; gl['meshes'].append({'name': name, **({'extras': {'targetNames': list(morph)}, 'weights': [0.0] * len(morph)} if morph else {}), 'primitives': [{**mo, 'attributes': at, 'indices': acc(t.astype(np.uint32).ravel(), 'SCALAR', 5125, 34963), 'material': [m['name'] for m in gl['materials']].index(mat)}]}); gl['nodes'].append({'name': name, 'mesh': len(gl['meshes']) - 1, **({'skin': skin} if skin is not None else {})}); i = len(gl['nodes']) - 1; (gl['scenes'][0]['nodes'] if parent is None else gl['nodes'][parent].setdefault('children', [])).append(i); print('  %-8s %6d triangles' % (name, len(t)))
@@ -221,11 +225,11 @@ for i, b in enumerate(fit['bones']):
 ib = np.stack([np.block([[R[k].T, -(R[k].T @ AT[k])[:, None]], [np.zeros((1, 3)), np.ones((1, 1))]]).T for k in names]).astype(np.float32).reshape(-1, 16); gl['skins'] = [{'joints': [base + i for i in range(len(names))], 'skeleton': base, 'inverseBindMatrices': acc(ib, 'MAT4', 5126, None)}]
 add('Suit', v, n, t, F, 'suit', 0, 0, W, {'GripL': fm['L'], 'GripR': fm['R']})
 for sd, k in ((1, 'R'), (-1, 'L')):
-    m_ = V(sd, 1, 1); root_ = len(gl['nodes']); gl['nodes'].append({'name': 'HandRig' + k, 'children': []}); gl['scenes'][0]['nodes'].append(root_)
+    h_ = HANDS[k]; HPw = h_['at']; ht = h_['t']; m_ = V(sd, 1, 1); root_ = len(gl['nodes']); gl['nodes'].append({'name': 'HandRig' + k, 'children': []}); gl['scenes'][0]['nodes'].append(root_)
     for i, q in enumerate(HB):
         pt = HPw[i] - (HPw[Hpar[i]] if Hpar[i] >= 0 else 0); gl['nodes'].append({'name': q + k, 'translation': (pt * m_).tolist()}); gl['nodes'][root_ + 1 + Hpar[i] if Hpar[i] >= 0 else root_].setdefault('children', []).append(root_ + 1 + i)
     ib = np.stack([np.block([[np.eye(3), -(q * m_)[:, None]], [np.zeros((1, 3)), np.ones((1, 1))]]).T for q in HPw]).astype(np.float32).reshape(-1, 16); gl['skins'].append({'joints': [root_ + 1 + i for i in range(24)], 'skeleton': root_ + 1, 'inverseBindMatrices': acc(ib, 'MAT4', 5126, None)})
-    add('Glove' + k, hv * m_, hn * m_, ht if sd > 0 else ht[:, ::-1], HF, 'glove', len(gl['skins']) - 1, root_, HW, {'Tendon': HM * m_})
+    add('Glove' + k, h_['v'] * m_, h_['n'] * m_, ht if sd > 0 else ht[:, ::-1], h_['F'], 'glove', len(gl['skins']) - 1, root_, h_['W'], {'Tendon': h_['M'] * m_})
 add('Helmet', gv, gn, gt, GF, 'helmet'); add('Collar', cv, cn, ct, np.full((len(cv), 4), -.2), 'collar'); add('Boot', bv, bn, bt, BF, 'boot')
 while len(buf) % 4: buf.append(0)
 gl['buffers'][0]['byteLength'] = len(buf); js = json.dumps(gl).encode(); js += b' ' * (-len(js) % 4); open(A + 'driver.glb', 'wb').write(struct.pack('<III', 0x46546c67, 2, 28 + len(js) + len(buf)) + struct.pack('<II', len(js), 0x4e4f534a) + js + struct.pack('<II', len(buf), 0x4e4942) + bytes(buf)); print('weights, worst sum error %.1e' % abs(ww.sum(1) - 1).max(), 'bytes', len(buf))

@@ -3,6 +3,8 @@ render_mode cull_disabled;
 // Suit, gloves, helmet, collar and boots. The mesh carries distances to each panel edge, in
 // centimetres, so seams and stripes stay sharp close up without a texture.
 uniform int part = 0;
+uniform sampler2D print_t : filter_linear_mipmap, repeat_disable;
+uniform float hand = 1.0;                 // 1 right, -1 left
 uniform sampler2D cloth_n : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform vec3 base : source_color = vec3(0.02, 0.021, 0.025);
 uniform vec3 main_c : source_color = vec3(0.05, 0.22, 0.62);
@@ -29,11 +31,27 @@ void fragment() {
 		c *= 1.0 - 0.22 * on(-f.w - 0.2) * band(f.x - 0.75, 0.05) * step(0.5, fract(op.y * 90.0));
 		r = 0.74;
 	} else if (part == 1) {
-		c = base * 1.15;
-		c = mix(c, main_c, on(f.x));
-		c = mix(c, main_c, on(f.z));
-		c = mix(c, light_c, on(f.y));
-		r = mix(0.86, 0.62, on(f.w));          // suede palm
+		// Navy back, pale inner cuff, striped web, white piping on the thumb-edge seam, red hem.
+		vec3 navy = vec3(0.016, 0.030, 0.115);
+		vec3 pale = vec3(0.60, 0.60, 0.70);
+		vec3 white = vec3(0.80);
+		vec3 red = vec3(0.56, 0.012, 0.018);
+		float cuff = on(f.x - 1.9);
+		float inner = on(-f.y);
+		c = navy;
+		c = mix(c, mix(red, white, on(abs(fract(f.y * 1.75) - 0.5) - 0.27)), inner * on(f.z) * (1.0 - on(f.x + 0.4)));
+		c = mix(c, vec3(0.42, 0.42, 0.44) * (0.8 + 0.2 * sin(f.x * 17.0)), on(f.x + 0.4) * (1.0 - cuff) * inner);
+		c = mix(c, pale, cuff * inner);
+		c = mix(c, white, band(f.y, 0.13) * on(f.x + 8.5) * on(f.w * step(f.x, 0.5) + 2.0 * step(0.5, f.x)));
+		c = mix(c, red, on(f.x - 10.15) * inner);
+		// Number on the back of the hand, monogram on the inner cuff.
+		vec2 a = vec2(0.5 - hand * (f.w - 0.35) / 4.6, 0.5 + (f.x + 4.1) / 4.6);
+		vec2 k = vec2(0.5 + hand * (f.y + 2.0) / 3.4, 0.5 + (f.x - 6.2) / 3.4);
+		float in_a = step(0.0, a.x) * step(a.x, 1.0) * step(0.0, a.y) * step(a.y, 1.0);
+		float in_k = step(0.0, k.x) * step(k.x, 1.0) * step(0.0, k.y) * step(k.y, 1.0);
+		c = mix(c, white, texture(print_t, vec2(clamp(a.x, 0.0, 1.0) * 0.5, a.y)).r * in_a * on(f.y - 0.5));
+		c = mix(c, navy, texture(print_t, vec2(0.5 + clamp(k.x, 0.0, 1.0) * 0.5, k.y)).r * in_k * cuff * inner);
+		r = 0.78;
 	} else if (part == 2) {
 		c = light_c;
 		c = mix(c, main_c, on(f.y));

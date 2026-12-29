@@ -122,6 +122,10 @@ text('51', (.17, .38), 210, WH, 180); text('KARTRACER', (.68, .32), 84, WH, 180)
 poly, line, text = reg(1024, 512, 512, 512); poly([(0, 0), (1, 0), (1, 1), (0, 1)], BL); poly([(0, .84), (1, .84), (1, 1), (0, 1)], YE); text('51', (.5, .46), 250, WH, 180)
 poly, line, text = reg(1536, 512, 512, 512); poly([(0, 0), (1, 0), (1, 1), (0, 1)], BK); poly([(0, .78), (1, .78), (1, 1), (0, 1)], BL); line([(.05, .7), (.3, .62), (.95, .72)], YE, 8); text('SWITCH OFF', (.5, .30), 62, WH, 0); text('BEFORE SWAP', (.5, .42), 54, YE, 0)
 poly, line, text = reg(900, 1900, 124, 148); poly([(0, 0), (1, 0), (1, 1), (0, 1)], (235, 235, 230)); lv.save(A + 'livery.png')
+# Glove prints: race number for the back of the hand, monogram for the cuff. White on black, used as a mask.
+gp = Image.new('L', (512, 256), 0)
+for i_, (s_, z_) in enumerate((('51', 190), ('KR', 170))): f_ = ImageFont.truetype(FONT, z_); b_ = f_.getbbox(s_); ImageDraw.Draw(gp).text((128 + 256 * i_ - (b_[0] + b_[2]) / 2, 128 - (b_[1] + b_[3]) / 2), s_, font=f_, fill=255)
+gp.save(A + 'glove_print.png')
 # glass-fibre weave of the seat, as a normal map
 q = 256; yy, xx = np.mgrid[0:q, 0:q]; hgt = np.sin(xx / q * 2 * math.pi * 16) * .5 + .12 * np.sin(yy / q * 2 * math.pi * 32); gx_, gy_ = np.gradient(hgt, axis=1), np.gradient(hgt, axis=0); nn = np.dstack([-gx_ * 2.2, gy_ * 2.2, np.ones_like(hgt)]); nn /= np.linalg.norm(nn, axis=2, keepdims=True); Image.fromarray(((nn * .5 + .5) * 255).astype(np.uint8)).save(A + 'seat_n.png')
 json.dump({'rect': [X0, Y0, W, D], 'h': H, 'led_h': LH, 'grid': [nx_, ny_], 'led': [hx, hy], 'blocks': blocks, 'tyres': tyres, 'columns': cols}, open(A + 'hall.json', 'w'))

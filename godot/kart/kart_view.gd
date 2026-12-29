@@ -27,6 +27,11 @@ var electric: Node3D
 var stroke: Node3D
 var dash: Label3D
 var dash2: Label3D
+var b_speed: Label3D
+var b_rpm: Label3D
+var b_lap: Label3D
+var wheel_a: Node3D
+var wheel_b: Node3D
 var fit: Dictionary
 var eye := Vector3.ZERO
 var _bank := 0.0
@@ -120,18 +125,18 @@ func build(kind: int) -> void:
 		t.transform = Rim.frame(0.0 if k else PI, k == 1)
 		spin.add_child(t)
 		ik.append(t)
-	# Dash readout.
-	for q in 2:
-		var l := Label3D.new()
-		l.font = load("res://assets/saira-condensed-latin-700-normal.woff2")
-		l.font_size = 96 if q == 0 else 44
-		l.pixel_size = 0.00036
-		l.outline_size = 0
-		l.modulate = Color("#d6f5df") if q == 0 else Color("#f0d312")
-		l.position = Vector3(0, 0.074 if q == 0 else 0.046, 0.0175)
-		spin.add_child(l)
-		if q == 0: dash = l
-		else: dash2 = l
+	# Dash readouts, one set per steering wheel.
+	wheel_b = take.call("SteeringWheelB", spin)
+	wheel_a = spin.get_node("SteeringWheel")
+	dash = _digits(wheel_a, Vector3(0, 0.074, 0.0175), 96, Color("#d6f5df"))
+	dash2 = _digits(wheel_a, Vector3(0, 0.046, 0.0175), 44, Color("#f0d312"))
+	var ink := Color("#14170f")
+	b_speed = _digits(wheel_b, Vector3(-0.031, 0.0905, 0.0202), 52, ink)
+	b_rpm = _digits(wheel_b, Vector3(0.021, 0.0905, 0.0202), 66, ink)
+	b_lap = _digits(wheel_b, Vector3(0.012, 0.0695, 0.0202), 66, ink)
+	_digits(wheel_b, Vector3(0, 0.0455, 0.0190), 30, Color("#e9e9e4")).text = "KARTRACER TIMING"
+	_digits(wheel_b, Vector3(0, -0.1135, 0.0176), 40, Color("#c9ccd0")).text = "KARTRACER"
+	set_wheel(0)
 	# Wheels sit in kart space, not on the tilting body: only the solver may lift them.
 	for i in 4:
 		var hub := Node3D.new()
@@ -193,6 +198,10 @@ func _driver() -> void:
 	var parts := {"GloveL": 1, "GloveR": 1, "Helmet": 2, "Collar": 3, "Boot": 4}
 	for n in parts:
 		_skin(src.find_child(n, true, false), parts[n])
+		if parts[n] == 1:
+			var gm: ShaderMaterial = src.find_child(n, true, false).material_override
+			gm.set_shader_parameter("print_t", load("res://assets/glove_print.png"))
+			gm.set_shader_parameter("hand", 1.0 if n == "GloveR" else -1.0)
 	var sk: Skeleton3D = suit.get_parent()
 	var d: Node3D = take.call("Driver", body)
 	d.name = "DriverBody"
@@ -206,9 +215,9 @@ func _driver() -> void:
 		var hs: Skeleton3D = g.get_parent()
 		hand_sk.append(hs)
 		for i in hf.names.size():
-			var at := DriverRig._v(hf.at[i])
+			var at := DriverRig._v(hf.at[s][i])
 			var pa := int(hf.parents[i])
-			var off := at - (DriverRig._v(hf.at[pa]) if pa >= 0 else Vector3.ZERO)
+			var off := at - (DriverRig._v(hf.at[s][pa]) if pa >= 0 else Vector3.ZERO)
 			if k == 0:
 				off.x = -off.x
 			var op := 0.0
@@ -334,6 +343,25 @@ func _linkage(wa: float) -> void:
 		var z := x.cross(Vector3.UP).normalized()
 		rods[i].transform = Transform3D(Basis(x * (d.length() / ln.rod), z.cross(x), z), p)
 
-func set_dash(speed: int, lap: String) -> void:
+func _digits(to: Node3D, at: Vector3, px: int, c: Color) -> Label3D:
+	var l := Label3D.new()
+	l.font = load("res://assets/saira-condensed-latin-700-normal.woff2")
+	l.font_size = px
+	l.pixel_size = 0.00036
+	l.outline_size = 0
+	l.modulate = c
+	l.position = at
+	to.add_child(l)
+	return l
+
+## 0 is the round-top wheel with the wide display, 1 the flat-top one.
+func set_wheel(design: int) -> void:
+	wheel_a.visible = design == 1
+	wheel_b.visible = design == 0
+
+func set_dash(speed: int, lap: String, rpm := 0) -> void:
 	dash.text = str(speed)
 	dash2.text = lap
+	b_speed.text = str(speed)
+	b_rpm.text = str(roundi(rpm / 50.0) * 50)
+	b_lap.text = lap
