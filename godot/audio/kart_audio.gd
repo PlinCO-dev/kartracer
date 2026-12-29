@@ -4,7 +4,7 @@ extends Node
 ## Web builds use a Web Audio graph (graph.js). Everywhere else the engine's own mixer does the work.
 
 const W := TyreAudioModel.STRIDE * 4
-enum { KIND = W, PITCH, LOAD, SPEED, THROTTLE, MASTER, ECHO, HIT, RUB, RUB_V, HEAD }
+enum { KIND = W, PITCH, LOAD, SPEED, THROTTLE, MASTER, ECHO, HEAD }
 const SIZE := 72      # rounded up to blocks of eight
 ## Balance and pitch follow a recording made in a real indoor electric kart: a motor tone from 330 Hz
 ## at walking pace to about 870 flat out, a wash of road noise as strong as the tone, and tyres that hiss
@@ -41,9 +41,6 @@ func update(k: KartPhysicsSolver, active: bool) -> void:
 	data[THROTTLE] = k.throttle
 	data[MASTER] = 1.0 if on and active else 0.0
 	data[ECHO] = model.echo
-	data[HIT] = k.hit if k.hit > 0.35 else 0.0
-	data[RUB] = clampf(k.rub / 8.0, 0.0, 0.7)
-	data[RUB_V] = k.rub
 	if web:
 		# Plain numbers in fixed blocks: no strings, arrays or objects are made on the way over.
 		for o in range(0, SIZE, 8):
@@ -60,6 +57,40 @@ static func tune(d: PackedFloat32Array) -> void:
 	for o in range(0, W, TyreAudioModel.STRIDE):
 		d[o + TyreAudioModel.SCRUB_F] = HISS * clampf(d[o + TyreAudioModel.SCRUB_F] / 2300.0, 0.85, 1.2)
 		d[o + TyreAudioModel.SQUEAL_F] *= SING
+
+## Motors of the nearest rivals, as heard from the camera.
+func rivals(list: Array, me: Racer, ear: Node3D, active: bool) -> void:
+	var near: Array = []
+	for q: Racer in list:
+		if q != me:
+			near.append([ear.global_position.distance_to(q.body.global_position), q])
+	near.sort_custom(func(a, b) -> bool: return a[0] < b[0])
+	for i in 3:
+		var hz := 320.0
+		var load := 0.0
+		var loud := 0.0
+		var pan := 0.0
+		if i < near.size() and on and active:
+			var k: KartPhysicsSolver = near[i][1].body.solver
+			var v := absf(k.axle_w) * 0.14
+			hz = motor_hz(v) if k._kind == KartSpecs.ELECTRIC else k.rpm() / 24.0
+			load = clampf(k.drive_torque / k.full_torque(), 0.0, 1.0)
+			loud = clampf(v / 2.0, 0.0, 1.0) / (1.0 + pow(near[i][0] / 4.0, 2.0))
+			var d: Vector3 = near[i][1].body.global_position - ear.global_position
+			pan = clampf(d.normalized().dot(ear.global_basis.x), -1.0, 1.0) * 0.8
+		if web:
+			web.rival(i, hz, load, loud, pan)
+		elif native:
+			native.rival(i, hz, load, loud)
+
+## Race control wants attention: two notes, 880 then 660 Hz.
+func chime() -> void:
+	if not on:
+		return
+	if web:
+		web.chime()
+	elif native:
+		native.chime()
 
 func beep(high: bool) -> void:
 	if not on:

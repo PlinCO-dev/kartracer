@@ -8,6 +8,8 @@ signal pause_pressed
 signal camera_pressed
 signal reset_pressed
 signal telemetry_pressed
+signal marshal_pressed
+signal order_pressed
 signal feel_step(steering: float, grip: float, power: float)
 signal touch_mode(on: bool)
 
@@ -73,6 +75,8 @@ func _input(e: InputEvent) -> void:
 					KEY_C: camera_pressed.emit()
 					KEY_R: reset_pressed.emit()
 					KEY_T: telemetry_pressed.emit()
+					KEY_M, KEY_TAB: marshal_pressed.emit()
+					KEY_L: order_pressed.emit()
 					KEY_1: feel_step.emit(-2.5, 0, 0)
 					KEY_2: feel_step.emit(2.5, 0, 0)
 					KEY_3: feel_step.emit(0, -2.5, 0)

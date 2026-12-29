@@ -25,6 +25,8 @@ var hold := false                        # keep still: countdown, menus
 var _warp := false
 var _vel := Vector3.ZERO                 # what was handed to Jolt last tick
 var _spin := 0.0
+var _before := Vector3.ZERO              # velocity one tick earlier, before any contact
+var _tick := -1
 var _blow := Vector3(-1, 0, 0)           # closing speed, slide, against a wall or not
 
 func _init() -> void:
@@ -103,6 +105,8 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		k.u = 0.0
 		k.v = 0.0
 		k.r = 0.0
+	_before = _vel
+	_tick = Engine.get_physics_frames()
 	_contacts(state)
 	var v := state.linear_velocity
 	var ch := cos(k.yaw)
@@ -126,6 +130,10 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	_spin = -k.r
 	state.linear_velocity = _vel
 	state.angular_velocity = Vector3(0, _spin, 0)
+
+## Velocity the kart brought into this tick's contacts, whichever kart Jolt handles first.
+func before() -> Vector3:
+	return _before if _tick == Engine.get_physics_frames() else _vel
 
 func _contacts(state: PhysicsDirectBodyState3D) -> void:
 	var peak_imp := 0.0

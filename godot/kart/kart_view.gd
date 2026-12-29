@@ -188,6 +188,7 @@ func build(kind: int) -> void:
 	sm.render_priority = 1
 	s.material_override = sm
 	s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_floor_shadow = s
 	s.position = Vector3(0.07, 0.026, 0)
 	# Picture is x right, y back; kart is x forward.
 	sh.size = Vector2(2.4, 3.2)
@@ -315,6 +316,9 @@ func set_team(main: Color, line: Color, number: int) -> void:
 		l.text = str(number)
 
 ## See-through with a cyan edge while the race director has taken the kart out of contact.
+var _solid_mats := {}
+var _floor_shadow: MeshInstance3D
+
 func set_ghost(on: bool) -> void:
 	if on == ghost:
 		return
@@ -323,12 +327,13 @@ func set_ghost(on: bool) -> void:
 		_ghost_mat = ShaderMaterial.new()
 		_ghost_mat.shader = load("res://shaders/ghost.gdshader")
 	for m: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
-		if on:
-			m.set_meta("solid", m.material_override)
+		if m == _floor_shadow:
+			m.visible = not on
+		elif on:
+			_solid_mats[m] = m.material_override
 			m.material_override = _ghost_mat
-		elif m.has_meta("solid"):
-			m.material_override = m.get_meta("solid")
-			m.remove_meta("solid")
+		elif _solid_mats.has(m):
+			m.material_override = _solid_mats[m]
 	for l in plates:
 		l.visible = not on
 

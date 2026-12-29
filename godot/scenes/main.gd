@@ -18,6 +18,12 @@ var cam := Camera3D.new()
 var sun := DirectionalLight3D.new()
 var ui := CanvasLayer.new()
 var hud := Hud.new()
+var bar: Control
+var director := RaceDirector.new()
+var tower := TimingTower.new()
+var strip := DashStrip.new()
+var banner := MarshalBanner.new()
+var marshal := MarshalOverlay.new()
 var touch := TouchControls.new()
 var menu := GameMenu.new()
 var mode := Cam.EYES
@@ -63,6 +69,19 @@ func _ready() -> void:
 	add_child(ui)
 	hud.solver = solver
 	ui.add_child(hud)
+	add_child(director)
+	strip.me = me
+	strip.director = director
+	tower.director = director
+	banner.director = director
+	banner.me = me
+	banner.audio = audio
+	marshal.setup(director, track)
+	director.watch(racers)
+	director.alert.connect(banner.on_alert)
+	tower.field = racers
+	for c in [strip, marshal, banner, tower]:
+		ui.add_child(c)
 	touch.input = input
 	ui.add_child(touch)
 	ui.add_child(menu)
@@ -71,6 +90,9 @@ func _ready() -> void:
 	input.camera_pressed.connect(func() -> void: _camera((mode + 1) % 3))
 	input.reset_pressed.connect(_rescue)
 	input.telemetry_pressed.connect(func() -> void: hud.telemetry = not hud.telemetry)
+	input.marshal_pressed.connect(func() -> void:
+		if playing: marshal.toggle())
+	input.order_pressed.connect(tower.toggle)
 	input.touch_mode.connect(func(_on: bool) -> void: _screens())
 	input.feel_step.connect(_feel)
 	menu.tier.connect(_tier)
@@ -93,6 +115,15 @@ func _ready() -> void:
 			_camera(int(_args.cam))
 		demo = _args.has("bot")
 		hud.telemetry = _args.has("tel")
+		# For checking the screens: map, touch, alert.
+		if _args.has("map"): marshal.toggle.call_deferred()
+		if _args.has("touch"): input.touch_ui = true
+		if _args.has("alert"):
+			get_tree().create_timer(float(_args.alert)).timeout.connect(func() -> void:
+				for n in 3: director.fault(me, racers[1])
+				racers[4].body.place(track.x[60], track.y[60], track.heading(60) + 1.5)
+				director.ghost(racers[4], "stranded sideways")
+				racers[4].ai.pace = 0.0)
 
 func _light() -> void:
 	var env := Environment.new()
@@ -127,7 +158,7 @@ func _light() -> void:
 func _buttons() -> void:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 8)
-	for q in [["Tyres", func() -> void: hud.telemetry = not hud.telemetry], ["Camera", func() -> void: _camera((mode + 1) % 3)], ["Reset", _rescue], ["Menu", _pause]]:
+	for q in [["Tyres", func() -> void: hud.telemetry = not hud.telemetry], ["Camera", func() -> void: _camera((mode + 1) % 3)], ["Reset", _rescue], ["Map", marshal.toggle], ["Menu", _pause]]:
 		var b := menu._btn(q[0])
 		b.pressed.connect(q[1])
 		menu._paint(b, false)
@@ -136,9 +167,10 @@ func _buttons() -> void:
 		h.add_child(b)
 	var v := VBoxContainer.new()
 	v.name = "Bar"
+	bar = v
 	v.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	v.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	v.position = Vector2(-18, 18)
+	v.position = Vector2(-18, 40)
 	v.add_theme_constant_override("separation", 8)
 	v.add_child(h)
 	for q: String in FEEL:
@@ -214,6 +246,12 @@ func _screens() -> void:
 	menu.visible = not playing
 	hud.visible = playing
 	hud.touch = input.touch_ui
+	strip.visible = playing
+	strip.top = input.touch_ui
+	banner.visible = playing
+	tower.visible = playing
+	tower.small = input.touch_ui
+	if not playing: marshal.visible = false
 	touch.visible = playing and input.touch_ui
 	ui.get_node("Bar").visible = playing
 	menu.set_mode(started, input.touch_ui)
@@ -250,6 +288,13 @@ func _racer(n: int) -> Racer:
 	add_child(q)
 	q.setup(n, track, kart_i)
 	q.body.barrier_impact.connect(flex.on_barrier_impact)
+	var snd := KartCollisionAudio.new()
+	snd.slot = n
+	snd.ear = cam
+	q.body.add_child(snd)
+	q.body.barrier_impact.connect(snd.on_barrier_impact)
+	q.body.kart_collision.connect(snd.on_kart_collision)
+	q.set_meta("sound", snd)
 	racers.append(q)
 	return q
 
@@ -265,6 +310,7 @@ func _field() -> void:
 		q.view.set_kind(kart_i)
 		if q.ai:
 			q.ai.field = racers
+	director.watch(racers)
 	_feel(0, 0, 0)
 
 func _grid() -> void:
@@ -282,6 +328,8 @@ func _grid() -> void:
 func _reset() -> void:
 	_grid()
 	world.reset()
+	director.reset()
+	banner.clear()
 	best_of = [0.0, 0.0, 0.0]
 	_count = 3.0
 	demo = false
@@ -292,6 +340,7 @@ func _rescue() -> void:
 	if _count > 0.0 or not started:
 		return
 	me.rescue()
+	director.ghost(me, "put back on track")
 	_cam_yaw = solver.yaw
 
 func _camera(m: int) -> void:
@@ -328,6 +377,8 @@ func _physics_process(_dt: float) -> void:
 			q.body.solver.brake = q.ai.brake
 		if go or demo:
 			q.tick(h, best_of)
+	if go and started and not (demo and not playing):
+		director.tick(h)
 
 func _process(dt: float) -> void:
 	_clock += dt
@@ -353,17 +404,26 @@ func _process(dt: float) -> void:
 	for q in racers:
 		q.pose(dt, cam.position, _look() if q == me else 0.0)
 	audio.update(solver, playing)
+	audio.rivals(racers, me, cam, playing)
+	for q in racers:
+		q.get_meta("sound").on = audio.on and playing
 	_shake = maxf(_shake * exp(-dt * 7.0), clampf(solver.hit / 6.0, 0.0, 1.0))
 	solver.hit = 0.0
 	hud.demo = demo and playing
-	hud.lap = me.lap
-	hud.last = me.last
-	hud.best = me.best
-	hud.lap_n = maxi(1, me.laps + 1)
+	tower.position = Vector2(14, banner.height() + 10)
+	hud.under = tower.position.y + tower.size.y
+	marshal.left = tower.position.x + tower.size.x
+	marshal.right = bar.position.x
+	strip.left = marshal.left
+	strip.right = marshal.right
+	banner.under = strip.bottom
+	banner.centre = (strip.left + strip.right) / 2 if strip.top else 0.0
+	# From the seat your own kart stays solid; the badge says it is a ghost.
+	view.set_ghost(me.body.ghost and mode != Cam.EYES)
 	view.set_dash(int(round(solver.speed() * 3.6)), Hud.time_text(me.lap), int(solver.rpm()))
 	_move_camera(dt)
 	if _args.has("probe") and OS.has_feature("web"):
-		JavaScriptBridge.get_interface("window").set("kartJson", JSON.stringify({"v": solver.u, "steer": solver.steer, "wheel": rad_to_deg(solver.wheel_a), "thr": solver.throttle, "brk": solver.brake, "load": Array(solver.load), "slip": Array(solver.slip_raw), "src": input.source, "touch": input.touch_ui, "playing": playing, "steering": solver.steering_pct, "grip": solver.grip_pct, "power": solver.power_pct, "count": _count, "fps": Engine.get_frames_per_second(), "cpu": Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, "phys": Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, "karts": racers.size(), "at": racers.map(func(q): return snappedf(q.progress(), 0.1)), "rpm": solver.rpm(), "regrips": view.rig.regrips}))
+		JavaScriptBridge.get_interface("window").set("kartJson", JSON.stringify({"v": solver.u, "steer": solver.steer, "wheel": rad_to_deg(solver.wheel_a), "thr": solver.throttle, "brk": solver.brake, "load": Array(solver.load), "slip": Array(solver.slip_raw), "src": input.source, "touch": input.touch_ui, "playing": playing, "steering": solver.steering_pct, "grip": solver.grip_pct, "power": solver.power_pct, "count": _count, "fps": Engine.get_frames_per_second(), "cpu": Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, "phys": Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, "karts": racers.size(), "order": tower.order().map(func(q): return q.title), "log": director.log, "best": me.best, "at": racers.map(func(q): return snappedf(q.progress(), 0.1)), "rpm": solver.rpm(), "regrips": view.rig.regrips}))
 
 func _move_camera(dt: float) -> void:
 	var p := view.position

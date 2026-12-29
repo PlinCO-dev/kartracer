@@ -50,10 +50,14 @@
     en.g = G(0, mbus); en.lp = F('lowpass', 2500, 0.7, en.g); en.p2 = F('peaking', 1450, 0.9, en.lp, 3); en.p1 = F('peaking', 520, 0.7, en.p2, 3); sat.connect(en.p1); const pre = G(1, sat), bang = wave([1, 0.82, 0.66, 0.58, 0.44, 0.38, 0.3, 0.26, 0.2, 0.17, 0.14, 0.12, 0.1, 0.08]);
     en.o = osc(bang, G(0.5, pre)); en.h = osc(wave([1, 0.4, 0.5, 0.2]), G(0.16, pre)); en.jit = G(0, en.o.detune); en.jit.connect(en.h.detune); loop(white, F('lowpass', 45, 0.5, en.jit), 0.5); en.brk = G(0, pre.gain); loop(white, F('lowpass', 70, 0.5, en.brk), 0.4); en.blat = G(0, pre); en.am = G(0, en.blat); loop(pink, F('bandpass', 900, 0.5, en.am), 1.3); en.amo = osc(pulse, en.am.gain); en.ring = G(0, mbus); en.rf = F('bandpass', 5200, 3, en.ring); loop(white, en.rf, 1);
     const chain = G(0, mbus), cf = F('bandpass', 2400, 1.4, chain); loop(white, cf, 1.1); const wind = G(0, master), wf = F('bandpass', 420, 0.35, wind); loop(pink, wf, 0.7);
-    const rub = G(0, dry), rubf = F('bandpass', 520, 1.1, rub); loop(pink, rubf, 0.8);
+    // Contact sounds, as in kart_collision_audio.gd: a scrape voice for each kart, knocks made as they happen, and the motors
+    // of the three nearest rivals.
+    const place = (to) => { const n = c.createStereoPanner ? c.createStereoPanner() : G(1); n.connect(to); return n; };
+    const scr = [], rv = [];
+    const scrapeVoice = () => { const v = { p: place(dry) }; v.g = G(0, v.p); v.am = G(0.75, v.g); v.f = F('bandpass', 620, 4.5, v.am); loop(white, v.f, 1); v.lfo = osc('sine', G(0.25, v.am.gain), 32); return v; };
+    const rivalVoice = () => { const v = { p: place(dry) }; v.g = G(0, v.p); v.o = osc(wave([1, 0.22, 0.05, 0.125, 0.125]), G(0.10, v.g), 320); wob.connect(v.o.detune); v.n = F('bandpass', 900, 0.5, G(0.5, v.g)); loop(pink, v.n, 1.05); return v; };
 
     const set = (p, v, t, k) => p.setTargetAtTime(Number.isFinite(v) ? v : 0, t, k);
-    let lastHit = 0;
     const api = {
       ctx: c, master, wheels,
       // a: Float32Array. 4 x 14 wheel values, then the globals listed in kart_audio.gd.
@@ -69,7 +73,7 @@
           set(w.cr.gain, a[o + 13] * 0.9, t, k);
         }
         const o = WHEELS * S, kind = a[o], f = a[o + 1], ld = a[o + 2], v = a[o + 3], th = a[o + 4], al = Math.abs(ld), n = Math.min(1, v / 24), mv = Math.min(1, v / 1.2);
-        set(master.gain, a[o + 5] * 0.95, t, 0.05); { const hd = a[o + 10] > 0.5; set(veil.frequency, hd ? 3400 : 20000, t, 0.08); set(veil2.frequency, hd ? 6000 : 20000, t, 0.08); let ro = 0; for (let i = 0; i < WHEELS; i++) ro += a[i * S]; ro = Math.sqrt(ro); set(bed.gain, ro * BED, t, 0.05); set(bedR.gain, ro * BED * 0.5, t, 0.05); } set(send.gain, a[o + 6], t, 0.15);
+        set(master.gain, a[o + 5] * 0.95, t, 0.05); { const hd = a[o + 7] > 0.5; set(veil.frequency, hd ? 3400 : 20000, t, 0.08); set(veil2.frequency, hd ? 6000 : 20000, t, 0.08); let ro = 0; for (let i = 0; i < WHEELS; i++) ro += a[i * S]; ro = Math.sqrt(ro); set(bed.gain, ro * BED, t, 0.05); set(bedR.gain, ro * BED * 0.5, t, 0.05); } set(send.gain, a[o + 6], t, 0.15);
         if (kind < 0.5) {
           const f1 = f; set(mo.a.frequency, f1, t, 0.02); set(mo.b.frequency, f1 * 1.45, t, 0.02); { const lv = mv * (0.030 + 0.075 * al) * (1 + 0.25 * n); set(mo.g.gain, lv, t, 0.03); set(mo.amd.gain, lv * 2, t, 0.05); } set(mo.wg.gain, mv * (0.03 + 0.16 * al), t, 0.04); set(mo.w1.frequency, f1 * 1.15, t, 0.03); set(mo.w2.frequency, f1 * 2.3, t, 0.03); set(mo.wt.gain, 7, t, 0.1); set(mo.bg.gain, 0.10 + 0.85 * al * Math.exp(-v / 7), t, 0.05); set(mo.r.frequency, 24 + v * 3, t, 0.05); set(mo.rg.gain, 5 + al * 22, t, 0.05);
           set(mo.i1.frequency, f1 * 3.6, t, 0.03); set(mo.i2.frequency, f1 * 4.4, t, 0.03); set(mo.ig.gain, mv * al * 0.02, t, 0.04); set(mo.s.frequency, 34 + v * 4.2, t, 0.05); set(mo.sg.gain, al * 0.012 * Math.min(1, v / 2 + 0.3), t, 0.05); set(en.g.gain, 0, t, 0.03); set(en.ring.gain, 0, t, 0.03);
@@ -79,10 +83,21 @@
           set(en.g.gain, 0.036 + 0.085 * th + 0.033 * up, t, 0.025); set(en.lp.frequency, 900 + 2600 * up + (1300 + 3200 * pipe) * th, t, 0.03); set(en.p1.frequency, 380 + 330 * up, t, 0.04); set(en.p2.frequency, 1150 + 1100 * pipe, t, 0.04); set(en.p2.gain, 2 + 3 * pipe * th, t, 0.04); set(en.blat.gain, 1.6 + 1.8 * th, t, 0.03); set(en.ring.gain, 0.012 * up + 0.01 * th * pipe, t, 0.04);
         }
         set(chain.gain, 0.018 * n + 0.012 * al * Math.min(1, v / 3), t, 0.04); set(cf.frequency, 1500 + v * 70, t, 0.05); set(wind.gain, 0.035 * (v / 24) ** 2, t, 0.1); set(wf.frequency, 130 + v * 7, t, 0.1);
-        set(rub.gain, a[o + 8], t, 0.02); set(rubf.frequency, 380 + 40 * a[o + 9], t, 0.04); if (a[o + 7] > 0) api.hit(a[o + 7]);
+       
       },
-      // HDPE block: a dull knock, a short hollow ring, and a slap when it is hard.
-      hit(m) { const t = c.currentTime; if (t - lastHit < 0.09) return; lastHit = t; const k = Math.min(1, m / 7), b = (type, fr, q, vol, len) => { const s = c.createBufferSource(); s.buffer = white; const g = G(0, dry); s.connect(F(type, fr, q, g)); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + len); s.start(t, Math.random()); s.stop(t + len); }; b('lowpass', 210, 1.2, 0.5 + 1.3 * k, 0.2); b('bandpass', 390, 7, 0.5 + k, 0.16); if (k > 0.2) b('bandpass', 1700, 0.8, 0.5 * k, 0.07); },
+      knock(amp, pitch, pan) {
+        if (amp < 0.01) return; const t = c.currentTime, out = place(dry), g = G(amp * 0.85, out); if (out.pan) out.pan.value = pan; g.gain.setTargetAtTime(0, t, 0.045);
+        for (const [f0, f1, v] of [[135, 52, 0.75], [290, 160, 0.25]]) { const o = c.createOscillator(); o.frequency.setValueAtTime(f0 * pitch, t); o.frequency.setTargetAtTime(f1 * pitch, t, 0.045); o.connect(G(v, g)); o.start(t); o.stop(t + 0.4); if (v < 0.5) o.onended = () => out.disconnect(); }
+      },
+      scrape(i, speed, pitch, near, pan) {
+        if (speed <= 0.25 && !scr[i]) return; const v = scr[i] || (scr[i] = scrapeVoice()), t = c.currentTime, n = Math.min(1, speed / 14);
+        set(v.g.gain, speed > 0.25 ? n * 1.6 * near : 0, t, 0.02); set(v.f.frequency, (620 + 1230 * n) * pitch, t, 0.03); set(v.lfo.frequency, 32 + 26 * n, t, 0.05); if (v.p.pan) set(v.p.pan, pan, t, 0.05);
+      },
+      rival(i, hz, load, near, pan) {
+        if (near < 0.005 && !rv[i]) return; const v = rv[i] || (rv[i] = rivalVoice()), t = c.currentTime;
+        set(v.g.gain, near * (0.35 + 0.65 * load), t, 0.06); set(v.o.frequency, hz, t, 0.04); set(v.n.frequency, 700 + hz, t, 0.08); if (v.p.pan) set(v.p.pan, pan, t, 0.06);
+      },
+      chime() { for (const [f, at] of [[880, 0], [660, 0.17]]) { const o = c.createOscillator(), t = c.currentTime + at, g = G(0, comp); o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.17, t + 0.012); g.gain.setTargetAtTime(0, t + 0.05, 0.10); o.connect(g); o.start(t); o.stop(t + 0.7); } },
       beep(f, len) { const o = c.createOscillator(), g = G(0.18, comp), t = c.currentTime; o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0.18, t); g.gain.exponentialRampToValueAtTime(0.001, t + len); o.connect(g); o.start(); o.stop(t + len); },
     };
     return api;
@@ -93,7 +108,8 @@
     wake() { const A = root.AudioContext || root.webkitAudioContext; if (!A) return; if (!live) live = build(new A({ latencyHint: 'interactive' })); if (live.ctx.state !== 'running') live.ctx.resume(); },
     put(o, a, b, c, d, e, f, g, h) { fbuf[o] = a; fbuf[o + 1] = b; fbuf[o + 2] = c; fbuf[o + 3] = d; fbuf[o + 4] = e; fbuf[o + 5] = f; fbuf[o + 6] = g; fbuf[o + 7] = h; },
     flush() { if (live) live.write(fbuf); }, data: fbuf,
-    beep(f, l) { if (live) live.beep(f, l); },
+    beep(f, l) { if (live) live.beep(f, l); }, chime() { if (live) live.chime(); }, knock(a, p, x) { if (live) live.knock(a, p, x); },
+    scrape(i, s, p, n, x) { if (live) live.scrape(i, s, p, n, x); }, rival(i, h, l, n, x) { if (live) live.rival(i, h, l, n, x); },
     state() { return live ? live.ctx.state : 'none'; },
   };
   if (!root.__kartWake) { root.__kartWake = true; for (const e of ['pointerdown', 'pointerup', 'touchend', 'keydown']) root.addEventListener(e, () => root.KartAudio.wake(), { capture: true, passive: true }); root.document && document.addEventListener('visibilitychange', () => { if (live) document.hidden ? live.ctx.suspend() : live.ctx.resume(); }); }

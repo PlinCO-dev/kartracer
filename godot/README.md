@@ -12,6 +12,7 @@ It needs the 4.7 export templates. Serve the folder over http.
 |---|---|
 | Arrows or WASD, Space | steer, throttle, brake |
 | C, T, R, Esc | camera, tyre data, reset, menu |
+| Tab or M, L | marshal's map and log, order by position or best lap |
 
 Gamepads, racing wheels and touch work without set-up. Tilt steering needs a build outside a sandboxed web frame.
 
@@ -24,6 +25,7 @@ Gamepads, racing wheels and touch work without set-up. Tilt steering needs a bui
 - Pace: both karts are power-capped so that a perfect lap of Home Twelve takes 21.5 s on sealed concrete at 55 % steering and 62.5 % grip. `test/pace.gd` searches for that lap and fails if it drifts.
 - Contact: every kart is a Jolt body (`kart/kart_contact_solver.gd`) driven by the 240 Hz solver; Jolt settles karts against walls, sprung corner blocks, tyre stacks, bollards and each other (`world/barrier_world.gd`), layers 1 to 4. Walls dent through `shaders/barrier_flex.gdshader`. `test/contact.gd` checks each kind of hit and that the engine leaves the handling alone; `test/race.gd` runs ten karts for two minutes (`--fixed-fps 20`).
 - Rivals: `race/racer.gd`, `race/ai_driver.gd`, `race/ai_wall_recovery.gd`. They share the player's kart, grip and power.
+- Race control: `race/race_director.gd` counts hits from behind (three bring four seconds at half power), ghosts stranded karts and sets local yellows. Shown by `ui/timing_tower.gd`, `dash_strip.gd`, `marshal_banner.gd` and `marshal_overlay.gd`. `audio/kart_collision_audio.gd` makes the knocks and scrapes. `test/director.gd` sets up each rule on purpose.
 - Set-ups by driver level are in `KartSpecs.TIERS`. Average (42.5 / 52.5 / 130) is the default, and a menu button returns to it.
 - Dials: Steering (keys 1, 2), Grip (3, 4) and Power (5, 6; 100 % is the venue setting, 50 to 500). `test/dials.gd` fails if a dial stops changing how the kart drives on any kind of control.
 - Steering: 100 degrees of wheel either way for 30 of tyre (3.3 to 1), true Ackermann from wheelbase and track (`spindles()`), 350 to 450 degrees a second at the wheel. `KartInputProvider.max_steer` tapers the lock with speed for everything but a real racing wheel. Hubs, tie rods and pitman arm are drawn from the solver's own spindle angles.
@@ -33,6 +35,6 @@ Gamepads, racing wheels and touch work without set-up. Tilt steering needs a bui
 
 ## Tests
 
-    for t in run rig audio human; do godot --headless --path godot -s test/$t.gd; done
+    for t in run rig audio human pace dials contact director race; do godot --headless --path godot --fixed-fps 20 -s test/$t.gd; done
 
 `test/human.gd` drives like an ordinary keyboard player (on/off keys, a fifth of a second late) and fails if the karts spin or keep hitting barriers. Run it after any change to handling.

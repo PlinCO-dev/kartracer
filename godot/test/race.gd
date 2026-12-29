@@ -42,6 +42,12 @@ func go() -> void:
 			knocks[2] = maxf(knocks[2], i))
 		q.body.barrier_impact.connect(func(i: float, _s: float, _m: String, _p: Vector3, _n: Vector3) -> void:
 			if i > 100.0: knocks[1] += 1)
+	var dir := RaceDirector.new()
+	root.add_child(dir)
+	dir.watch(field)
+	var told := []
+	dir.logged.connect(func(l: String) -> void: told.append(l))
+	var haze := 0.0
 	var best_of := [0.0, 0.0, 0.0]
 	var stopped := []
 	stopped.resize(10)
@@ -61,6 +67,9 @@ func go() -> void:
 				q.tick(1.0 / 60, best_of)
 				if f > 1200 and q.body.solver.speed() < 0.8: stopped[q.id] += 1.0 / 60
 				out = maxf(out, absf(q.body.solver.track_n))
+			dir.tick(1.0 / 60)
+			for q in field:
+				if q.body.ghost: haze += 1.0 / 60
 		if f % 240 == 0:
 			phys += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)
 			var now := field.duplicate()
@@ -77,6 +86,8 @@ func go() -> void:
 	ok(stopped.max() < 12.0, "nobody stays stuck", "longest standstill in all %.1f s" % stopped.max())
 	ok(out < 3.6, "all inside the walls", "%.2f m" % out)
 	ok(passes > 4, "places change", "%d place changes seen" % passes)
+	ok(haze < 0.08 * 1200, "ghosting is the exception", "%.0f s of 1200 kart-seconds" % haze)
+	print("     log, %d lines: " % told.size(), told.slice(0, 14))
 	print("     %d kart knocks, hardest %.0f N s; %d wall hits over 100 N s" % [knocks[0], knocks[2], knocks[1]])
 	print("%d failed" % fails)
 	quit(1 if fails else 0)

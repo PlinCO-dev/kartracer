@@ -1,12 +1,10 @@
 class_name Hud
 extends Control
-## Lap times, speed and power on the glass, and a live readout of each tyre for judging the physics.
+## Countdown, warnings, and a live readout of each tyre for judging the physics. Times and speed are in
+## TimingTower and DashStrip.
 
 var solver: KartPhysicsSolver
-var lap := 0.0
-var last := 0.0
-var best := 0.0
-var lap_n := 1
+var under := 0.0        # bottom of whatever is above the tyre readout
 var telemetry := false
 var note := ""
 var touch := false
@@ -43,23 +41,6 @@ func _draw() -> void:
 		return
 	var k := clampf(size.y / 720.0, 0.72, 1.5)
 	var m := 18.0 * k
-	# Times, top left.
-	draw_style_box(_box, Rect2(m, m, 236 * k, 118 * k))
-	_txt(f7, "Lap %d" % lap_n, Vector2(m + 14 * k, m + 28 * k), int(20 * k), YE)
-	_txt(f9, time_text(lap), Vector2(m + 14 * k, m + 72 * k), int(46 * k))
-	_txt(f5, "Last " + time_text(last), Vector2(m + 14 * k, m + 102 * k), int(19 * k), Color(1, 1, 1, 0.8))
-	_txt(f5, "Best " + time_text(best), Vector2(m + 222 * k, m + 102 * k), int(19 * k), Color("#7be0a0"), HORIZONTAL_ALIGNMENT_RIGHT)
-	# Speed and power. Centred low, or high up when thumbs need the bottom.
-	var c := Vector2(size.x / 2, m + 60 * k if touch else size.y - m - 28 * k)
-	draw_style_box(_box, Rect2(c.x - 130 * k, c.y - 62 * k, 260 * k, 84 * k))
-	_txt(f9, str(int(round(solver.speed() * 3.6))), Vector2(c.x - 16 * k, c.y), int(58 * k), Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT)
-	_txt(f5, "km/h", Vector2(c.x - 8 * k, c.y), int(20 * k), Color(1, 1, 1, 0.75))
-	var elec := solver._kind == KartSpecs.ELECTRIC
-	var top := "%.1f kW" % (absf(solver.drive_torque * solver.engine_w) / 1000.0) if elec else "%d rpm" % (int(solver.rpm() / 100.0) * 100)
-	_txt(f7, top, Vector2(c.x + 116 * k, c.y - 30 * k), int(24 * k), YE, HORIZONTAL_ALIGNMENT_RIGHT)
-	var frac := clampf(solver.rpm() / (8000.0 if elec else 14200.0), 0.0, 1.0)
-	draw_rect(Rect2(c.x - 116 * k, c.y + 9 * k, 232 * k, 5 * k), Color(1, 1, 1, 0.16))
-	draw_rect(Rect2(c.x - 116 * k, c.y + 9 * k, 232 * k * frac, 5 * k), Color("#ff4336") if frac > 0.94 else YE)
 	if solver.locked:
 		_txt(f9, "Rear locked", Vector2(size.x / 2, size.y * 0.30), int(30 * k), Color("#ff6a5c"), HORIZONTAL_ALIGNMENT_CENTER)
 	if note != "":
@@ -68,7 +49,7 @@ func _draw() -> void:
 		_tyres(k, m)
 
 func _tyres(k: float, m: float) -> void:
-	var o := Vector2(m, m + 130 * k)
+	var o := Vector2(m, under + 10 * k)
 	draw_style_box(_box, Rect2(o, Vector2(236, 236) * k))
 	_txt(f7, "Tyres", o + Vector2(14, 26) * k, int(18 * k), YE)
 	_txt(f5, "%.2f g" % (solver.ay / 9.81), o + Vector2(222, 26) * k, int(18 * k), Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT)

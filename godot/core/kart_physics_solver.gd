@@ -81,6 +81,7 @@ func set_feel(steering: float, grip_value: float) -> void:
 ## 100 is the venue setting, a 21.5 s perfect lap of Home Twelve. Torque off the line rises more gently
 ## than power, up to what a full race motor or an open engine gives.
 var power_pct := 100.0
+var torque_limit := 1.0  # race control can halve this
 
 func set_power(pct: float) -> void:
 	power_pct = clampf(pct, 50.0, 500.0)
@@ -603,7 +604,7 @@ func _drive(rear_x: float, rear_k: float) -> void:
 	elif _kind == KartSpecs.ELECTRIC:
 		engine_w = axle_w * _ratio
 		var w := absf(engine_w)
-		var t := minf(_tq, _pw / maxf(w, 1.0)) * clampf((_wmax - w) / (_wmax * 0.05), 0.0, 1.0) * throttle
+		var t := minf(_tq, _pw / maxf(w, 1.0)) * clampf((_wmax - w) / (_wmax * 0.05), 0.0, 1.0) * throttle * torque_limit
 		if throttle < 0.03:
 			t = -_regen * clampf(engine_w / 60.0, -1.0, 1.0)
 		drive_torque = t
@@ -619,7 +620,7 @@ func _drive(rear_x: float, rear_k: float) -> void:
 		if engine_w > _lim:
 			open = 0.0
 		var drag := (_d0 + _d1 * engine_w) * (1.0 - open)
-		var te := full * open - drag
+		var te := full * open * torque_limit - drag
 		var cap := _cmax * clampf((engine_w * engine_w - _con * _con) / (_con * _con * 1.9), 0.0, 1.0)
 		var w_in := axle_w * _ratio
 		var rel := engine_w - w_in

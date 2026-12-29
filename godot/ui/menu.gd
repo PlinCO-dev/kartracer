@@ -110,7 +110,7 @@ func _ready() -> void:
 	_go = _btn("Drive", true)
 	_go.pressed.connect(func() -> void: go.emit())
 	v.add_child(_go)
-	_hint = _label("Arrows or WASD drive. C camera, T tyre data, R back on track, Esc pause. Hold brake to reverse. Keys 1 2 steering, 3 4 grip, 5 6 power", 17, Color(1, 1, 1, 0.7))
+	_hint = _label("Arrows or WASD drive. C camera, M map, L order, T tyre data, R back on track, Esc pause. Hold brake to reverse. Keys 1 2 steering, 3 4 grip, 5 6 power", 17, Color(1, 1, 1, 0.7))
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_hint)
 	refresh()
@@ -118,7 +118,7 @@ func _ready() -> void:
 func set_mode(paused: bool, touch: bool) -> void:
 	_title.text = "Paused" if paused else "Kartracer"
 	_go.text = "Carry on" if paused else "Drive"
-	_hint.text = "Left thumb steers. Slide up a pedal for more. Hold Brake when stopped to reverse" if touch else "Arrows or WASD drive. C camera, T tyre data, R back on track, Esc pause. Hold brake to reverse. Keys 1 2 steering, 3 4 grip, 5 6 power"
+	_hint.text = "Left thumb steers. Slide up a pedal for more. Hold Brake when stopped to reverse" if touch else "Arrows or WASD drive. C camera, M map, L order, T tyre data, R back on track, Esc pause. Hold brake to reverse. Keys 1 2 steering, 3 4 grip, 5 6 power"
 	_btns.tilt.visible = touch
 
 ## Lit while the dials match the tier. Pressing it puts them back.

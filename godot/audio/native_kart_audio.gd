@@ -32,10 +32,9 @@ var bang: Voice
 var bang_hi: Voice
 var chain: Voice
 var wind: Voice
-var rubv: Voice
 var bed: Voice
 var veil: Array[AudioEffectLowPassFilter] = []
-var knock: AudioStreamPlayer
+var rivals: Array[Voice] = []
 var tone: AudioStreamPlayer
 
 func _bus(n: String, to: String) -> int:
@@ -225,17 +224,9 @@ func _ready() -> void:
 	bang_hi = _voice(_rough(100.0, [0.05, 0.05, 0.08, 0.12, 0.14, 0.14, 0.14, 0.12, 0.10, 0.09, 0.08], 0.45, 0.5), "Kart")
 	chain = _voice(white_w, "Kart")
 	wind = _voice(rum_w, "Kart")
-	rubv = _voice(pink_w, "Kart")
 	bed = _voice(pink_w, "Kart")
-	knock = AudioStreamPlayer.new()
-	knock.bus = "Kart"
-	knock.stream = _wav(0.3, func(f: PackedFloat32Array) -> void:
-		var a := 0.0
-		for i in f.size():
-			var t := float(i) / RATE
-			a += 0.05 * (randf_range(-1, 1) - a)
-			f[i] = (a * 3.2 + 0.5 * sin(TAU * 390.0 * t) * exp(-t * 16.0)) * exp(-t * 22.0), false)
-	add_child(knock)
+	for i in 3:
+		rivals.append(_voice(_rough(400.0, [0.60, 0.13, 0.03, 0.075, 0.075], 0.55, 0.5), "Kart"))
 	tone = AudioStreamPlayer.new()
 	tone.stream = _wav(0.3, func(f: PackedFloat32Array) -> void:
 		for i in f.size(): f[i] = 0.35 * sin(TAU * 440.0 * i / RATE) * exp(-i / float(RATE) * 12.0), false)
@@ -285,16 +276,23 @@ func write(a: PackedFloat32Array) -> void:
 		inv.to(0.0)
 	chain.to(0.01 * n)
 	wind.to(0.06 * n * n)
-	rubv.to(a[KartAudio.RUB])
 	bed.to(0.8 * sqrt(a[0] + a[S] + a[S * 2] + a[S * 3]))
 	var hd := a[KartAudio.HEAD] > 0.5
 	veil[0].cutoff_hz = 3400.0 if hd else 20000.0
 	veil[1].cutoff_hz = 6000.0 if hd else 20000.0
 	rev.wet = a[KartAudio.ECHO] * 0.25
 	AudioServer.set_bus_volume_db(out_bus, linear_to_db(maxf(0.0001, a[KartAudio.MASTER])))
-	if a[KartAudio.HIT] > 0.0 and (not knock.playing or knock.get_playback_position() > 0.09):
-		knock.volume_db = linear_to_db(clampf(0.25 + a[KartAudio.HIT] / 7.0, 0.0, 1.4))
-		knock.play()
+
+func rival(i: int, hz: float, load: float, near: float) -> void:
+	rivals[i].to(near * (0.05 + 0.10 * load))
+	rivals[i].p.pitch_scale = maxf(0.1, hz / 400.0)
+
+func chime() -> void:
+	tone.pitch_scale = 2.0
+	tone.play()
+	get_tree().create_timer(0.17).timeout.connect(func() -> void:
+		tone.pitch_scale = 1.5
+		tone.play())
 
 func beep(high: bool) -> void:
 	tone.pitch_scale = 2.0 if high else 1.0
