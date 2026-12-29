@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Kartracer</title>
+<meta name="claude:search" content="Kartracer, an indoor go-kart driving simulator you play in the browser. Pick an electric or 125 cc two-stroke kart and lap a twelve-turn hall track from the driver's eyes, a chase camera or above. Real kart physics with a lifting inside wheel, tyre data, engine and tyre sound, keyboard, gamepad, wheel or touch controls.">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<style>
+html,body{margin:0;height:100%;background:#101114;color:#f2f2ee;overflow:hidden;touch-action:none;font:600 18px/1.4 "Arial Narrow",system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+#canvas{position:absolute;inset:0;width:100%;height:100%;display:block;outline:none}
+#load{position:absolute;inset:0;display:grid;align-content:center;justify-items:center;gap:14px;background:#101114;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);text-align:center}
+#load b{font-size:44px;line-height:1;color:#f0d312;font-style:italic}#bar{width:min(320px,70vw);height:8px;background:#2a2c31;border-radius:4px;overflow:hidden}#bar i{display:block;height:100%;width:0;background:#f0d312}
+#turn{display:none;position:absolute;left:0;right:0;bottom:12px;text-align:center;pointer-events:none;text-shadow:0 1px 3px #000}@media(orientation:portrait) and (max-width:600px){#turn{display:block}}
+</style></head><body>
+<canvas id="canvas" tabindex="0"></canvas><div id="turn">Turn your phone sideways to drive</div>
+<div id="load"><b>Kartracer</b><div id="bar"><i></i></div><span id="msg">Loading</span></div>
+<script src="graph.js"></script><script src="index.js"></script>
+<script>
+// The feel dials, kept in this browser. Written at once, so the last change always survives a reload.
+window.KartFeel = { save(s, g, p) { try { localStorage.setItem('kart.feel3', s + ',' + g + ',' + p); } catch {} }, load() { try { return localStorage.getItem('kart.feel3') || ''; } catch { return ''; } } };
+{
+// The engine is one 35 MB file, shipped in parts. Hand them to the engine as a single stream.
+const parts = {"index.wasm": ["wasm-0.bin", "wasm-1.bin"], "index.pck": ["pck-0.bin", "pck-1.bin"]}, total = 60476699, real = window.fetch.bind(window), bar = document.querySelector('#bar i'), msg = document.getElementById('msg'), box = document.getElementById('load'), canvas = document.getElementById('canvas');
+let got = 0; const seen = (n) => { got += n; const p = Math.min(1, got / total); bar.style.width = p * 100 + '%'; msg.textContent = p < 1 ? 'Loading ' + Math.round(p * 100) + '%' : 'Getting the graphics ready. The first start can take a minute.'; };
+const join = (list, type) => new Response(new ReadableStream({ async start(c) { try { for (const u of list) { const r = await real(u); if (!r.ok) throw new Error(u + ' ' + r.status); const s = r.body.getReader(); for (;;) { const { done, value } = await s.read(); if (done) break; seen(value.length); c.enqueue(value); } } c.close(); } catch (e) { c.error(e); } } }), { headers: { 'Content-Type': type } });
+window.fetch = (u, o) => { const s = String(u && u.url || u); for (const k in parts) if (s.endsWith(k)) return Promise.resolve(join(parts[k], k.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream')); return real(u, o); };
+const fail = (e) => { box.style.display = 'grid'; msg.textContent = 'This browser could not start the game: ' + (e && e.message || e); };
+// Keys and thumbs always reach the game, whatever had focus before.
+addEventListener('pointerdown', () => canvas.focus(), true); addEventListener('keydown', (e) => { if (document.activeElement !== canvas) canvas.focus(); if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault(); }, true); addEventListener('contextmenu', (e) => e.preventDefault());
+const args = location.hash.length > 1 ? ['--', ...decodeURIComponent(location.hash.slice(1)).split('&')] : [];
+const engine = new Engine({ args, canvasResizePolicy: 2, executable: 'index', mainPack: 'index.pck', experimentalVK: false, focusCanvas: true, gdextensionLibs: [], ensureCrossOriginIsolationHeaders: false, canvas });
+const miss = Engine.getMissingFeatures({ threads: false }); if (miss.length) fail(miss.join(', ')); else engine.startGame({}).then(() => { box.style.display = 'none'; }, fail);
+}</script></body></html>

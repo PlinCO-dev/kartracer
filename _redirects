@@ -1,0 +1,4 @@
+# The Godot game is built into play/ because godot/ holds its source.
+/godot /godot/ 301
+/godot/ /play/ 200
+/godot/* /play/:splat 200

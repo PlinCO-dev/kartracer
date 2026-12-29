@@ -6,6 +6,8 @@ Open `project.godot` in Godot 4.7 and press F5, or build the web version:
 
     GODOT=/path/to/godot python3 godot/tools/export_web.py     # writes godot/build/web
 
+The script also copies the build to `play/`. Commit that folder: the site publishes it at `/godot/` (see `_redirects`) when it reaches `main`.
+
 It needs the 4.7 export templates. Serve the folder over http.
 
 | Keys | |
