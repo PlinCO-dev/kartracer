@@ -3,18 +3,21 @@ extends SceneTree
 ## An ordinary keyboard player: on/off keys, a fifth of a second late, looks at the road ahead and
 ## never feels the tyres. Runs cold tyres from the grid. Counts spins and barrier hits.
 var fails := 0
+var FEEL := [100.0, 100.0]
 func _init() -> void:
 	var verbose := "-v" in OS.get_cmdline_user_args()
-	for run in 12:
+	for run in 16:
+		FEEL = [100.0, 100.0] if run < 12 else [[50.0, 50.0], [50.0, 100.0], [100.0, 75.0], [75.0, 75.0]][run - 12]
 		var floor := run & 1
 		var i := (run >> 1) & 1
-		var help := run < 8
+		var help := run < 8 or run > 11
 		if true:
 			for eager in ([0.80] if run < 4 or not help else [0.95]):
 				var tr := TrackData.load_file("res://assets/home12.json")
 				tr.set_floor(floor) if tr.has_method("set_floor") else null
 				var k := KartPhysicsSolver.new()
 				k.setup(KartSpecs.all()[i], tr)
+				k.set_feel(FEEL[0], FEEL[1])
 				var s0 := tr.n - 12
 				for m in tr.n: tr.line_o[m] *= 0.7     # leaves a margin to the wall
 				k.place(tr.x[s0], tr.y[s0], tr.heading(s0))
@@ -44,11 +47,12 @@ func _init() -> void:
 						var v: float = tr.line_v[(k.track_i + int(m / tr.ds)) % tr.n] * eager
 						vmax = minf(vmax, sqrt(v * v + 2 * 4.0 * maxf(0, m - 2.0)))
 					# Taps the key to keep the wheel near where the road asks for it.
-					var ask := clampf(atan(2.2 * sin(a) / (2.8 + absf(k.u) * 0.50)) / k._smax * (1.05 + 0.0072 * k.u * k.u), -1.0, 1.0)
+					var ask := clampf(atan(2.2 * sin(a) / (2.8 + absf(k.u) * 0.50)) / k._smax * (1.05 + 0.25 * k.hold_on + 0.0072 * k.u * k.u * (1.0 - k.hold_on)), -1.0, 1.0)
 					var key := 0.0
 					# Knows the wheel keeps moving for a moment after each decision.
+					var useful := clampf((1.05 * k.lat_max * 9.81 / maxf(k.u * k.u, 1.0) + lerpf(0.095, 0.012, k.hold_on)) / k._smax, 0.25, 1.0)
 					var soon := k.steer
-					for w in q: soon = move_toward(soon, w[0], (1.7 if w[0] != 0.0 else 2.4) / 60.0)
+					for w in q: soon = move_toward(soon, w[0], (1.7 if w[0] != 0.0 else 2.4) * k.response * lerpf(1.0, clampf(useful * 1.25, 0.75, 1.0), k.hold_on) / 60.0)
 					if absf(ask) > 0.06 and (ask - soon) * signf(ask) > 0.0: key = signf(ask)
 					elif (ask - soon) * signf(soon) < -0.30: key = -signf(soon)
 					q.append([key, k.u < vmax, k.u > vmax + 1.0])
@@ -87,7 +91,7 @@ func _init() -> void:
 						k.place(tr.line_x(k.track_i), tr.line_y(k.track_i), tr.heading(k.track_i))
 				var good := spins == 0 and hits <= 3 * laps and laps >= 5
 				if not good: fails += 1
-				print("  %s %-8s %-9s %-12s pace %.2f  laps %d best %.1f s  spins %d  hard hits %d  sliding %.1f s  resets %d" % ["ok  " if good else "FAIL", "help on" if help else "help off", ["concrete", "asphalt"][floor], k.spec.name, eager, laps, best, spins, hits, slide, resets])
+				print("  %s %-8s %-9s %-12s pace %.2f  steering %d grip %d  laps %d best %.1f s  spins %d  hard hits %d  sliding %.1f s  resets %d" % ["ok  " if good else "FAIL", "help on" if help else "help off", ["concrete", "asphalt"][floor], k.spec.name, eager, FEEL[0], FEEL[1], laps, best, spins, hits, slide, resets])
 				p.free()
 	print("%d failed" % fails)
 	quit(1 if fails else 0)

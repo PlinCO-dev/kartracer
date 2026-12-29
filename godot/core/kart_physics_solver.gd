@@ -55,6 +55,25 @@ var _jolt := 0.0
 var _way := 0.0
 var _steer_ratio := 4.0
 
+# Feel dials, 0 to 100. At 50 they leave the tyre model alone. Grip above 50 adds rubber and then
+# holds the kart to the path its wheels point along, until at 100 it cannot slide at all.
+var steering_pct := 50.0
+var grip_pct := 50.0
+var hold_on := 0.0       # 0 pure tyres, 1 no slide
+var lat_max := 1.78      # what the kart can corner at, g
+var response := 1.0      # speed of every steering reaction, 1 at 50 %
+var _mu_scale := 1.0
+var _touch := 0.0        # time left since the last barrier contact
+var _side := 0.0         # cornering force supplied by the hold, m/s2
+
+func set_feel(steering: float, grip_value: float) -> void:
+	steering_pct = clampf(steering, 0.0, 100.0)
+	grip_pct = clampf(grip_value, 0.0, 100.0)
+	response = pow(2.0, (steering_pct - 50.0) / 50.0)
+	hold_on = clampf((grip_pct - 50.0) / 50.0, 0.0, 1.0)
+	_mu_scale = lerpf(0.45, 1.0, grip_pct / 50.0) if grip_pct < 50.0 else 1.0 + 0.4 * hold_on
+	lat_max = 1.78 * _mu_scale if grip_pct < 50.0 else lerpf(1.78, 2.9, hold_on)
+
 # Body state.
 var px := 0.0
 var py := 0.0
@@ -316,7 +335,8 @@ func _column() -> void:
 	if u * u + v * v > 9.0 and steer * v > 0.0:
 		lock += OVERLOCK * clampf((absf(atan2(v, absf(u))) - 0.3) / 0.3, 0.0, 1.0)
 	var want := clampf(steer, -1.0, 1.0) * lock
-	arm_target += clampf(want - arm_target, -HAND_SPEED * H, HAND_SPEED * H)
+	var reach := minf(HAND_SPEED * response, 30.0) * H
+	arm_target += clampf(want - arm_target, -reach, reach)
 	var sat := steer_torque / _steer_ratio
 	# Kicks: front tyres on ridges, joints and rough paint. Phase follows distance, so a kerb
 	# hammers faster the faster it is crossed.
@@ -364,7 +384,7 @@ func _tyre(i: int, n: float, vlong: float, vlat: float, wr: float) -> void:
 	var s := sqrt(kx * kx + ky * ky)
 	slip[i] = s
 	slip_raw[i] = sqrt(kx * kx * _kp * _kp + ky * ky * ap * ap)
-	var mu := (_mu_f if i < 2 else _mu) * grip[i] * clampf(1.0 - _ls * (n / _n0 - 1.0), 0.75, 1.15)
+	var mu := (_mu_f if i < 2 else _mu) * _mu_scale * grip[i] * clampf(1.0 - _ls * (n / _n0 - 1.0), 0.75, 1.15)
 	if use_heat:
 		mu *= _heat_grip(temp[i])
 	# A tyre dragged along without turning smears its surface and holds less.
@@ -483,11 +503,24 @@ func step() -> void:
 	u += (ax + r * v) * H
 	v += (ay - r * u) * H
 	r += mz / _izz * H
+	_side = 0.0
+	_touch = maxf(0.0, _touch - H)
+	if hold_on > 0.0 and _touch <= 0.0:
+		# Rear axle follows the front wheels: no sideways slip at the rear, yaw set by the steering,
+		# up to the cornering limit for this setting.
+		var cap := lat_max * G / maxf(absf(u), 2.0)
+		var turn := clampf(u * tan(delta) / (_a + _b), -cap, cap)
+		var k := minf(1.0, hold_on * hold_on * (70.0 + 50.0 * minf(response, 2.0)) * H) * clampf(absf(u) - 0.5, 0.0, 1.0)
+		r += (turn - r) * k
+		var dv := (r * _b - v) * k
+		v += dv
+		_side = dv / H
+		ay += _side
 
 	# Frame. Cornering force acts at floor level, mass sits above it; the driver's torso moves the
 	# centre of mass, so leaning out loads the outside tyres.
 	var mt := _mt * G
-	var ml := -_h * sf_y + mt * lean_y - _mt * (_ht - _h) * ay * 0.35
+	var ml := -_h * (sf_y + _m * clampf(_side, -9.0, 9.0) * 0.5) * (1.0 - 0.2 * hold_on) + mt * lean_y - _mt * (_ht - _h) * ay * 0.35
 	var twist := 0.0
 	if use_flex:
 		twist = _kf * (roll_f - roll_r) + _cf * (roll_fv - roll_rv)
@@ -517,6 +550,7 @@ func _drive(rear_x: float, rear_k: float) -> void:
 	var inertia := _iax
 	var t_ax := 0.0
 	clutch_slip = 0.0
+	var stop_max := brake * _bmax
 	if throttle < 0.0:
 		# Reverse: a slow, gentle drive on either kart, for backing out of trouble.
 		engine_w = maxf(_idle, 0.0)
@@ -553,9 +587,14 @@ func _drive(rear_x: float, rear_k: float) -> void:
 		clutch_slip = rel
 		drive_torque = tc
 		t_ax = tc * _ratio * (_eff if tc > 0.0 else 1.0)
+	if hold_on > 0.0:
+		# Neither wheelspin nor lock-up at full grip: drive and brake stay inside what the tyres carry.
+		var most := _mu * _mu_scale * 0.85 * (load[RL] + load[RR]) * _rr
+		t_ax = lerpf(t_ax, clampf(t_ax, -most, most), hold_on)
+		stop_max = lerpf(stop_max, minf(stop_max, most), hold_on)
 	var den := inertia + H * kk
 	var w1 := axle_w + H * (t_ax + road) / den
-	var bt := H * brake * _bmax / den
+	var bt := H * stop_max / den
 	if absf(w1) <= bt:
 		w1 = 0.0
 	else:
@@ -608,6 +647,7 @@ func _barriers() -> void:
 		iy += jy
 		iz += rx * jy - ry * jx
 	if ix != 0.0 or iy != 0.0:
+		_touch = 0.12
 		u += (ch * ix + sh * iy) / _m
 		v += (-sh * ix + ch * iy) / _m
 		r += iz / _izz

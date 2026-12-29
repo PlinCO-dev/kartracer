@@ -30,6 +30,9 @@ var _clock := 0.0
 var _slow := 0.0
 var _count := 0.0
 var _args := {}
+var feel := {"steering": 100, "grip": 100}
+var _feel_l := {}
+const SAVE := "user://feel.json"
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -61,6 +64,8 @@ func _ready() -> void:
 	input.reset_pressed.connect(_rescue)
 	input.telemetry_pressed.connect(func() -> void: hud.telemetry = not hud.telemetry)
 	input.touch_mode.connect(func(_on: bool) -> void: _screens())
+	input.feel_step.connect(_feel)
+	_load_feel()
 	_buttons()
 	get_window().focus_exited.connect(func() -> void:
 		if playing and not demo: _pause())
@@ -111,19 +116,64 @@ func _light() -> void:
 
 func _buttons() -> void:
 	var h := HBoxContainer.new()
-	h.name = "Bar"
-	h.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	h.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	h.position = Vector2(-18, 18)
 	h.add_theme_constant_override("separation", 8)
 	for q in [["Tyres", func() -> void: hud.telemetry = not hud.telemetry], ["Camera", func() -> void: _camera((mode + 1) % 3)], ["Reset", _rescue], ["Menu", _pause]]:
 		var b := menu._btn(q[0])
 		b.pressed.connect(q[1])
 		menu._paint(b, false)
 		b.modulate.a = 0.88
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(b)
-	ui.add_child(h)
-	ui.move_child(h, 2)
+	var v := VBoxContainer.new()
+	v.name = "Bar"
+	v.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	v.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	v.position = Vector2(-18, 18)
+	v.add_theme_constant_override("separation", 8)
+	v.add_child(h)
+	for q in ["steering", "grip"]:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		row.alignment = BoxContainer.ALIGNMENT_END
+		for d in [-5, 0, 5]:
+			if d == 0:
+				var pc := PanelContainer.new()
+				pc.add_theme_stylebox_override("panel", menu._style(Color(0.055, 0.06, 0.07, 0.88)))
+				var l := menu._label("", 22, Color("#f0d312"), "700")
+				l.custom_minimum_size.x = 150
+				l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+				pc.add_child(l)
+				row.add_child(pc)
+				_feel_l[q] = l
+			else:
+				var b := menu._btn("+" if d > 0 else "\u2212")
+				b.size_flags_horizontal = Control.SIZE_SHRINK_END
+				b.custom_minimum_size.x = 56
+				menu._paint(b, false)
+				b.pressed.connect(func() -> void: _feel(d if q == "steering" else 0, d if q == "grip" else 0))
+				row.add_child(b)
+		v.add_child(row)
+	ui.add_child(v)
+	ui.move_child(v, 2)
+	_feel(0, 0)
+
+func _feel(ds: int, dg: int) -> void:
+	feel.steering = clampi(int(feel.steering) + ds, 0, 100)
+	feel.grip = clampi(int(feel.grip) + dg, 0, 100)
+	solver.set_feel(feel.steering, feel.grip)
+	_feel_l.steering.text = "Steering %d%%" % feel.steering
+	_feel_l.grip.text = "Grip %d%%" % feel.grip
+	if ds != 0 or dg != 0:
+		var f := FileAccess.open(SAVE, FileAccess.WRITE)
+		if f:
+			f.store_string(JSON.stringify(feel))
+
+func _load_feel() -> void:
+	if FileAccess.file_exists(SAVE):
+		var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
+		if d is Dictionary and d.has("steering") and d.has("grip"):
+			feel = {"steering": int(d.steering), "grip": int(d.grip)}
 
 func _screens() -> void:
 	menu.visible = not playing
@@ -227,7 +277,7 @@ func _process(dt: float) -> void:
 	view.set_dash(int(round(solver.speed() * 3.6)), Hud.time_text(lap))
 	_move_camera(dt)
 	if _args.has("probe") and OS.has_feature("web"):
-		JavaScriptBridge.get_interface("window").set("kartJson", JSON.stringify({"v": solver.u, "steer": solver.steer, "wheel": rad_to_deg(solver.wheel_a), "thr": solver.throttle, "brk": solver.brake, "load": Array(solver.load), "slip": Array(solver.slip_raw), "src": input.source, "touch": input.touch_ui, "playing": playing, "count": _count, "fps": Engine.get_frames_per_second(), "cpu": Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, "rpm": solver.rpm(), "regrips": view.rig.regrips}))
+		JavaScriptBridge.get_interface("window").set("kartJson", JSON.stringify({"v": solver.u, "steer": solver.steer, "wheel": rad_to_deg(solver.wheel_a), "thr": solver.throttle, "brk": solver.brake, "load": Array(solver.load), "slip": Array(solver.slip_raw), "src": input.source, "touch": input.touch_ui, "playing": playing, "steering": solver.steering_pct, "grip": solver.grip_pct, "count": _count, "fps": Engine.get_frames_per_second(), "cpu": Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, "rpm": solver.rpm(), "regrips": view.rig.regrips}))
 
 func _laps(dt: float) -> void:
 	if _count > 0.0 and not demo:

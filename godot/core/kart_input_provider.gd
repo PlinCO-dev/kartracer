@@ -8,6 +8,7 @@ signal pause_pressed
 signal camera_pressed
 signal reset_pressed
 signal telemetry_pressed
+signal feel_step(steering: int, grip: int)
 signal touch_mode(on: bool)
 
 enum Source { NONE, KEYS, PAD, WHEEL, TOUCH, TILT }
@@ -64,6 +65,10 @@ func _input(e: InputEvent) -> void:
 					KEY_C: camera_pressed.emit()
 					KEY_R: reset_pressed.emit()
 					KEY_T: telemetry_pressed.emit()
+					KEY_1: feel_step.emit(-5, 0)
+					KEY_2: feel_step.emit(5, 0)
+					KEY_3: feel_step.emit(0, -5)
+					KEY_4: feel_step.emit(0, 5)
 		else:
 			_keys.erase(c)
 	elif e is InputEventScreenTouch:
@@ -116,11 +121,11 @@ static func stick(v: float, dead := 0.10, curve := 1.5) -> float:
 func update(dt: float, k: KartPhysicsSolver) -> void:
 	var sp := absf(k.u)
 	# Past this angle the front tyres only scrub, so keys and thumbs stop here.
-	var useful := clampf((1.05 * 17.5 / maxf(sp * sp, 1.0) + 0.095) / k._smax, 0.25, 1.0)
+	var useful := clampf((1.05 * k.lat_max * 9.81 / maxf(sp * sp, 1.0) + lerpf(0.095, 0.012, k.hold_on)) / k._smax, 0.25, 1.0)
 	# Keyboard: ramped so a tap is a small correction and a hold is a full corner.
 	var want := (_any(STEER_R) - _any(STEER_L)) * useful
 	var rate := 1.7 if signf(want) == signf(_ks) or _ks == 0.0 else 4.0
-	_ks = move_toward(_ks, want, (rate if want != 0.0 else 2.4) * dt)
+	_ks = move_toward(_ks, want, (rate if want != 0.0 else 2.4) * k.response * lerpf(1.0, clampf(useful * 1.25, 0.75, 1.0), k.hold_on) * dt)
 	_kt = move_toward(_kt, _any(GAS), (5.0 if _any(GAS) > 0.0 else 12.0) * dt)
 	# A key cannot be pressed by halves, so held down it means a firm press just short of locking,
 	# and less while turning. Analogue pedals keep their whole travel and can lock the axle.
@@ -186,13 +191,13 @@ func update(dt: float, k: KartPhysicsSolver) -> void:
 		throttle = -0.45
 		brake = 0.0
 		return
-	if help:
+	if help and k.hold_on < 0.95:
 		# Catch the tail: if the kart turns more than the wheels ask for, wind some lock off.
 		var delta := steer * k._smax
 		var turn := k.u * delta / (1.05 + 0.0052 * k.u * k.u)
 		var excess := k.r - turn
 		if absf(k.u) > 3.0 and excess * signf(k.r) > 0.45:
-			steer = clampf(steer - clampf((excess - 0.45 * signf(k.r)) * 0.28, -0.6, 0.6), -1.0, 1.0)
+			steer = clampf(steer - clampf((excess - 0.45 * signf(k.r)) * 0.28, -0.6, 0.6) * (1.0 - k.hold_on), -1.0, 1.0)
 		# Judge by the tyres that carry the kart. The inside one is meant to be light and slipping.
 		var sl := k.load[2] * k.load[2] + k.load[3] * k.load[3] + 1.0
 		var spin := (k.slip[2] * k.load[2] * k.load[2] + k.slip[3] * k.load[3] * k.load[3]) / sl

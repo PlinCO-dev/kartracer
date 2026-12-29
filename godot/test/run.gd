@@ -68,6 +68,32 @@ func _init() -> void:
 	var c2 := corner(kn, 0.8, 5.0)
 	var c3 := corner(kart(0), 0.8, 5.0)
 	ok(c3.r > c2.r * 1.02, "without the lift the solid axle binds and the kart pushes wide", "radius %.2f m with, %.2f m without" % [c3.u / c3.r, c2.u / c2.r])
+	print("Feel dials")
+	var slips: Array[float] = []
+	var gees: Array[float] = []
+	for g in [0, 25, 50, 75, 100]:
+		k = kart(0)
+		k.set_feel(100, g)
+		k.place(0, 0, 0, 13)
+		var worst_slip := 0.0
+		for i in 360:
+			k.steer = 0.5
+			k.throttle = clampf(13.0 - k.u, 0.0, 1.0)
+			k.step()
+			worst_slip = maxf(worst_slip, absf(rad_to_deg(atan2(k.v - k.r * k._b, maxf(k.u, 0.5)))))
+		slips.append(snappedf(worst_slip, 0.1))
+		gees.append(snappedf(k.u * k.r / 9.81, 0.01))
+	ok(slips[4] < 0.6 and gees[4] > gees[3] and gees[3] > gees[2] and gees[2] > gees[1] and gees[1] > gees[0], "more grip percent, more hold; none of it slides at 100", "g %s, rear slip deg %s" % [gees, slips])
+	k = kart(0)
+	k.set_feel(100, 100)
+	k.place(0, 0, 0, 15)
+	k.steer = 0.4
+	k.brake = 1.0
+	var ever := false
+	for i in 200:
+		k.step()
+		ever = ever or k.locked
+	ok(not ever and absf(k.v) < 0.8, "full brake in a bend at 100 neither locks nor slides")
 	print("Straight line")
 	for i in 2:
 		k = kart(i)
