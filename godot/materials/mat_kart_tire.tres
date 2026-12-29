@@ -1,0 +1,13 @@
+[gd_resource type="ORMMaterial3D" format=3 uid="uid://dm8ypoqmfp0jq"]
+
+[ext_resource type="Texture2D" uid="uid://crm534mxqlavj" path="res://assets/textures/kart_tire/kart_tire_albedo.png" id="1_8gacy"]
+[ext_resource type="Texture2D" uid="uid://dfkix2w5grhe6" path="res://assets/textures/kart_tire/kart_tire_normal.png" id="2_sm4fc"]
+[ext_resource type="Texture2D" uid="uid://cn3yfmabe6n3n" path="res://assets/textures/kart_tire/kart_tire_orm.png" id="3_w47d1"]
+
+[resource]
+resource_name = "mat_kart_tire"
+albedo_texture = ExtResource("1_8gacy")
+orm_texture = ExtResource("3_w47d1")
+normal_enabled = true
+normal_texture = ExtResource("2_sm4fc")
+texture_filter = 5

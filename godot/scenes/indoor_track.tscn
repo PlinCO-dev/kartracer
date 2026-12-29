@@ -1,0 +1,1584 @@
+[gd_scene format=3 uid="uid://bi3fd2e607qqy"]
+
+[ext_resource type="PackedScene" uid="uid://ccgdwf780fhf7" path="res://assets/models/track_layout.glb" id="1_0uqlf"]
+[ext_resource type="Material" uid="uid://bh6dy1fren7dt" path="res://materials/mat_curb_painted.tres" id="2_me7a0"]
+[ext_resource type="Material" uid="uid://cjr7a152snpxa" path="res://materials/mat_track_concrete.tres" id="3_ddg8i"]
+[ext_resource type="PackedScene" uid="uid://bs8fikyki7hg0" path="res://assets/models/generated/barrier_straight_2m.tscn" id="4_3gfk0"]
+[ext_resource type="Material" uid="uid://dup4jnxtfyhqd" path="res://materials/mat_barrier_red.tres" id="5_mnuxb"]
+[ext_resource type="Material" uid="uid://bces7eg1eua75" path="res://materials/mat_barrier_white.tres" id="6_jx6ul"]
+[ext_resource type="PackedScene" uid="uid://rhgwxwk4xr1e" path="res://assets/models/generated/overhead_led_fixture.tscn" id="7_25254"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_6lj8o"]
+sky_top_color = Color(0.62, 0.63, 0.65, 1)
+sky_horizon_color = Color(0.36, 0.37, 0.39, 1)
+ground_bottom_color = Color(0.22, 0.22, 0.21, 1)
+ground_horizon_color = Color(0.3, 0.3, 0.3, 1)
+sun_angle_max = 0.0
+
+[sub_resource type="Sky" id="Sky_y80ve"]
+sky_material = SubResource("ProceduralSkyMaterial_6lj8o")
+
+[sub_resource type="Environment" id="Environment_powhq"]
+background_mode = 1
+background_color = Color(0.03, 0.032, 0.036, 1)
+sky = SubResource("Sky_y80ve")
+ambient_light_source = 3
+reflected_light_source = 2
+tonemap_mode = 2
+
+[node name="IndoorTrack" type="Node3D" unique_id=1883356716]
+
+[node name="TrackLayout" parent="." unique_id=787437065 instance=ExtResource("1_0uqlf")]
+
+[node name="TrackCurbs" parent="TrackLayout" index="394" unique_id=431079433]
+material_override = ExtResource("2_me7a0")
+
+[node name="TrackFloor" parent="TrackLayout" index="395" unique_id=491591231]
+material_override = ExtResource("3_ddg8i")
+
+[node name="Barriers" type="Node3D" parent="." unique_id=1556443679]
+
+[node name="Barrier_001" parent="Barriers" unique_id=701094028 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 86.2, 0, -3.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_002" parent="Barriers" unique_id=1766909662 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.83710945, 0, 0.54703546, 0, 1, 0, -0.54703546, 0, 0.83710945, 88.08737, 0, -4.1120296)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_003" parent="Barriers" unique_id=1623570770 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.40142974, 0, 0.91588986, 0, 1, 0, -0.91588986, 0, 0.40142974, 89.35979, 0, -5.6150303)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_004" parent="Barriers" unique_id=723009380 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.020785568, 0, 0.99978393, 0, 1, 0, -0.99978393, 0, -0.020785568, 89.64924, 0, -7.571874)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_005" parent="Barriers" unique_id=1187755638 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.56436956, 0, 0.82552224, 0, 1, 0, -0.82552224, 0, -0.56436956, 89.04802, 0, -9.447129)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_006" parent="Barriers" unique_id=2065553504 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.92404866, 0, 0.38227484, 0, 1, 0, -0.38227484, 0, -0.92404866, 87.518845, 0, -10.6879635)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_007" parent="Barriers" unique_id=1208745265 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 85.55624, 0, -10.95)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_008" parent="Barriers" unique_id=110956296 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 83.55919, 0, -10.95)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_009" parent="Barriers" unique_id=1935102471 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 81.56215, 0, -10.95)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_010" parent="Barriers" unique_id=733996836 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 79.5651, 0, -10.95)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_011" parent="Barriers" unique_id=175748670 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 77.568054, 0, -10.95)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_012" parent="Barriers" unique_id=39904247 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 75.57101, 0, -10.95)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_013" parent="Barriers" unique_id=308638072 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 73.57397, 0, -10.95)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_014" parent="Barriers" unique_id=1607007431 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 71.57692, 0, -10.95)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_015" parent="Barriers" unique_id=660362186 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 69.57987, 0, -10.95)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_016" parent="Barriers" unique_id=841418622 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 67.582825, 0, -10.95)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_017" parent="Barriers" unique_id=1928865155 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 65.58578, 0, -10.95)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_018" parent="Barriers" unique_id=234337706 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 63.588734, 0, -10.95)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_019" parent="Barriers" unique_id=833449444 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 61.59169, 0, -10.95)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_020" parent="Barriers" unique_id=1477007854 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 59.594643, 0, -10.95)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_021" parent="Barriers" unique_id=1619123958 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 57.5976, 0, -10.95)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_022" parent="Barriers" unique_id=2125779053 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 55.60055, 0, -10.95)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_023" parent="Barriers" unique_id=1517627955 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 53.603508, 0, -10.95)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_024" parent="Barriers" unique_id=1863950408 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 51.60646, 0, -10.95)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_025" parent="Barriers" unique_id=1256148310 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 49.609417, 0, -10.95)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_026" parent="Barriers" unique_id=3661864 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 47.61237, 0, -10.95)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_027" parent="Barriers" unique_id=1570842761 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.9914008, 0, 0.13086057, 0, 1, 0, -0.13086055, 0, -0.9914008, 45.619293, 0, -11.040731)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_028" parent="Barriers" unique_id=430110719 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.9490597, 0, 0.31509644, 0, 1, 0, -0.31509644, 0, -0.9490597, 43.675888, 0, -11.487367)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_029" parent="Barriers" unique_id=1247835601 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.87283397, 0, 0.48801735, 0, 1, 0, -0.48801735, 0, -0.87283397, 41.851254, 0, -12.291728)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_030" parent="Barriers" unique_id=1518153582 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.76538706, 0, 0.64357024, 0, 1, 0, -0.64357024, 0, -0.76538706, 40.21055, 0, -13.425028)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_031" parent="Barriers" unique_id=751036712 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.63065267, 0, 0.7760653, 0, 1, 0, -0.7760653, 0, -0.63065267, 38.812366, 0, -14.84678)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_032" parent="Barriers" unique_id=594297148 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.4733243, 0, 0.88088834, 0, 1, 0, -0.88088834, 0, -0.4733243, 37.706738, 0, -16.506262)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_033" parent="Barriers" unique_id=1552006852 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.2991513, 0, 0.9542057, 0, 1, 0, -0.9542057, 0, -0.2991513, 36.93312, 0, -18.344143)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_034" parent="Barriers" unique_id=1986685186 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.11422479, 0, 0.993455, 0, 1, 0, -0.993455, 0, -0.11422479, 36.51911, 0, -20.294748)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_035" parent="Barriers" unique_id=1478488275 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.027385414, 0, 0.99962497, 0, 1, 0, -0.99962497, 0, 0.027385414, 36.454014, 0, -22.289116)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_036" parent="Barriers" unique_id=2022325990 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.21502222, 0, 0.9766092, 0, 1, 0, -0.9766092, 0, 0.21502222, 36.696777, 0, -24.268341)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_037" parent="Barriers" unique_id=479437633 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.39492977, 0, 0.91871136, 0, 1, 0, -0.91871136, 0, 0.39492977, 37.307644, 0, -26.16653)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_038" parent="Barriers" unique_id=1164203601 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.5607419, 0, 0.8279907, 0, 1, 0, -0.8279907, 0, 0.5607419, 38.264717, 0, -27.915903)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_039" parent="Barriers" unique_id=879606585 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.70653045, 0, 0.70768267, 0, 1, 0, -0.70768267, 0, 0.70653045, 39.53396, 0, -29.453867)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_040" parent="Barriers" unique_id=1634087128 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.8270743, 0, 0.5620926, 0, 1, 0, -0.5620926, 0, 0.8270743, 41.069874, 0, -30.725578)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_041" parent="Barriers" unique_id=139550571 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.91806555, 0, 0.39642859, 0, 1, 0, -0.39642859, 0, 0.91806555, 42.81765, 0, -31.68556)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_042" parent="Barriers" unique_id=179115893 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.9762567, 0, 0.2166167, 0, 1, 0, -0.2166167, 0, 0.9762567, 44.71484, 0, -32.29954)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_043" parent="Barriers" unique_id=2130611959 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.99957895, 0, 0.029016208, 0, 1, 0, -0.029016208, 0, 0.99957895, 46.693672, 0, -32.54554)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_044" parent="Barriers" unique_id=631372335 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 48.690674, 0, -32.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_045" parent="Barriers" unique_id=1653912249 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50.68772, 0, -32.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_046" parent="Barriers" unique_id=281981766 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 52.684765, 0, -32.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_047" parent="Barriers" unique_id=833343930 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 54.681812, 0, -32.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_048" parent="Barriers" unique_id=797653466 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 56.67886, 0, -32.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_049" parent="Barriers" unique_id=966809362 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 58.675903, 0, -32.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_050" parent="Barriers" unique_id=1629569215 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 60.67295, 0, -32.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_051" parent="Barriers" unique_id=1679332061 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 62.669994, 0, -32.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_052" parent="Barriers" unique_id=2029044816 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 64.66704, 0, -32.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_053" parent="Barriers" unique_id=1947919856 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 66.664085, 0, -32.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_054" parent="Barriers" unique_id=1618904408 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 68.66113, 0, -32.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_055" parent="Barriers" unique_id=248289961 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 70.65818, 0, -32.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_056" parent="Barriers" unique_id=479616398 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 72.65522, 0, -32.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_057" parent="Barriers" unique_id=2060538545 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 74.65227, 0, -32.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_058" parent="Barriers" unique_id=411850185 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 76.649315, 0, -32.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_059" parent="Barriers" unique_id=1414910294 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 78.64636, 0, -32.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_060" parent="Barriers" unique_id=1038801621 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 80.64341, 0, -32.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_061" parent="Barriers" unique_id=2004869516 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 82.64045, 0, -32.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_062" parent="Barriers" unique_id=2009900284 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 84.6375, 0, -32.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_063" parent="Barriers" unique_id=2069510246 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.9920834, 0, 0.1255811, 0, 1, 0, -0.1255811, 0, 0.9920834, 86.6334, 0, -32.57732)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_064" parent="Barriers" unique_id=1514411349 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.76168525, 0, 0.6479473, 0, 1, 0, -0.6479473, 0, 0.76168525, 88.43522, 0, -33.372)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_065" parent="Barriers" unique_id=643010414 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.28326368, 0, 0.9590421, 0, 1, 0, -0.9590421, 0, 0.28326368, 89.50874, 0, -35.02294)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_066" parent="Barriers" unique_id=1639228895 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.1462444, 0, 0.9892485, 0, 1, 0, -0.9892485, 0, -0.1462444, 89.612915, 0, -37.004612)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_067" parent="Barriers" unique_id=496260595 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.6636746, 0, 0.7480214, 0, 1, 0, -0.7480214, 0, -0.6636746, 88.780846, 0, -38.789474)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_068" parent="Barriers" unique_id=1251298223 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.96473575, 0, 0.26322055, 0, 1, 0, -0.26322055, 0, -0.96473575, 87.10791, 0, -39.828384)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_069" parent="Barriers" unique_id=1754087878 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 85.12169, 0, -39.95)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_070" parent="Barriers" unique_id=599394484 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 83.12465, 0, -39.95)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_071" parent="Barriers" unique_id=911930545 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 81.1276, 0, -39.95)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_072" parent="Barriers" unique_id=1911840519 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 79.130554, 0, -39.95)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_073" parent="Barriers" unique_id=1569582049 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 77.13351, 0, -39.95)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_074" parent="Barriers" unique_id=542447997 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 75.13647, 0, -39.95)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_075" parent="Barriers" unique_id=1618718804 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 73.13942, 0, -39.95)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_076" parent="Barriers" unique_id=1277226797 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 71.14237, 0, -39.95)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_077" parent="Barriers" unique_id=112260931 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 69.145325, 0, -39.95)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_078" parent="Barriers" unique_id=214076572 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.9901612, 0, 0.13993149, 0, 1, 0, -0.13993149, 0, -0.9901612, 67.15406, 0, -40.073494)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_079" parent="Barriers" unique_id=1662835133 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.9554783, 0, 0.29506135, 0, 1, 0, -0.29506135, 0, -0.9554783, 65.20719, 0, -40.508766)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_080" parent="Barriers" unique_id=1268178014 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.8966549, 0, 0.44273022, 0, 1, 0, -0.44273022, 0, -0.8966549, 63.35389, 0, -41.247044)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_081" parent="Barriers" unique_id=365859576 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.81516874, 0, 0.5792235, 0, 1, 0, -0.5792235, 0, -0.81516874, 61.640987, 0, -42.26965)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_082" parent="Barriers" unique_id=2034649869 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.8106792, 0, 0.58549064, 0, 1, 0, -0.58549064, 0, -0.8106792, 60.02178, 0, -43.43856)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_083" parent="Barriers" unique_id=2043508874 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.8106792, 0, 0.58549064, 0, 1, 0, -0.58549064, 0, -0.8106792, 58.402817, 0, -44.60781)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_084" parent="Barriers" unique_id=422809199 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.8712622, 0, 0.49081793, 0, 1, 0, -0.49081793, 0, -0.8712622, 56.76474, 0, -45.748394)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_085" parent="Barriers" unique_id=245356345 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.989274, 0, 0.14607158, 0, 1, 0, -0.1460716, 0, -0.989274, 54.88588, 0, -46.391552)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_086" parent="Barriers" unique_id=1135163209 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 52.89169, 0, -46.45)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_087" parent="Barriers" unique_id=74215253 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 50.894646, 0, -46.45)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_088" parent="Barriers" unique_id=1794980694 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 48.8976, 0, -46.45)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_089" parent="Barriers" unique_id=762515784 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 46.900555, 0, -46.45)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_090" parent="Barriers" unique_id=1201210928 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 44.903507, 0, -46.45)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_091" parent="Barriers" unique_id=330270682 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 42.906464, 0, -46.45)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_092" parent="Barriers" unique_id=1379249216 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 40.909416, 0, -46.45)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_093" parent="Barriers" unique_id=720612086 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 38.91237, 0, -46.45)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_094" parent="Barriers" unique_id=1942431135 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 36.915325, 0, -46.45)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_095" parent="Barriers" unique_id=928594468 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 34.918278, 0, -46.45)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_096" parent="Barriers" unique_id=822992833 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 32.921234, 0, -46.45)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_097" parent="Barriers" unique_id=1859274113 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 30.924189, 0, -46.45)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_098" parent="Barriers" unique_id=204072755 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 28.927141, 0, -46.45)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_099" parent="Barriers" unique_id=1937835805 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 26.930096, 0, -46.45)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_100" parent="Barriers" unique_id=1855138594 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 24.93305, 0, -46.45)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_101" parent="Barriers" unique_id=1030000986 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.9996014, 0, -0.028232254, 0, 1, 0, 0.028232254, 0, -0.9996014, 22.936079, 0, -46.44203)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_102" parent="Barriers" unique_id=703183597 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.99177456, 0, -0.12799731, 0, 1, 0, 0.12799731, 0, -0.99177456, 20.945982, 0, -46.28592)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_103" parent="Barriers" unique_id=1748642965 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.9740068, 0, -0.22651932, 0, 1, 0, 0.22651932, 0, -0.9740068, 18.981464, 0, -45.93163)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_104" parent="Barriers" unique_id=1979157962 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.94649446, 0, -0.32272026, 0, 1, 0, 0.32272026, 0, -0.94649446, 17.0622, 0, -45.38273)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_105" parent="Barriers" unique_id=221418267 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.9095219, 0, -0.41565612, 0, 1, 0, 0.41565612, 0, -0.9095219, 15.207379, 0, -44.64483)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_106" parent="Barriers" unique_id=1486786905 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.86343914, 0, -0.50445306, 0, 1, 0, 0.50445306, 0, -0.86343914, 13.435554, 0, -43.72532)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_107" parent="Barriers" unique_id=649870045 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.8086808, 0, -0.5882478, 0, 1, 0, 0.5882478, 0, -0.8086808, 11.764503, 0, -42.633327)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_108" parent="Barriers" unique_id=1912896005 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.7458188, 0, -0.66614884, 0, 1, 0, 0.66614884, 0, -0.7458188, 10.21101, 0, -41.379726)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_109" parent="Barriers" unique_id=1011008344 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.6755797, 0, -0.7372869, 0, 1, 0, 0.7372869, 0, -0.6755797, 8.790529, 0, -39.977192)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_110" parent="Barriers" unique_id=1268555586 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.5984931, 0, -0.80112803, 0, 1, 0, 0.80112803, 0, -0.5984931, 7.517266, 0, -38.439774)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_111" parent="Barriers" unique_id=1939298826 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.5153971, 0, -0.85695153, 0, 1, 0, 0.85695153, 0, -0.5153971, 6.4040966, 0, -36.782753)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_112" parent="Barriers" unique_id=261857521 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.42718804, 0, -0.9041628, 0, 1, 0, 0.9041628, 0, -0.42718804, 5.462126, 0, -35.022766)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_113" parent="Barriers" unique_id=1817538969 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.3347304, 0, -0.94231397, 0, 1, 0, 0.94231397, 0, -0.3347304, 4.700696, 0, -33.17748)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_114" parent="Barriers" unique_id=341712168 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.23889446, 0, -0.97104555, 0, 1, 0, 0.97104555, 0, -0.23889446, 4.127428, 0, -31.265354)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_115" parent="Barriers" unique_id=1321940322 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.14061023, 0, -0.99006504, 0, 1, 0, 0.99006504, 0, -0.14061023, 3.7481616, 0, -29.305504)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_116" parent="Barriers" unique_id=1534457932 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.040937904, 0, -0.9991617, 0, 1, 0, 0.9991617, 0, -0.040937904, 3.5667498, 0, -27.317553)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_117" parent="Barriers" unique_id=973251673 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 3.55, 0, -25.320736)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_118" parent="Barriers" unique_id=1434477464 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.008823932, 0, -0.9999611, 0, 1, 0, 0.9999611, 0, 0.008823933, 3.550778, 0, -23.323692)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_119" parent="Barriers" unique_id=780436702 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.10869044, 0, -0.9940757, 0, 1, 0, 0.9940757, 0, 0.10869044, 3.6681979, 0, -21.330936)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_120" parent="Barriers" unique_id=2013918254 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.2075435, 0, -0.9782258, 0, 1, 0, 0.9782258, 0, 0.2075435, 3.984231, 0, -19.359901)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_121" parent="Barriers" unique_id=1484522323 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.30427247, 0, -0.95258504, 0, 1, 0, 0.95258504, 0, 0.30427247, 4.4957285, 0, -17.430334)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_122" parent="Barriers" unique_id=1931009897 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.39791152, 0, -0.9174238, 0, 1, 0, 0.91742384, 0, 0.39791152, 5.1974635, 0, -15.56153)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_123" parent="Barriers" unique_id=1060786842 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.48757887, 0, -0.873079, 0, 1, 0, 0.873079, 0, 0.48757887, 6.0823765, 0, -13.772176)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_124" parent="Barriers" unique_id=1697068493 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.57241327, 0, -0.81996536, 0, 1, 0, 0.81996536, 0, 0.57241327, 7.1416793, 0, -12.080214)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_125" parent="Barriers" unique_id=577134845 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.65153, 0, -0.7586228, 0, 1, 0, 0.7586228, 0, 0.65153, 8.364844, 0, -10.502645)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_126" parent="Barriers" unique_id=1321858589 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.7240287, 0, -0.68976986, 0, 1, 0, 0.68976986, 0, 0.7240287, 9.739531, 0, -9.055197)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_127" parent="Barriers" unique_id=1678038104 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.78933966, 0, -0.61395675, 0, 1, 0, 0.61395675, 0, 0.78933966, 11.251919, 0, -7.752298)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_128" parent="Barriers" unique_id=1045844971 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.84677184, 0, -0.53195626, 0, 1, 0, 0.53195626, 0, 0.84677184, 12.886983, 0, -6.607125)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_129" parent="Barriers" unique_id=2042095934 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.8956941, 0, -0.44467077, 0, 1, 0, 0.44467077, 0, 0.8956941, 14.628333, 0, -5.6311345)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_130" parent="Barriers" unique_id=1266102161 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.9356342, 0, -0.3529712, 0, 1, 0, 0.3529712, 0, 0.9356342, 16.458483, 0, -4.834005)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_131" parent="Barriers" unique_id=346300567 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.9662195, 0, -0.25772062, 0, 1, 0, 0.25772062, 0, 0.9662195, 18.35911, 0, -4.2236943)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_132" parent="Barriers" unique_id=1039923103 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.9871439, 0, -0.15983427, 0, 1, 0, 0.15983427, 0, 0.9871439, 20.311218, 0, -3.8063993)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_133" parent="Barriers" unique_id=1811021641 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.9981778, 0, -0.060340755, 0, 1, 0, 0.060340755, 0, 0.9981778, 22.295267, 0, -3.5863822)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_134" parent="Barriers" unique_id=1404583342 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24.29158, 0, -3.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_135" parent="Barriers" unique_id=1670439566 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 26.288626, 0, -3.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_136" parent="Barriers" unique_id=27327922 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28.285671, 0, -3.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_137" parent="Barriers" unique_id=1044494059 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 30.282717, 0, -3.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_138" parent="Barriers" unique_id=1332841503 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 32.279762, 0, -3.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_139" parent="Barriers" unique_id=869919487 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 34.27681, 0, -3.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_140" parent="Barriers" unique_id=1610743704 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 36.273853, 0, -3.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_141" parent="Barriers" unique_id=1526506922 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 38.2709, 0, -3.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_142" parent="Barriers" unique_id=2107673632 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 40.267944, 0, -3.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_143" parent="Barriers" unique_id=896727325 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42.26499, 0, -3.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_144" parent="Barriers" unique_id=425749708 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 44.262035, 0, -3.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_145" parent="Barriers" unique_id=720911716 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 46.259083, 0, -3.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_146" parent="Barriers" unique_id=869911204 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 48.256126, 0, -3.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_147" parent="Barriers" unique_id=1450497174 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50.253174, 0, -3.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_148" parent="Barriers" unique_id=1207480410 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 52.25022, 0, -3.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_149" parent="Barriers" unique_id=1458687232 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 54.247265, 0, -3.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_150" parent="Barriers" unique_id=1578807777 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 56.244312, 0, -3.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_151" parent="Barriers" unique_id=1302199255 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 58.241356, 0, -3.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_152" parent="Barriers" unique_id=50759728 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 60.238403, 0, -3.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_153" parent="Barriers" unique_id=1456543778 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 62.235447, 0, -3.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_154" parent="Barriers" unique_id=925937701 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 64.23249, 0, -3.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_155" parent="Barriers" unique_id=603281544 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 66.22954, 0, -3.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_156" parent="Barriers" unique_id=1273848981 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 68.226585, 0, -3.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_157" parent="Barriers" unique_id=1846255223 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 70.22363, 0, -3.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_158" parent="Barriers" unique_id=601953896 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 72.22068, 0, -3.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_159" parent="Barriers" unique_id=1123159307 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 74.21772, 0, -3.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_160" parent="Barriers" unique_id=328034940 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 76.21477, 0, -3.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_161" parent="Barriers" unique_id=1516151433 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 78.211815, 0, -3.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_162" parent="Barriers" unique_id=1642262107 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 80.20886, 0, -3.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_163" parent="Barriers" unique_id=1167668592 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 82.2059, 0, -3.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_164" parent="Barriers" unique_id=1121478083 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 84.20295, 0, -3.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_165" parent="Barriers" unique_id=1289713942 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 86.2, 0, 3.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_166" parent="Barriers" unique_id=1407252240 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.9820712, 0, 0.18851016, 0, 1, 0, -0.18851016, 0, 0.9820712, 88.188705, 0, 3.3608804)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_167" parent="Barriers" unique_id=359719178 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.9289318, 0, 0.37025088, 0, 1, 0, -0.37025088, 0, 0.9289318, 90.106094, 0, 2.8002126)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_168" parent="Barriers" unique_id=1086911544 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.84249395, 0, 0.53870577, 0, 1, 0, -0.53870577, 0, 0.84249395, 91.88344, 0, 1.8882029)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_169" parent="Barriers" unique_id=1699878730 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.7258199, 0, 0.6878848, 0, 1, 0, -0.6878848, 0, 0.7258199, 93.45699, 0, 0.657495)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_170" parent="Barriers" unique_id=1905043496 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.58315593, 0, 0.8123602, 0, 1, 0, -0.8123602, 0, 0.58315593, 94.770386, 0, -0.8477296)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_171" parent="Barriers" unique_id=203901807 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.41955975, 0, 0.9077278, 0, 1, 0, -0.9077278, 0, 0.41955975, 95.77642, 0, -2.5735872)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_172" parent="Barriers" unique_id=783025400 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.24095489, 0, 0.97053635, 0, 1, 0, -0.97053635, 0, 0.24095489, 96.43916, 0, -4.4581246)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_173" parent="Barriers" unique_id=977679672 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.053641915, 0, 0.99856025, 0, 1, 0, -0.99856025, 0, 0.053641915, 96.73474, 0, -6.433809)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_174" parent="Barriers" unique_id=124264907 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.08841181, 0, 0.99608403, 0, 1, 0, -0.99608403, 0, -0.08841181, 96.708664, 0, -8.432994)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_175" parent="Barriers" unique_id=994677676 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.27463388, 0, 0.96154886, 0, 1, 0, -0.96154886, 0, -0.27463388, 96.344376, 0, -10.397176)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_176" parent="Barriers" unique_id=896239123 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.45093375, 0, 0.8925574, 0, 1, 0, -0.8925574, 0, -0.45093375, 95.61635, 0, -12.25747)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_177" parent="Barriers" unique_id=50471642 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.61112225, 0, 0.7915363, 0, 1, 0, -0.7915363, 0, -0.61112225, 94.55075, 0, -13.947204)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_178" parent="Barriers" unique_id=1990353683 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.749347, 0, 0.6621776, 0, 1, 0, -0.6621776, 0, -0.749347, 93.185715, 0, -15.405758)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_179" parent="Barriers" unique_id=2048130500 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.8607588, 0, 0.50901306, 0, 1, 0, -0.50901306, 0, -0.8607588, 91.57023, 0, -16.580864)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_180" parent="Barriers" unique_id=626648117 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.9412683, 0, 0.3376597, 0, 1, 0, -0.3376597, 0, -0.9412683, 89.76218, 0, -17.430367)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_181" parent="Barriers" unique_id=1746275639 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.98804605, 0, 0.15415902, 0, 1, 0, -0.15415902, 0, -0.98804605, 87.826416, 0, -17.923872)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_182" parent="Barriers" unique_id=1139338394 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 85.83225, 0, -18.05)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_183" parent="Barriers" unique_id=1446440208 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 83.83157, 0, -18.05)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_184" parent="Barriers" unique_id=2029061836 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 81.830894, 0, -18.05)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_185" parent="Barriers" unique_id=29624855 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 79.830215, 0, -18.05)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_186" parent="Barriers" unique_id=202006807 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 77.82954, 0, -18.05)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_187" parent="Barriers" unique_id=1529319736 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 75.82886, 0, -18.05)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_188" parent="Barriers" unique_id=1789357706 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 73.828186, 0, -18.05)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_189" parent="Barriers" unique_id=1567745763 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 71.82751, 0, -18.05)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_190" parent="Barriers" unique_id=1033324729 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 69.82683, 0, -18.05)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_191" parent="Barriers" unique_id=1428153446 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 67.82615, 0, -18.05)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_192" parent="Barriers" unique_id=1849437779 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 65.82547, 0, -18.05)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_193" parent="Barriers" unique_id=104733392 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 63.824795, 0, -18.05)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_194" parent="Barriers" unique_id=115185436 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 61.824116, 0, -18.05)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_195" parent="Barriers" unique_id=1646454174 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 59.82344, 0, -18.05)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_196" parent="Barriers" unique_id=1583648555 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 57.82276, 0, -18.05)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_197" parent="Barriers" unique_id=1215870671 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 55.822083, 0, -18.05)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_198" parent="Barriers" unique_id=1269850559 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 53.821407, 0, -18.05)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_199" parent="Barriers" unique_id=269403714 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 51.82073, 0, -18.05)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_200" parent="Barriers" unique_id=1851865983 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 49.82005, 0, -18.05)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_201" parent="Barriers" unique_id=1308294052 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 47.819374, 0, -18.05)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_202" parent="Barriers" unique_id=2073698873 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.94193745, 0, 0.3357885, 0, 1, 0, -0.3357885, 0, -0.94193745, 45.84165, 0, -18.250275)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_203" parent="Barriers" unique_id=2053010416 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.60400474, 0, 0.7969808, 0, 1, 0, -0.7969808, 0, -0.60400474, 44.250343, 0, -19.416265)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_204" parent="Barriers" unique_id=1152931472 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.06844473, 0, 0.9976549, 0, 1, 0, -0.9976549, 0, -0.06844473, 43.558117, 0, -21.263586)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_205" parent="Barriers" unique_id=972838458 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.35827285, 0, 0.93361694, 0, 1, 0, -0.93361694, 0, 0.35827285, 43.779015, 0, -23.235975)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_206" parent="Barriers" unique_id=33276073 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.8112571, 0, 0.58468956, 0, 1, 0, -0.58468956, 0, 0.8112571, 44.98282, 0, -24.79887)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_207" parent="Barriers" unique_id=1859960489 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.99900955, 0, 0.04449758, 0, 1, 0, -0.044497576, 0, 0.99900955, 46.846226, 0, -25.446573)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_208" parent="Barriers" unique_id=871674735 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 48.84685, 0, -25.45)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_209" parent="Barriers" unique_id=539126794 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50.84753, 0, -25.45)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_210" parent="Barriers" unique_id=1211192789 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 52.848206, 0, -25.45)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_211" parent="Barriers" unique_id=415222371 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 54.848885, 0, -25.45)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_212" parent="Barriers" unique_id=514658007 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 56.849564, 0, -25.45)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_213" parent="Barriers" unique_id=1562098619 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 58.85024, 0, -25.45)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_214" parent="Barriers" unique_id=1768004517 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 60.850918, 0, -25.45)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_215" parent="Barriers" unique_id=1462816375 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 62.851597, 0, -25.45)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_216" parent="Barriers" unique_id=644184825 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 64.85227, 0, -25.45)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_217" parent="Barriers" unique_id=694516242 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 66.85295, 0, -25.45)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_218" parent="Barriers" unique_id=1734875646 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 68.85363, 0, -25.45)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_219" parent="Barriers" unique_id=2045422366 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 70.85431, 0, -25.45)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_220" parent="Barriers" unique_id=2059057733 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 72.85499, 0, -25.45)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_221" parent="Barriers" unique_id=235288756 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 74.85566, 0, -25.45)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_222" parent="Barriers" unique_id=536537224 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 76.85634, 0, -25.45)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_223" parent="Barriers" unique_id=784798962 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 78.85702, 0, -25.45)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_224" parent="Barriers" unique_id=678079792 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 80.8577, 0, -25.45)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_225" parent="Barriers" unique_id=525460140 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 82.858376, 0, -25.45)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_226" parent="Barriers" unique_id=612815708 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 84.859055, 0, -25.45)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_227" parent="Barriers" unique_id=1871801947 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.99804705, 0, 0.062466897, 0, 1, 0, -0.062466897, 0, 0.99804705, 86.8593, 0, -25.47068)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_228" parent="Barriers" unique_id=255732466 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.9683682, 0, 0.24952571, 0, 1, 0, -0.24952571, 0, 0.9683682, 88.83229, 0, -25.783714)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_229" parent="Barriers" unique_id=180755837 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.9039842, 0, 0.42756584, 0, 1, 0, -0.42756584, 0, 0.9039842, 90.71091, 0, -26.463057)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_230" parent="Barriers" unique_id=595279020 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.80717117, 0, 0.59031755, 0, 1, 0, -0.59031755, 0, 0.80717117, 92.42782, 0, -27.4843)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_231" parent="Barriers" unique_id=153922470 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.68144315, 0, 0.7318711, 0, 1, 0, -0.7318711, 0, 0.68144315, 93.92137, 0, -28.810965)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_232" parent="Barriers" unique_id=409057957 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.5312352, 0, 0.8472244, 0, 1, 0, -0.8472244, 0, 0.5312352, 95.13812, 0, -30.395338)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_233" parent="Barriers" unique_id=770996517 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.36202675, 0, 0.9321677, 0, 1, 0, -0.9321677, 0, 0.36202675, 96.03437, 0, -32.180683)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_234" parent="Barriers" unique_id=1308160865 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.17981875, 0, 0.9836998, 0, 1, 0, -0.9836998, 0, 0.17981875, 96.57801, 0, -34.102966)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_235" parent="Barriers" unique_id=2046604276 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 96.75, 0, -36.093266)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_236" parent="Barriers" unique_id=1641418653 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.15050614, 0, 0.9886091, 0, 1, 0, -0.9886091, 0, -0.15050614, 96.62978, 0, -38.087883)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_237" parent="Barriers" unique_id=1756779863 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.33418015, 0, 0.94250923, 0, 1, 0, -0.94250923, 0, -0.33418015, 96.14347, 0, -40.025463)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_238" parent="Barriers" unique_id=1869490083 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.5058282, 0, 0.8626342, 0, 1, 0, -0.8626342, 0, -0.5058282, 95.30069, 0, -41.836666)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_239" parent="Barriers" unique_id=2101109941 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.6594028, 0, 0.7517899, 0, 1, 0, -0.7517899, 0, -0.6594028, 94.131546, 0, -43.45649)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_240" parent="Barriers" unique_id=2055261860 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.7892713, 0, 0.6140447, 0, 1, 0, -0.6140447, 0, -0.7892713, 92.678055, 0, -44.826923)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_241" parent="Barriers" unique_id=568971534 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.8908855, 0, 0.4542281, 0, 1, 0, -0.4542281, 0, -0.8908855, 90.992256, 0, -45.898746)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_242" parent="Barriers" unique_id=1196711377 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.9605278, 0, 0.27818424, 0, 1, 0, -0.27818424, 0, -0.9605278, 89.134636, 0, -46.63358)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_243" parent="Barriers" unique_id=1192117056 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.99575055, 0, 0.09209241, 0, 1, 0, -0.09209241, 0, -0.99575055, 87.171814, 0, -47.005096)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_244" parent="Barriers" unique_id=2064351777 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 85.172516, 0, -47.05)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_245" parent="Barriers" unique_id=1422340627 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 83.17184, 0, -47.05)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_246" parent="Barriers" unique_id=32851001 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 81.171165, 0, -47.05)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_247" parent="Barriers" unique_id=1691064319 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 79.17049, 0, -47.05)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_248" parent="Barriers" unique_id=1540024026 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 77.16981, 0, -47.05)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_249" parent="Barriers" unique_id=1148348183 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 75.16913, 0, -47.05)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_250" parent="Barriers" unique_id=536629660 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 73.16845, 0, -47.05)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_251" parent="Barriers" unique_id=1451632214 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 71.16777, 0, -47.05)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_252" parent="Barriers" unique_id=651241330 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 69.1671, 0, -47.05)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_253" parent="Barriers" unique_id=1095936767 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.9492494, 0, 0.3145245, 0, 1, 0, -0.31452453, 0, -0.9492494, 67.19602, 0, -47.326607)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_254" parent="Barriers" unique_id=223535131 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.8106791, 0, 0.58549076, 0, 1, 0, -0.58549076, 0, -0.8106791, 65.447235, 0, -48.278263)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_255" parent="Barriers" unique_id=1194679269 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.8106792, 0, 0.58549064, 0, 1, 0, -0.58549064, 0, -0.8106792, 63.82533, 0, -49.44964)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_256" parent="Barriers" unique_id=718971958 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.8106792, 0, 0.58549064, 0, 1, 0, -0.58549064, 0, -0.8106792, 62.203423, 0, -50.621017)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_257" parent="Barriers" unique_id=222200274 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.8570214, 0, 0.51528084, 0, 1, 0, -0.51528084, 0, -0.8570214, 60.556507, 0, -51.755646)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_258" parent="Barriers" unique_id=1666444721 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.927956, 0, 0.37269, 0, 1, 0, -0.37269, 0, -0.927956, 58.76713, 0, -52.645794)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_259" parent="Barriers" unique_id=1038489830 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.97534835, 0, 0.22067077, 0, 1, 0, -0.22067077, 0, -0.97534835, 56.85914, 0, -53.240597)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_260" parent="Barriers" unique_id=378975588 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.9980118, 0, 0.063027926, 0, 1, 0, -0.063027926, 0, -0.9980118, 54.880924, 0, -53.525024)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_261" parent="Barriers" unique_id=1916460137 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 52.88077, 0, -53.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_262" parent="Barriers" unique_id=553824272 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 50.880093, 0, -53.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_263" parent="Barriers" unique_id=1947463356 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 48.879417, 0, -53.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_264" parent="Barriers" unique_id=434800976 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 46.87874, 0, -53.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_265" parent="Barriers" unique_id=13637888 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 44.87806, 0, -53.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_266" parent="Barriers" unique_id=810438878 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 42.877384, 0, -53.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_267" parent="Barriers" unique_id=1342765521 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 40.876705, 0, -53.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_268" parent="Barriers" unique_id=1246596695 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 38.876026, 0, -53.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_269" parent="Barriers" unique_id=103795417 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 36.87535, 0, -53.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_270" parent="Barriers" unique_id=68036266 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 34.874672, 0, -53.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_271" parent="Barriers" unique_id=1882230440 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 32.873993, 0, -53.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_272" parent="Barriers" unique_id=289134145 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 30.873318, 0, -53.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_273" parent="Barriers" unique_id=211097888 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 28.872639, 0, -53.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_274" parent="Barriers" unique_id=691789246 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 26.871962, 0, -53.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_275" parent="Barriers" unique_id=570995707 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 24.871284, 0, -53.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_276" parent="Barriers" unique_id=1051662252 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.9997299, 0, -0.02324333, 0, 1, 0, 0.02324333, 0, -0.9997299, 22.870663, 0, -53.54267)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_277" parent="Barriers" unique_id=1159477766 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.9952797, 0, -0.097047746, 0, 1, 0, 0.097047746, 0, -0.9952797, 20.874067, 0, -53.422302)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_278" parent="Barriers" unique_id=2132248081 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.9853822, 0, -0.1703587, 0, 1, 0, 0.1703587, 0, -0.9853822, 18.891829, 0, -53.15469)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_279" parent="Barriers" unique_id=1445553168 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.9700943, 0, -0.2427284, 0, 1, 0, 0.2427284, 0, -0.9700943, 16.934795, 0, -52.741272)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_280" parent="Barriers" unique_id=543658775 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.94950676, 0, -0.31374672, 0, 1, 0, 0.31374672, 0, -0.94950676, 15.013671, 0, -52.18435)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_281" parent="Barriers" unique_id=1145363678 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.9237345, 0, -0.38303345, 0, 1, 0, 0.38303345, 0, -0.9237345, 13.138943, 0, -51.487007)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_282" parent="Barriers" unique_id=1539240375 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.8929142, 0, -0.45022684, 0, 1, 0, 0.45022684, 0, -0.8929142, 11.320851, 0, -50.653084)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_283" parent="Barriers" unique_id=687504492 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.85720503, 0, -0.5149753, 0, 1, 0, 0.5149753, 0, -0.85720503, 9.56934, 0, -49.68712)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_284" parent="Barriers" unique_id=989792971 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.8167949, 0, -0.5769282, 0, 1, 0, 0.5769282, 0, -0.8167949, 7.894007, 0, -48.59435)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_285" parent="Barriers" unique_id=1339112084 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.7719104, 0, -0.6357314, 0, 1, 0, 0.6357314, 0, -0.7719104, 6.3040357, 0, -47.38073)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_286" parent="Barriers" unique_id=1898256893 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.72282815, 0, -0.69102794, 0, 1, 0, 0.69102794, 0, -0.72282815, 4.808119, 0, -46.052902)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_287" parent="Barriers" unique_id=759486799 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.66982955, 0, -0.74251497, 0, 1, 0, 0.74251497, 0, -0.66982955, 3.4143503, 0, -44.618225)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_288" parent="Barriers" unique_id=1669032959 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.6131183, 0, -0.78999114, 0, 1, 0, 0.78999114, 0, -0.6131183, 2.1303687, 0, -43.084515)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_289" parent="Barriers" unique_id=1213330883 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.5530402, 0, -0.8331546, 0, 1, 0, 0.8331546, 0, -0.5530402, 0.963282, 0, -41.460075)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_290" parent="Barriers" unique_id=97848674 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.48995128, 0, -0.8717498, 0, 1, 0, 0.8717498, 0, -0.48995128, -0.080536194, 0, -39.753815)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_291" parent="Barriers" unique_id=268136836 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.42420435, 0, -0.9055665, 0, 1, 0, 0.9055665, 0, -0.42420435, -0.995414, 0, -37.975082)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_292" parent="Barriers" unique_id=68856439 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.3561499, 0, -0.9344289, 0, 1, 0, 0.9344289, 0, -0.3561499, -1.776383, 0, -36.13362)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_293" parent="Barriers" unique_id=1357920029 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.28614187, 0, -0.9581873, 0, 1, 0, 0.9581873, 0, -0.28614187, -2.4191844, 0, -34.239502)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_294" parent="Barriers" unique_id=1145120308 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.21454741, 0, -0.9767136, 0, 1, 0, 0.9767136, 0, -0.21454741, -2.920275, 0, -32.303062)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_295" parent="Barriers" unique_id=267807025 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.14175904, 0, -0.98990124, 0, 1, 0, 0.98990124, 0, -0.14175904, -3.2768693, 0, -30.334887)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_296" parent="Barriers" unique_id=586303501 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(-0.068199635, 0, -0.9976717, 0, 1, 0, 0.9976717, 0, -0.068199635, -3.4870014, 0, -28.345732)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_297" parent="Barriers" unique_id=1658072734 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -3.55, 0, -26.346487)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_298" parent="Barriers" unique_id=1180062366 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -3.55, 0, -24.34581)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_299" parent="Barriers" unique_id=295946656 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.04264921, 0, -0.99909014, 0, 1, 0, 0.99909014, 0, 0.04264921, -3.525358, 0, -22.345484)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_300" parent="Barriers" unique_id=1976896624 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.116369605, 0, -0.993206, 0, 1, 0, 0.993206, 0, 0.116369605, -3.3662326, 0, -20.3516)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_301" parent="Barriers" unique_id=313097539 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.1894746, 0, -0.9818857, 0, 1, 0, 0.9818857, 0, 0.1894746, -3.0601447, 0, -18.374939)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_302" parent="Barriers" unique_id=738113590 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.26152807, 0, -0.9651959, 0, 1, 0, 0.9651959, 0, 0.26152807, -2.6087792, 0, -16.42631)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_303" parent="Barriers" unique_id=160206656 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.3321275, 0, -0.9432345, 0, 1, 0, 0.9432345, 0, 0.3321275, -2.0146499, 0, -14.516361)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_304" parent="Barriers" unique_id=755546934 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.4008987, 0, -0.91612244, 0, 1, 0, 0.91612244, 0, 0.4008987, -1.2810346, 0, -12.655529)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_305" parent="Barriers" unique_id=552606358 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.46748412, 0, -0.8840015, 0, 1, 0, 0.8840015, 0, 0.46748412, -0.41196024, 0, -10.853975)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_306" parent="Barriers" unique_id=2137854161 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.5315324, 0, -0.847038, 0, 1, 0, 0.847038, 0, 0.5315324, 0.5878476, 0, -9.121558)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_307" parent="Barriers" unique_id=1423497455 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.5926924, 0, -0.8054289, 0, 1, 0, 0.8054289, 0, 0.5926924, 1.7129623, 0, -7.4677744)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_308" parent="Barriers" unique_id=1835272916 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.6506089, 0, -0.75941294, 0, 1, 0, 0.75941294, 0, 0.6506089, 2.957247, 0, -5.901684)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_309" parent="Barriers" unique_id=594427915 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.70492554, 0, -0.7092813, 0, 1, 0, 0.7092813, 0, 0.70492554, 4.313882, 0, -4.4318438)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_310" parent="Barriers" unique_id=1874302498 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.75538546, 0, -0.6552807, 0, 1, 0, 0.6552807, 0, 0.75538546, 5.775337, 0, -3.0661807)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_311" parent="Barriers" unique_id=1654588250 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.801757, 0, -0.5976502, 0, 1, 0, 0.5976502, 0, 0.801757, 7.333711, 0, -1.8122442)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_312" parent="Barriers" unique_id=986211403 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.8437431, 0, -0.5367473, 0, 1, 0, 0.5367473, 0, 0.8437431, 8.980523, 0, -0.6769493)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_313" parent="Barriers" unique_id=1702946172 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.8811021, 0, -0.4729262, 0, 1, 0, 0.4729262, 0, 0.8811021, 10.706741, 0, 0.33352497)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_314" parent="Barriers" unique_id=1982240971 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.91363335, 0, -0.40653917, 0, 1, 0, 0.40653917, 0, 0.91363335, 12.502903, 0, 1.2136903)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_315" parent="Barriers" unique_id=416427685 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.9411687, 0, -0.33793697, 0, 1, 0, 0.33793697, 0, 0.9411687, 14.359182, 0, 1.958753)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_316" parent="Barriers" unique_id=1548327433 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.96356463, 0, -0.2674756, 0, 1, 0, 0.2674756, 0, 0.96356463, 16.265429, 0, 2.5646467)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_317" parent="Barriers" unique_id=1834380954 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.98069793, 0, -0.19552891, 0, 1, 0, 0.19552891, 0, 0.98069793, 18.211237, 0, 3.0280232)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_318" parent="Barriers" unique_id=522771644 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.99246913, 0, -0.12249508, 0, 1, 0, 0.12249508, 0, 0.99246913, 20.185972, 0, 3.3463058)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_319" parent="Barriers" unique_id=619727946 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(0.99880815, 0, -0.048808556, 0, 1, 0, 0.048808556, 0, 0.99880815, 22.178835, 0, 3.5177355)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_320" parent="Barriers" unique_id=472178231 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24.178988, 0, 3.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_321" parent="Barriers" unique_id=1991652390 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 26.179665, 0, 3.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_322" parent="Barriers" unique_id=205270133 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28.180342, 0, 3.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_323" parent="Barriers" unique_id=1801737836 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 30.18102, 0, 3.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_324" parent="Barriers" unique_id=597784151 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 32.181698, 0, 3.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_325" parent="Barriers" unique_id=431026216 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 34.182377, 0, 3.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_326" parent="Barriers" unique_id=611670567 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 36.183052, 0, 3.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_327" parent="Barriers" unique_id=1898881900 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 38.18373, 0, 3.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_328" parent="Barriers" unique_id=321384667 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 40.18441, 0, 3.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_329" parent="Barriers" unique_id=714439876 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 42.185085, 0, 3.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_330" parent="Barriers" unique_id=1994676342 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 44.185764, 0, 3.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_331" parent="Barriers" unique_id=825408230 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 46.186443, 0, 3.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_332" parent="Barriers" unique_id=1500749535 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 48.18712, 0, 3.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_333" parent="Barriers" unique_id=1275025962 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50.187798, 0, 3.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_334" parent="Barriers" unique_id=1127421305 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 52.188477, 0, 3.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_335" parent="Barriers" unique_id=918172541 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 54.18915, 0, 3.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_336" parent="Barriers" unique_id=413257730 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 56.18983, 0, 3.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_337" parent="Barriers" unique_id=1642306283 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 58.19051, 0, 3.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_338" parent="Barriers" unique_id=836826800 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 60.191185, 0, 3.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_339" parent="Barriers" unique_id=1475466816 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 62.191864, 0, 3.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_340" parent="Barriers" unique_id=384278283 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 64.19254, 0, 3.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_341" parent="Barriers" unique_id=611298498 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 66.19322, 0, 3.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_342" parent="Barriers" unique_id=1134001533 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 68.19389, 0, 3.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_343" parent="Barriers" unique_id=1941381236 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 70.19457, 0, 3.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_344" parent="Barriers" unique_id=1165737430 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 72.19525, 0, 3.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_345" parent="Barriers" unique_id=1251217119 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 74.19593, 0, 3.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_346" parent="Barriers" unique_id=1845710278 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 76.19661, 0, 3.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_347" parent="Barriers" unique_id=1163152936 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 78.19729, 0, 3.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_348" parent="Barriers" unique_id=1882494645 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 80.19796, 0, 3.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Barrier_349" parent="Barriers" unique_id=10783751 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 82.19864, 0, 3.55)
+material_override = ExtResource("5_mnuxb")
+
+[node name="Barrier_350" parent="Barriers" unique_id=834521917 instance=ExtResource("4_3gfk0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 84.19932, 0, 3.55)
+material_override = ExtResource("6_jx6ul")
+
+[node name="Lights" type="Node3D" parent="." unique_id=995503683]
+
+[node name="Led_001" parent="Lights" unique_id=1606382779 instance=ExtResource("7_25254")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 86.2, 6.5, 0)
+
+[node name="Led_002" parent="Lights" unique_id=778066012 instance=ExtResource("7_25254")]
+transform = Transform3D(0.4214104, 0, 0.90687007, 0, 1, 0, -0.90687007, 0, 0.4214104, 92.54803, 6.5, -4.0500445)
+
+[node name="Led_003" parent="Lights" unique_id=406232615 instance=ExtResource("7_25254")]
+transform = Transform3D(-0.5886147, 0, 0.8084138, 0, 1, 0, -0.8084138, 0, -0.5886147, 91.8589, 6.5, -11.620265)
+
+[node name="Led_004" parent="Lights" unique_id=464916713 instance=ExtResource("7_25254")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 84.83972, 6.5, -14.5)
+
+[node name="Led_005" parent="Lights" unique_id=1440884034 instance=ExtResource("7_25254")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 76.88925, 6.5, -14.5)
+
+[node name="Led_006" parent="Lights" unique_id=121800018 instance=ExtResource("7_25254")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 68.93878, 6.5, -14.5)
+
+[node name="Led_007" parent="Lights" unique_id=37815865 instance=ExtResource("7_25254")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 60.988308, 6.5, -14.5)
+
+[node name="Led_008" parent="Lights" unique_id=429158582 instance=ExtResource("7_25254")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 53.037834, 6.5, -14.5)
+
+[node name="Led_009" parent="Lights" unique_id=1430549846 instance=ExtResource("7_25254")]
+transform = Transform3D(-0.9628955, 0, 0.26987472, 0, 1, 0, -0.26987472, 0, -0.9628955, 45.111084, 6.5, -14.759706)
+
+[node name="Led_010" parent="Lights" unique_id=970442239 instance=ExtResource("7_25254")]
+transform = Transform3D(-0.16107297, 0, 0.98694247, 0, 1, 0, -0.98694247, 0, -0.16107297, 40.091396, 6.5, -20.372465)
+
+[node name="Led_011" parent="Lights" unique_id=15984237 instance=ExtResource("7_25254")]
+transform = Transform3D(0.7849081, 0, 0.61961216, 0, 1, 0, -0.61961216, 0, 0.7849081, 42.662834, 6.5, -27.494482)
+
+[node name="Led_012" parent="Lights" unique_id=478952150 instance=ExtResource("7_25254")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50.272903, 6.5, -29)
+
+[node name="Led_013" parent="Lights" unique_id=588985440 instance=ExtResource("7_25254")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 58.223377, 6.5, -29)
+
+[node name="Led_014" parent="Lights" unique_id=731884026 instance=ExtResource("7_25254")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 66.17385, 6.5, -29)
+
+[node name="Led_015" parent="Lights" unique_id=403590472 instance=ExtResource("7_25254")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 74.12432, 6.5, -29)
+
+[node name="Led_016" parent="Lights" unique_id=1376544887 instance=ExtResource("7_25254")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 82.07479, 6.5, -29)
+
+[node name="Led_017" parent="Lights" unique_id=1463635533 instance=ExtResource("7_25254")]
+transform = Transform3D(0.85437924, 0, 0.5196501, 0, 1, 0, -0.5196501, 0, 0.85437924, 89.83769, 6.5, -30.019451)
+
+[node name="Led_018" parent="Lights" unique_id=1175022490 instance=ExtResource("7_25254")]
+transform = Transform3D(-0.039978385, 0, 0.9992006, 0, 1, 0, -0.9992006, 0, -0.039978385, 93.19435, 6.5, -36.780094)
+
+[node name="Led_019" parent="Lights" unique_id=2130260451 instance=ExtResource("7_25254")]
+transform = Transform3D(-0.9230008, 0, 0.3847982, 0, 1, 0, -0.3847982, 0, -0.9230008, 88.89358, 6.5, -42.960964)
+
+[node name="Led_020" parent="Lights" unique_id=901027175 instance=ExtResource("7_25254")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 81.01446, 6.5, -43.5)
+
+[node name="Led_021" parent="Lights" unique_id=1638692458 instance=ExtResource("7_25254")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 73.06399, 6.5, -43.5)
+
+[node name="Led_022" parent="Lights" unique_id=996843796 instance=ExtResource("7_25254")]
+transform = Transform3D(-0.91233563, 0, 0.40944323, 0, 1, 0, -0.40944323, 0, -0.91233563, 65.22512, 6.5, -44.289017)
+
+[node name="Led_023" parent="Lights" unique_id=526535035 instance=ExtResource("7_25254")]
+transform = Transform3D(-0.861508, 0, 0.5077439, 0, 1, 0, -0.5077439, 0, -0.861508, 58.659435, 6.5, -48.753586)
+
+[node name="Led_024" parent="Lights" unique_id=603140796 instance=ExtResource("7_25254")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 50.932343, 6.5, -50)
+
+[node name="Led_025" parent="Lights" unique_id=2083305454 instance=ExtResource("7_25254")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 42.981873, 6.5, -50)
+
+[node name="Led_026" parent="Lights" unique_id=513822988 instance=ExtResource("7_25254")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 35.0314, 6.5, -50)
+
+[node name="Led_027" parent="Lights" unique_id=2100162006 instance=ExtResource("7_25254")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 27.080927, 6.5, -50)
+
+[node name="Led_028" parent="Lights" unique_id=1171780316 instance=ExtResource("7_25254")]
+transform = Transform3D(-0.98276174, 0, -0.18487664, 0, 1, 0, 0.18487664, 0, -0.98276174, 19.155584, 6.5, -49.595028)
+
+[node name="Led_029" parent="Lights" unique_id=990956927 instance=ExtResource("7_25254")]
+transform = Transform3D(-0.8657117, 0, -0.5005431, 0, 1, 0, 0.5005431, 0, -0.8657117, 11.73662, 6.5, -46.84392)
+
+[node name="Led_030" parent="Lights" unique_id=453091197 instance=ExtResource("7_25254")]
+transform = Transform3D(-0.65051514, 0, -0.75949323, 0, 1, 0, 0.75949323, 0, -0.65051514, 5.651278, 6.5, -41.786453)
+
+[node name="Led_031" parent="Lights" unique_id=1989452700 instance=ExtResource("7_25254")]
+transform = Transform3D(-0.36153615, 0, -0.9323581, 0, 1, 0, 0.9323581, 0, -0.36153615, 1.5895253, 6.5, -34.995914)
+
+[node name="Led_032" parent="Lights" unique_id=1958627361 instance=ExtResource("7_25254")]
+transform = Transform3D(-0.03155279, 0, -0.9995021, 0, 1, 0, 0.9995021, 0, -0.03155279, 0.011723365, 6.5, -27.242231)
+
+[node name="Led_033" parent="Lights" unique_id=321466577 instance=ExtResource("7_25254")]
+transform = Transform3D(0.17811866, 0, -0.984009, 0, 1, 0, 0.984009, 0, 0.17811868, 0.37567908, 6.5, -19.31433)
+
+[node name="Led_034" parent="Lights" unique_id=1789672735 instance=ExtResource("7_25254")]
+transform = Transform3D(0.49458462, 0, -0.8691295, 0, 1, 0, 0.8691295, 0, 0.49458462, 3.0757585, 6.5, -11.876646)
+
+[node name="Led_035" parent="Lights" unique_id=1485235356 instance=ExtResource("7_25254")]
+transform = Transform3D(0.755006, 0, -0.65571785, 0, 1, 0, 0.65571785, 0, 0.755006, 8.091309, 6.5, -5.756711)
+
+[node name="Led_036" parent="Lights" unique_id=1096853137 instance=ExtResource("7_25254")]
+transform = Transform3D(0.92985356, 0, -0.36792988, 0, 1, 0, 0.36792988, 0, 0.92985356, 14.853779, 6.5, -1.648402)
+
+[node name="Led_037" parent="Lights" unique_id=234090055 instance=ExtResource("7_25254")]
+transform = Transform3D(0.9992619, 0, -0.038414385, 0, 1, 0, 0.038414385, 0, 0.9992619, 22.596441, 6.5, -0.017372338)
+
+[node name="Led_038" parent="Lights" unique_id=1592400853 instance=ExtResource("7_25254")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 30.546692, 6.5, 0)
+
+[node name="Led_039" parent="Lights" unique_id=701010625 instance=ExtResource("7_25254")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 38.49716, 6.5, 0)
+
+[node name="Led_040" parent="Lights" unique_id=645676389 instance=ExtResource("7_25254")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 46.447636, 6.5, 0)
+
+[node name="Led_041" parent="Lights" unique_id=1905736889 instance=ExtResource("7_25254")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 54.39811, 6.5, 0)
+
+[node name="Led_042" parent="Lights" unique_id=84321032 instance=ExtResource("7_25254")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 62.34858, 6.5, 0)
+
+[node name="Led_043" parent="Lights" unique_id=1808301318 instance=ExtResource("7_25254")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 70.29905, 6.5, 0)
+
+[node name="Led_044" parent="Lights" unique_id=848211020 instance=ExtResource("7_25254")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 78.24953, 6.5, 0)
+
+[node name="Environment" type="WorldEnvironment" parent="." unique_id=902660198]
+environment = SubResource("Environment_powhq")
+
+[node name="CeilingLight" type="DirectionalLight3D" parent="." unique_id=128805429]
+transform = Transform3D(0.81915206, -0.5455036, 0.17724486, 0, 0.30901697, 0.95105654, -0.57357645, -0.77905995, 0.2531319, 0, 0, 0)
+light_color = Color(1, 0.98, 0.95, 1)
+light_energy = 0.8
+light_specular = 0.3
+
+[editable path="TrackLayout"]
