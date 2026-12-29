@@ -56,7 +56,7 @@ export class Online {
   pack(r) { const k = r.k, f = (v, d = 2) => +v.toFixed(d); return [f(k.x), f(k.y), f(k.h, 3), f(k.vx), f(k.vy), f(k.r), f(k.steer), f(r.prog, 1), f(r.fin, 2), f(r.best, 2), Math.round(r.score)]; }
   apply(r, a, now) {
     if (!Array.isArray(a) || a.length < 11 || !a.every(Number.isFinite) || r.raw === a) return; r.raw = a;
-    r.st = { t: now, x: num(a[0], -120, 120), y: num(a[1], -90, 90), h: a[2] % 628.4, vx: num(a[3], -10, 32), vy: num(a[4], -20, 20), r: num(a[5], -7, 7), steer: num(a[6], -0.8, 0.8) }; r.prog = num(a[7], -200, 40000); r.laps = Math.max(0, Math.floor(r.prog / this.app.session.tr.L)); r.fin = num(a[8], 0, 36000); r.best = num(a[9], 0, 3600); r.score = num(a[10], 0, 1e7);
+    r.st = { t: now, x: num(a[0], -200, 200), y: num(a[1], -150, 150), h: a[2] % 628.4, vx: num(a[3], -10, 32), vy: num(a[4], -20, 20), r: num(a[5], -7, 7), steer: num(a[6], -0.8, 0.8) }; r.prog = num(a[7], -200, 40000); r.laps = Math.max(0, Math.floor(r.prog / this.app.session.tr.L)); r.fin = num(a[8], 0, 36000); r.best = num(a[9], 0, 3600); r.score = num(a[10], 0, 1e7);
   }
   frame(s) {
     if (!this.room) return; const now = performance.now(), ps = this.room.peers();

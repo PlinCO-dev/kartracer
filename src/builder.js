@@ -22,13 +22,13 @@ export class Builder {
     on('b-radius', (e) => { if (this.sel >= 0) { this.def.pts[this.sel][2] = +e.target.value; this.changed(false); } }, 'input'); on('b-radius', () => this.push(), 'change');
     on('b-width', (e) => { this.def.w = +e.target.value; this.changed(false); }, 'input'); on('b-width', () => this.push(), 'change');
     on('b-start', (e) => { this.def.f = +e.target.value; this.changed(false); }, 'input'); on('b-start', () => this.push(), 'change');
-    on('b-del', () => this.remove()); on('b-startline', () => { if (this.sel < 0) return; const n = this.def.pts.length, i = (this.sel + 1) % n; this.def.pts = [...this.def.pts.slice(i), ...this.def.pts.slice(0, i)]; this.def.f = 0.5; this.sel = n - 1; this.push(); this.changed(); });
+    on('b-env', (e) => { this.def.env = e.target.value; this.push(); this.changed(); }, 'change'); on('b-del', () => this.remove()); on('b-startline', () => { if (this.sel < 0) return; const n = this.def.pts.length, i = (this.sel + 1) % n; this.def.pts = [...this.def.pts.slice(i), ...this.def.pts.slice(0, i)]; this.def.f = 0.5; this.sel = n - 1; this.push(); this.changed(); });
     on('b-flip', () => { const d = this.def; d.pts = [...d.pts].reverse(); d.f = 1 - d.f; this.sel = -1; this.push(); this.changed(); });
     on('b-mirror', () => { for (const p of this.def.pts) p[0] = -p[0]; for (const p of this.def.props) p[1] = -p[1]; this.push(); this.changed(); });
     on('b-line', () => { this.showLine = !this.showLine; this.ui(); this.draw(); });
     on('b-fit', () => { this.fit(); this.draw(); });
     on('b-name', (e) => { this.def.name = e.target.value.slice(0, 28) || 'Untitled'; }, 'input');
-    on('b-random', () => { this.load({ ...randomTrack(), name: this.def.name === 'Untitled' ? 'Surprise' : this.def.name, id: this.def.id }, true); });
+    on('b-random', () => { this.load({ ...randomTrack(), name: this.def.name === 'Untitled' ? 'Surprise' : this.def.name, id: this.def.id, env: this.def.env }, true); });
     on('b-drive', () => { if (this.ok()) { this.save(true); app.start({ mode: 'attack', track: this.def, back: 'builder' }); } });
     on('b-save', async () => { if (!this.ok()) return; this.save(true); app.toast('Saved. It is in your track list now.'); });
     on('b-share', async () => { if (!this.ok()) return; this.save(true); const d = this.def, w = await app.net.put('tracks', d.id, { ...JSON.parse(JSON.stringify(d)), pts: JSON.stringify(d.pts), props: JSON.stringify(d.props), by: app.me.name, owner: app.me.id, at: Date.now() }); app.toast(w === 'shared' ? 'Shared. Everyone here can race it.' : 'Kept on this device. Send the code to share it.'); });
@@ -52,7 +52,7 @@ export class Builder {
   }
   ui() {
     document.querySelectorAll('#b-tools [data-tool]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tool === this.tool)); $('b-line').setAttribute('aria-pressed', this.showLine);
-    $('b-undo').disabled = this.hist.length < 2; $('b-redo').disabled = !this.fut.length; $('b-width').value = this.def.w; $('b-start').value = this.def.f; if (document.activeElement !== $('b-name')) $('b-name').value = this.def.name;
+    $('b-undo').disabled = this.hist.length < 2; $('b-redo').disabled = !this.fut.length; $('b-width').value = this.def.w; $('b-env').value = this.def.env || 'in'; $('b-start').value = this.def.f; if (document.activeElement !== $('b-name')) $('b-name').value = this.def.name;
     const s = this.sel >= 0; $('b-corner').hidden = !s && this.selProp == null; $('b-radius').disabled = $('b-startline').disabled = !s; if (s) $('b-radius').value = this.def.pts[this.sel][2];
     $('b-hint').textContent = { corner: 'Drag a corner to move it. Drag a + to add one. Tap a corner to change its radius.', tyre: 'Tap the track to stack tyres. Drag a stack to move it.', slick: 'Tap the track to spill a slick patch. Drag it to move it.' }[this.tool]; this.stats();
   }
@@ -61,7 +61,7 @@ export class Builder {
   X = (x) => (x - this.view.x) * this.view.k + this.W / 2;
   Y = (y) => (y - this.view.y) * this.view.k + this.H / 2;
   inv(px, py) { return [(px - this.W / 2) / this.view.k + this.view.x, (py - this.H / 2) / this.view.k + this.view.y]; }
-  zoom(f, px, py) { const a = this.inv(px, py); this.view.k = Math.max(1.8, Math.min(40, this.view.k * f)); const b = this.inv(px, py); this.view.x += a[0] - b[0]; this.view.y += a[1] - b[1]; this.draw(); }
+  zoom(f, px, py) { const a = this.inv(px, py); this.view.k = Math.max(1, Math.min(40, this.view.k * f)); const b = this.inv(px, py); this.view.x += a[0] - b[0]; this.view.y += a[1] - b[1]; this.draw(); }
   mids() { const P = this.def.pts; return P.map((p, i) => { const q = P[(i + 1) % P.length]; return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; }); }
   pick(list, px, py, r) { let b = -1, d = r * r; list.forEach((p, i) => { const e = (this.X(p[0]) - px) ** 2 + (this.Y(p[1]) - py) ** 2; if (e < d) { d = e; b = i; } }); return b; }
   down(e) {
@@ -81,8 +81,8 @@ export class Builder {
     if (this.ptr.size === 2) { const [a, b] = [...this.ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (this.pinch) this.zoom(d / this.pinch, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); this.pinch = d; return; }
     const d = this.drag; if (!d) return; const w = this.inv(px, py), sn = (v, m) => Math.max(-m, Math.min(m, Math.round(v * 2) / 2));
     if (d.add != null) { if (Math.hypot(px - d.at[0], py - d.at[1]) < 6) return; this.def.pts.splice(d.add + 1, 0, [w[0], w[1], 8]); if (d.add === this.def.pts.length - 2) this.def.f = 0.5; this.sel = d.add + 1; this.drag = { i: this.sel }; this.moved = true; }
-    if (this.drag.i != null) { const p = this.def.pts[this.drag.i]; p[0] = sn(w[0], 90); p[1] = sn(w[1], 65); this.moved = true; this.changed(false); if (d.add != null) this.ui(); }
-    else if (d.prop != null) { const p = this.def.props[d.prop]; p[1] = sn(w[0], 95); p[2] = sn(w[1], 70); this.moved = true; this.changed(false); }
+    if (this.drag.i != null) { const p = this.def.pts[this.drag.i]; p[0] = sn(w[0], 165); p[1] = sn(w[1], 115); this.moved = true; this.changed(false); if (d.add != null) this.ui(); }
+    else if (d.prop != null) { const p = this.def.props[d.prop]; p[1] = sn(w[0], 168); p[2] = sn(w[1], 118); this.moved = true; this.changed(false); }
     else if (d.pan) { this.view.x = d.pan[2] - (px - d.pan[0]) / this.view.k; this.view.y = d.pan[3] - (py - d.pan[1]) / this.view.k; this.draw(); }
   }
   up(e) { this.ptr.delete(e.pointerId); if (this.ptr.size < 2) this.pinch = 0; if (this.drag && (this.moved || this.drag.fresh)) { this.push(); this.changed(); } this.drag = null; }

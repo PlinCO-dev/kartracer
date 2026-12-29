@@ -1,7 +1,10 @@
 // The indoor venue: concrete floor, yellow and black barrier blocks, tyres,
 // yellow-footed columns, red walls and strip lights, laid out around any track.
 import * as T from '../vendor/three.module.min.js';
-import { wrap } from './track.js';
+import { wrap, wallAt } from './track.js';
+import { TEX, shared } from './tex.js';
+import { buildOutdoor, standSpot } from './outdoor.js';
+import { shadowTex } from './kartmodel.js';
 
 const C = { yellow: '#f0d312', black: '#1a1b1e', red: '#c2202c', wall: '#b81d2a', grey: '#54565b', steel: '#b9bdc2' };
 const FONT = '"Saira Condensed", Impact, sans-serif';
@@ -9,18 +12,6 @@ function rng(s) { return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0)
 function canvas(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); return c; }
 function tex(c, rep) { const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; if (rep) { t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(...rep); } return t; }
 
-const floorTex = () => canvas(1024, 1024, (g, w, h) => {
-  const r = rng(7); g.fillStyle = '#8f8576'; g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 260; i++) { const x = r() * w, y = r() * h, q = 30 + r() * 130, k = g.createRadialGradient(x, y, 0, x, y, q), c = r() > 0.5 ? '168,157,140' : '104,95,82'; k.addColorStop(0, `rgba(${c},.13)`); k.addColorStop(1, `rgba(${c},0)`); g.fillStyle = k; for (const ox of [0, -w, w]) for (const oy of [0, -h, h]) { g.save(); g.translate(ox, oy); g.fillRect(x - q, y - q, 2 * q, 2 * q); g.restore(); } }
-  for (let i = 0; i < 9000; i++) { g.fillStyle = r() > 0.5 ? 'rgba(255,250,235,.10)' : 'rgba(30,25,20,.12)'; g.fillRect(r() * w, r() * h, 1.5, 1.5); }
-  g.strokeStyle = 'rgba(45,38,32,.6)'; g.lineWidth = 2.5; g.strokeRect(0, 0, w, h);
-  g.lineWidth = 1.2; g.strokeStyle = 'rgba(50,42,36,.4)'; for (let i = 0; i < 3; i++) { let x = 100 + r() * 800, y = 100 + r() * 800; g.beginPath(); g.moveTo(x, y); for (let j = 0; j < 9; j++) { x += (r() - 0.35) * 46; y += (r() - 0.5) * 40; g.lineTo(x, y); } g.stroke(); }
-});
-const scuffTex = () => canvas(256, 128, (g, w, h) => {
-  const r = rng(3); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
-  for (let i = 0; i < 230; i++) { const y = 64 + (r() + r() - 1) * 34 + 14, x = 14 + r() * 150, l = 20 + r() * 80; g.fillStyle = `rgba(16,16,16,${0.08 + r() * 0.35})`; g.fillRect(x, y, Math.min(l, 236 - x), 1 + r() * 2.4); }
-  g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 6; g.strokeRect(0, 0, w, h); g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(4, 3, w - 8, 5);
-});
 const topTex = () => canvas(256, 128, (g, w, h) => {
   g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(0,0,0,.4)'; g.lineWidth = 5; g.strokeRect(0, 0, w, h);
   const pill = (x, y, W, H, c) => { g.fillStyle = c; g.beginPath(); g.roundRect(x, y, W, H, H / 2); g.fill(); }; pill(46, 34, 164, 60, 'rgba(0,0,0,.22)'); pill(52, 38, 152, 50, 'rgba(255,255,255,.5)'); pill(98, 50, 60, 24, 'rgba(0,0,0,.72)');
@@ -37,17 +28,27 @@ const bannerTex = (b) => tex(canvas(512, 160, (g, w, h) => {
 }));
 
 export class Venue {
-  constructor() { this.group = new T.Group(); this.sky = new T.Group(); this.group.add(this.sky); this.tick = []; this.tx = { floor: floorTex(), scuff: scuffTex(), top: topTex(), pool: poolTex() }; }
-  clear() { for (const g of [this.sky, this.group]) for (const c of [...g.children]) if (c !== this.sky) { c.traverse((o) => { o.geometry?.dispose(); for (const m of [].concat(o.material || [])) { m.map?.dispose(); m.dispose(); } }); g.remove(c); } this.tick = []; }
+  constructor() { this.group = new T.Group(); this.sky = new T.Group(); this.group.add(this.sky); this.tick = []; this.blob = shadowTex(); this.cv = { top: topTex(), pool: poolTex() }; }
+  clear() { for (const g of [this.sky, this.group]) for (const c of [...g.children]) if (c !== this.sky) { c.traverse((o) => { o.geometry?.dispose(); for (const m of [].concat(o.material || [])) { if (m.map && !shared(m.map) && m.map !== this.blob) m.map.dispose(); m.dispose(); } }); g.remove(c); } this.tick = []; }
 
-  build(tr, { props3d = true } = {}) {
-    this.clear(); this.tr = tr; const G = this.group, S = this.sky, r = rng(42), L = (c, o = {}) => new T.MeshLambertMaterial({ color: c, ...o });
+  build(tr, { ln = null, low = false, props3d = true } = {}) {
+    this.clear(); this.tr = tr; const G = this.group, S = this.sky, r = rng(42), L = (c, o = {}) => new T.MeshStandardMaterial({ color: c, roughness: 0.78, ...o });
+    this.env = tr.out ? 'out' : 'in';
     const { x, y, tx, ty, N, hw, ds } = tr, pad = 9, H = 6.6, b = tr.box, X0 = b[0] - pad, X1 = b[2] + pad, Z0 = b[1] - pad, Z1 = b[3] + pad, W = X1 - X0, D = Z1 - Z0, CX = (X0 + X1) / 2, CZ = (Z0 + Z1) / 2;
     this.bounds = { X0, X1, Z0, Z1, CX, CZ, W, D };
     const dist = (px, pz) => { let m = 1e9; for (let i = 0; i < N; i += 2) { const d = (x[i] - px) ** 2 + (y[i] - pz) ** 2; if (d < m) m = d; } return Math.sqrt(m); };
-    const inst = (geo, mat, list, parent = G) => { if (!list.length) return null; const m = new T.InstancedMesh(geo, mat, list.length), o = new T.Object3D(); list.forEach((q, i) => { o.position.set(...q.p); o.rotation.set(...(q.r || [0, 0, 0]), 'YXZ'); o.scale.set(...(q.s || [1, 1, 1])); o.updateMatrix(); m.setMatrixAt(i, o.matrix); if (q.c) m.setColorAt(i, new T.Color(q.c)); }); m.frustumCulled = false; parent.add(m); return m; };
+    const inst = (geo, mat, list, parent = G) => { if (!list.length) return null; const m = new T.InstancedMesh(geo, mat, list.length), o = new T.Object3D(); list.forEach((q, i) => { o.position.set(...q.p); o.rotation.set(...(q.r || [0, 0, 0]), 'YXZ'); o.scale.set(...(q.s || [1, 1, 1])); o.updateMatrix(); m.setMatrixAt(i, o.matrix); if (q.c) m.setColorAt(i, q.c.isColor ? q.c : new T.Color(q.c)); }); m.frustumCulled = false; parent.add(m); return m; };
 
-    const ft = tex(this.tx.floor, [W / 9, D / 9]), floor = new T.Mesh(new T.PlaneGeometry(W, D).rotateX(-Math.PI / 2), new T.MeshLambertMaterial({ map: ft })); floor.position.set(CX, 0, CZ); G.add(floor);
+    const lathe = (R, w, seg, q = 0.55) => new T.LatheGeometry([[R * q, -w * 0.4], [R * 0.9, -w / 2], [R, -w * 0.32], [R, w * 0.32], [R * 0.9, w / 2], [R * q, w * 0.4], [R * q, -w * 0.4]].map((p) => new T.Vector2(...p)), seg);
+    if (tr.out) {
+      this.stand = standSpot(tr); const d2 = buildOutdoor(this, tr, ln, { low, L, inst, canvas, tex, banner: (i) => bannerTex(BANNERS[i]), lathe, rng });
+      this.placed(tr, L, G, inst, lathe); this.startLine(tr, L, S, G); this.signs(tr, L, G, d2); return;
+    }
+    this.stand = null;
+    const pbr = (o) => new T.MeshStandardMaterial(o), fm = pbr({ map: TEX.concrete?.clone(), normalMap: TEX.concreteN?.clone(), normalScale: new T.Vector2(0.35, 0.35), roughness: 0.42 });
+    for (const t of [fm.map, fm.normalMap]) if (t) { t.repeat.set(W / 5.5, D / 5.5); t.needsUpdate = true; }
+    const floor = new T.Mesh(new T.PlaneGeometry(W, D).rotateX(-Math.PI / 2), fm); floor.position.set(CX, 0, CZ); floor.receiveShadow = true; G.add(floor);
+    { const jn = []; for (let q = X0 + 9; q < X1; q += 9) jn.push({ p: [q, 0.004, CZ], s: [0.022, 1, D] }); for (let q = Z0 + 9; q < Z1; q += 9) jn.push({ p: [CX, 0.004, q], s: [W, 1, 0.022] }); inst(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: '#3b342c', transparent: true, opacity: 0.7 }), jn); }
 
     // Darker racing groove where every kart has been.
     { const p = [], a = [], id = []; for (let i = 0; i <= N; i++) { const q = i % N; for (const o of [-hw * 0.62, 0, hw * 0.62]) { p.push(x[q] - ty[q] * o, 0.006, y[q] + tx[q] * o); a.push(0.1, 0.085, 0.07, o ? 0 : 0.3); } if (i < N) { const k = i * 3; id.push(k, k + 3, k + 1, k + 1, k + 3, k + 4, k + 1, k + 4, k + 2, k + 2, k + 4, k + 5); } }
@@ -62,14 +63,15 @@ export class Venue {
       const pos = (s) => { s = ((s % tot) + tot) % tot; if (cum[j] > s) j = 0; while (cum[j + 1] < s) j++; const u = (s - cum[j]) / (cum[j + 1] - cum[j] || 1), a = pts[j], c = pts[(j + 1) % N]; return [a[0] + (c[0] - a[0]) * u, a[1] + (c[1] - a[1]) * u]; };
       for (let q = 0; q < n; q++) {
         const a = pos(q * step), c = pos((q + 1) * step), dx = c[0] - a[0], dz = c[1] - a[1], l = Math.hypot(dx, dz), an = -Math.atan2(dz, dx) + (sg < 0 ? Math.PI : 0), wob = (r() - 0.5) * 0.025;
-        blocks.push({ p: [(a[0] + c[0]) / 2, 0.27, (a[1] + c[1]) / 2], r: [0, an + wob, 0], s: [Math.max(0.3, l * 1.01), 1, 1], c: r() < 0.015 ? C.red : q % 2 ? C.yellow : '#26272b' });
+        blocks.push({ p: [(a[0] + c[0]) / 2, 0.25, (a[1] + c[1]) / 2], r: [0, an + wob, 0], s: [Math.max(0.3, l * 1.01), 1, 1], k: r() < 0.015 ? 'r' : q % 2 ? 'y' : 'k' });
         const nx = -dz / (l || 1) * sg, nz = dx / (l || 1) * sg, mx = (a[0] + c[0]) / 2 + nx * 0.56, mz = (a[1] + c[1]) / 2 + nz * 0.56;
         if (props3d && l > 0.6 && dist(mx, mz) > hw + 0.65) tyres.push({ p: [mx, 0.26, mz], r: [0.05, an + (r() - 0.5) * 0.3, 0], s: [1, 1, 1] });
       }
     }
-    const side = new T.MeshStandardMaterial({ map: tex(this.tx.scuff), roughness: 0.5 }), top = new T.MeshStandardMaterial({ map: tex(this.tx.top), roughness: 0.5 });
-    inst(new T.BoxGeometry(1, 0.54, 0.46), [side, side, top, side, side, side], blocks);
-    const lathe = (R, w, seg, q = 0.55) => new T.LatheGeometry([[R * q, -w * 0.4], [R * 0.9, -w / 2], [R, -w * 0.32], [R, w * 0.32], [R * 0.9, w / 2], [R * q, w * 0.4], [R * q, -w * 0.4]].map((p) => new T.Vector2(...p)), seg);
+    // Block faces are photographs of the real barriers, scuffs and all.
+    const cap = pbr({ map: tex(this.cv.top), roughness: 0.45 }), face = (t, c = '#fff') => pbr({ map: t, color: c, roughness: 0.42 }), box = new T.BoxGeometry(1, 0.5, 0.46), lid = new T.BoxGeometry(0.95, 0.045, 0.4), all = [];
+    for (const [k, t, c] of [['y', TEX.yellow], ['k', TEX.black], ['r', TEX.yellow, '#ff4a3a']]) { const a = blocks.filter((q) => q.k === k); all.push(inst(box, face(t, c), a)); all.push(inst(lid, cap, a.map((q) => ({ ...q, p: [q.p[0], 0.522, q.p[2]], c: k === 'y' ? '#ecd016' : k === 'k' ? '#26272b' : '#b3222a' })))); }
+    for (const m of all) if (m) { m.castShadow = !low; m.receiveShadow = true; }
     const rub = L('#1d1d1f', { side: T.DoubleSide });
     inst(lathe(0.3, 0.42, 10).rotateX(Math.PI / 2), rub, tyres);
 
@@ -80,11 +82,7 @@ export class Venue {
     }
     inst(lathe(1.0, 0.6, 22, 0.5), rub, big); inst(lathe(0.3, 0.42, 12), rub, small);
 
-    // Things placed in the track builder.
-    const st = [], sl = tr.props.filter((p) => p[0] === 'slick');
-    for (const p of tr.props) if (p[0] === 'tyre') for (let q = 0; q < 3; q++) st.push({ p: [p[1], 0.17 + q * 0.32, p[2]], s: [1.55, 0.76, 1.55], c: q === 1 ? '#f4f4f0' : '#2a2a2d' });
-    inst(lathe(0.34, 0.42, 14), L('#fff', { side: T.DoubleSide }), st);
-    for (const p of sl) { const m = new T.Mesh(new T.CircleGeometry(1.6, 28).rotateX(-Math.PI / 2), new T.MeshStandardMaterial({ color: '#4a5560', roughness: 0.08, metalness: 0.5, transparent: true, opacity: 0.75, depthWrite: false })); m.position.set(p[1], 0.01, p[2]); G.add(m); }
+    this.placed(tr, L, G, inst, lathe);
 
     // Columns on a grid, skipped wherever they would stand on the track.
     const cl = [], cu = [], lights = [], pools = [], gx = Math.max(2, Math.round(W / 11)), gz = Math.max(2, Math.round(D / 10));
@@ -92,7 +90,7 @@ export class Venue {
     inst(new T.BoxGeometry(0.3, 1.8, 0.3), L('#e8cb10'), cl); inst(new T.BoxGeometry(0.29, H - 1.8, 0.29), L('#d9dadb'), cu, S);
     for (let i = 0; i < gx; i++) for (let j = 0; j < gz; j++) { const px = X0 + W * (i + 0.5) / gx, pz = Z0 + D * (j + 0.5) / gz; lights.push({ p: [px, H - 0.7, pz] }); pools.push({ p: [px, 0.014, pz], s: [11, 1, 7.5] }); }
     inst(new T.BoxGeometry(2.1, 0.07, 0.42), new T.MeshBasicMaterial({ color: '#f6f7ff' }), lights, S);
-    inst(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: tex(this.tx.pool), transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: 0.5 }), pools);
+    inst(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: tex(this.cv.pool), transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: 0.5 }), pools);
 
     // Shell: red walls over a grey band, black ceiling with red ducts.
     const ceil = new T.Mesh(new T.PlaneGeometry(W, D).rotateX(Math.PI / 2), new T.MeshBasicMaterial({ color: '#141418' })); ceil.position.set(CX, H, CZ); S.add(ceil);
@@ -119,24 +117,32 @@ export class Venue {
     for (const [u, v] of [[0.3, 0.35], [0.72, 0.6]]) { const g = new T.PlaneGeometry(10, 7, 8, 6).rotateX(-Math.PI / 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, 0.9 * ((p.getX(i) / 5) ** 2 + (p.getZ(i) / 3.5) ** 2) * 0.6); g.computeVertexNormals(); const m = new T.Mesh(g, L('#23408c', { side: T.DoubleSide })); m.position.set(X0 + W * u, H - 1.75, Z0 + D * v); S.add(m); }
   }
 
+  // Things placed in the track builder.
+  placed(tr, L, G, inst, lathe) {
+    const st = []; for (const p of tr.props) if (p[0] === 'tyre') for (let q = 0; q < 3; q++) st.push({ p: [p[1], 0.17 + q * 0.32, p[2]], s: [1.55, 0.76, 1.55], c: q === 1 ? '#f4f4f0' : '#2a2a2d' });
+    const m = inst(lathe(0.34, 0.42, 18), L('#fff', { side: T.DoubleSide, roughness: 0.9 }), st); if (m) m.castShadow = true;
+    for (const p of tr.props) if (p[0] === 'slick') { const w = new T.Mesh(new T.CircleGeometry(1.6, 32).rotateX(-Math.PI / 2), new T.MeshStandardMaterial({ color: '#39444c', roughness: 0.03, metalness: 0.65, transparent: true, opacity: 0.72, depthWrite: false })); w.position.set(p[1], 0.012, p[2]); G.add(w); }
+  }
+
   startLine(tr, L, S, G) {
     const h = Math.atan2(tr.ty[0], tr.tx[0]), g = new T.Group(), hw = tr.hw; g.position.set(tr.x[0], 0, tr.y[0]); g.rotation.y = -h; G.add(g);
     const ck = canvas(32, 256, (c) => { for (let i = 0; i < 4; i++) for (let j = 0; j < 32; j++) { c.fillStyle = (i + j) % 2 ? '#111' : '#f2f2ee'; c.fillRect(i * 8, j * 8, 8, 8); } });
-    const line = new T.Mesh(new T.PlaneGeometry(0.9, hw * 2).rotateX(-Math.PI / 2), new T.MeshLambertMaterial({ map: tex(ck) })); line.position.y = 0.016; g.add(line);
+    const line = new T.Mesh(new T.PlaneGeometry(0.9, hw * 2).rotateX(-Math.PI / 2), new T.MeshStandardMaterial({ map: tex(ck), roughness: 0.6 })); line.position.y = 0.016; g.add(line);
     const up = new T.Group(); this.gantry = up; g.add(up);
-    for (const z of [-1, 1]) { const p = new T.Mesh(new T.BoxGeometry(0.24, 4.3, 0.24), L(C.steel)); p.position.set(0, 2.15, z * (hw + 0.7)); up.add(p); }
-    const bar = new T.Mesh(new T.BoxGeometry(0.24, 0.16, hw * 2 + 1.6), L(C.steel)); bar.position.y = 4.35; up.add(bar);
+    const side = [-1, 1].map((z) => z * (wallAt(tr, 0, z) + 0.75)), span = side[1] - side[0], mid = (side[0] + side[1]) / 2;
+    for (const z of side) { const p = new T.Mesh(new T.BoxGeometry(0.24, 4.3, 0.24), L(C.steel, { metalness: 0.6, roughness: 0.4 })); p.castShadow = true; p.position.set(0, 2.15, z); up.add(p); }
+    const bar = new T.Mesh(new T.BoxGeometry(0.24, 0.16, span + 0.2), L(C.steel, { metalness: 0.6, roughness: 0.4 })); bar.castShadow = true; bar.position.set(0, 4.35, mid); up.add(bar);
     const bn = canvas(1024, 160, (c, w, H) => { c.fillStyle = '#15161a'; c.fillRect(0, 0, w, H); c.fillStyle = C.red; c.beginPath(); c.moveTo(700, 0); c.lineTo(w, 0); c.lineTo(w, H); c.lineTo(630, H); c.fill(); c.fillStyle = '#f4f4f0'; c.font = `italic 900 104px ${FONT}`; c.textBaseline = 'middle'; c.textAlign = 'center'; c.fillText('KARTRACER', 512, 88, 480); c.font = `700 58px ${FONT}`; c.fillText('START', 130, 86, 190); c.fillText('FINISH', 895, 86, 190); });
     const bt = tex(bn); for (const s of [-1, 1]) { const m = new T.Mesh(new T.PlaneGeometry(hw * 2 + 0.8, 1.1), new T.MeshBasicMaterial({ map: bt, color: '#cfcfcf' })); m.position.set(s * 0.14, 3.7, 0); m.rotation.y = s * Math.PI / 2; up.add(m); }
     // Five start lamps facing the grid.
     this.lamps = [0, 1, 2, 3, 4].map((i) => { const m = new T.Mesh(new T.SphereGeometry(0.16, 14, 10), new T.MeshBasicMaterial({ color: '#2a0a0c' })); m.position.set(-0.25, 2.9, (i - 2) * 0.46); up.add(m); return m; });
     const bx = new T.Mesh(new T.BoxGeometry(0.16, 0.46, 2.5), L('#0d0d10')); bx.position.set(-0.12, 2.9, 0); up.add(bx);
-    const fp = []; for (let i = 0; i <= 60; i++) fp.push(0, 4.5 + Math.sin(i * 1.7) * 0.05, (i / 60 - 0.5) * (hw * 2 + 1.4)); const fg = new T.BufferGeometry(); fg.setAttribute('position', new T.Float32BufferAttribute(fp, 3)); up.add(new T.Points(fg, new T.PointsMaterial({ color: '#3d6bff', size: 0.13 })));
+    if (!tr.out) { const fp = []; for (let i = 0; i <= 60; i++) fp.push(0, 4.5 + Math.sin(i * 1.7) * 0.05, (i / 60 - 0.5) * (hw * 2 + 1.4)); const fg = new T.BufferGeometry(); fg.setAttribute('position', new T.Float32BufferAttribute(fp, 3)); up.add(new T.Points(fg, new T.PointsMaterial({ color: '#3d6bff', size: 0.13 }))); }
     // Grid boxes.
     for (let i = 0; i < 10; i++) { const s = (tr.L - 3.2 - i * 2.3) % tr.L, q = Math.round(s / tr.ds) % tr.N, o = i % 2 ? 1 : -1, m = new T.Mesh(new T.PlaneGeometry(0.08, 1.5).rotateX(-Math.PI / 2), L('#e9e4d8')); m.position.set(tr.x[q] - tr.ty[q] * o * hw * 0.42 + tr.tx[q], 0.015, tr.y[q] + tr.tx[q] * o * hw * 0.42 + tr.ty[q]); m.rotation.y = -Math.atan2(tr.ty[q], tr.tx[q]); G.add(m); }
     // Timing screen hung over the infield side of the line.
     this.screen = canvas(320, 200, (c) => { c.fillStyle = '#0a1a33'; c.fillRect(0, 0, 320, 200); }); this.screenTex = tex(this.screen);
-    const tv = new T.Mesh(new T.BoxGeometry(0.1, 1.35, 2.1), [new T.MeshBasicMaterial({ color: '#111' }), new T.MeshBasicMaterial({ map: this.screenTex }), ...Array(4).fill(new T.MeshBasicMaterial({ color: '#111' }))]); tv.position.set(1.2, 2.95, hw + 2); tv.rotation.y = -0.25; up.add(tv);
+    const tv = new T.Mesh(new T.BoxGeometry(0.1, 1.35, 2.1), [new T.MeshBasicMaterial({ color: '#111' }), new T.MeshBasicMaterial({ map: this.screenTex }), ...Array(4).fill(new T.MeshBasicMaterial({ color: '#111' }))]); tv.position.set(1.2, 2.95, side[1] + 1.4); tv.rotation.y = -0.25; up.add(tv);
   }
   lampsOn(n, color = '#ff2418') { this.lamps?.forEach((m, i) => m.material.color.set(i < n ? color : '#2a0a0c')); }
   timing(rows) {
@@ -144,6 +150,7 @@ export class Venue {
     rows.slice(0, 7).forEach((r, i) => { c.fillStyle = '#fff'; c.fillText(`${i + 1}  ${r[0]}`.slice(0, 18), 12, 58 + i * 21); c.textAlign = 'right'; c.fillText(r[1], 306, 58 + i * 21); c.textAlign = 'left'; }); this.screenTex.needsUpdate = true;
   }
   signs(tr, L, G, dist) {
+    if (tr.out) return;
     const chev = tex(canvas(256, 80, (g) => { g.fillStyle = '#f4f4f0'; g.fillRect(0, 0, 256, 80); g.fillStyle = C.red; for (let i = 0; i < 4; i++) { const x = 16 + i * 60; g.beginPath(); g.moveTo(x, 10); g.lineTo(x + 22, 10); g.lineTo(x + 44, 40); g.lineTo(x + 22, 70); g.lineTo(x, 70); g.lineTo(x + 22, 40); g.fill(); } }));
     const slow = tex(canvas(256, 80, (g) => { g.fillStyle = C.yellow; g.fillRect(0, 0, 256, 80); g.fillStyle = '#15161a'; for (let i = -1; i < 9; i++) { g.beginPath(); g.moveTo(i * 36, 80); g.lineTo(i * 36 + 18, 80); g.lineTo(i * 36 + 50, 0); g.lineTo(i * 36 + 32, 0); g.fill(); } g.fillRect(20, 16, 216, 48); g.fillStyle = '#fff'; g.font = `800 44px ${FONT}`; g.textAlign = 'center'; g.fillText('SLOW DOWN', 128, 55, 200); }));
     let n = 0; for (const t of tr.turns) if (Math.abs(t.ang) > 1.1) {
@@ -157,7 +164,7 @@ export class Venue {
 
 // The perfect line painted on the floor: green to accelerate, yellow to hold, red to brake.
 export function lineRibbon(ln) {
-  const p = [], c = [], id = [], M = ln.M, w = 0.11, col = new T.Color(); let k = 0;
+  const p = [], c = [], id = [], M = ln.M, w = 0.1, col = new T.Color(); let k = 0;
   for (let i = 0; i < M; i++) {
     const a = ln.acc[i]; col.set(a < -1 ? '#ff3a2a' : a > 0.4 ? '#35d873' : '#ffd21f');
     const j = (i + 1) % M, e = 0.62, hx = ln.x[j] - ln.x[i], hz = ln.y[j] - ln.y[i], l = Math.hypot(hx, hz) || 1, nx = -hz / l * w, nz = hx / l * w;

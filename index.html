@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Kartracer</title>
-<meta name="claude:search" content="An indoor electric go-kart racing simulator in 3D, with first-person, chase and top-down cameras. Drive on a phone, tablet or computer against up to nine rivals, alone against the clock, or with friends in a lobby. Includes a track builder, drift scoring, ghosts and a lap coach that compares each lap with the perfect racing line. Yellow and black barriers, red walls. Also: kart game, racing sim, track editor.">
+<meta name="claude:search" content="An electric go-kart racing simulator in 3D with outdoor circuits and an indoor venue, with first-person, chase and top-down cameras. Drive on a phone, tablet or computer against up to nine rivals, alone against the clock, or with friends in a lobby. Includes a track builder, drift scoring, ghosts and a lap coach that compares each lap with the perfect racing line. Asphalt, grass, red and white kerbs, trees and a grandstand outdoors; yellow and black barriers and red walls indoors. Also: kart game, racing sim, track editor.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#15161a">
 <link rel="stylesheet" href="style.css">
@@ -23,7 +23,7 @@
     <button data-go="builder"><b>Track builder</b><i>Drag it, then drive it</i></button>
     <button data-go="garage"><b>Garage</b><i>Kart, driver, controls</i></button>
   </nav>
-  <p id="loading" role="status">Setting out the barriers</p>
+  <p id="loading" role="status">Loading the circuit</p>
 </main>
 
 <section id="setup" class="screen sheet" hidden>
@@ -88,6 +88,7 @@
     <aside>
       <p id="b-hint" class="dim"></p>
       <div id="b-corner" hidden><label class="r">Corner radius<input id="b-radius" type="range" min="4" max="30" step="0.5"></label><div class="seg"><button id="b-del">Delete</button><button id="b-startline">Start line here</button></div></div>
+      <label class="f">Setting<select id="b-env"><option value="out">Outdoor circuit</option><option value="in">Indoor venue</option></select></label>
       <label class="r">Track width<input id="b-width" type="range" min="5.5" max="11" step="0.5"></label>
       <label class="r">Start line position<input id="b-start" type="range" min="0.05" max="0.95" step="0.01"></label>
       <div class="seg wrap"><button id="b-line">Racing line</button><button id="b-flip">Reverse</button><button id="b-mirror">Mirror</button><button id="b-random">Surprise me</button></div>
@@ -113,11 +114,11 @@
 </section>
 
 <section id="hud" hidden>
-  <div id="h-tl"><strong id="h-pos"></strong><span id="h-lap"></span><ol id="h-order"></ol></div>
-  <div id="h-tc"><div id="h-time">0.00</div><div id="h-delta"><i></i><b></b></div><div id="h-last"></div></div>
-  <div id="h-tr"><canvas id="h-map" width="260" height="190"></canvas><div class="hb"><button id="h-cam">Camera</button><button id="h-pause">Pause</button></div></div>
-  <div id="h-dash"><div id="h-speed">0</div><div id="h-unit">mph</div><div id="h-pow" aria-label="Motor power"><i></i></div><div id="h-bat"><i></i></div></div>
-  <div id="h-cue" hidden></div><div id="h-drift" hidden><b></b><span></span></div>
+  <div id="h-tl"><div id="h-pos"><b></b><i></i><u>Place</u></div><ol id="h-order"></ol></div>
+  <div id="h-tc"><div class="hb"><button id="h-cam">Camera</button><button id="h-pause">Pause</button></div><div id="h-flash" hidden><i></i><b></b><u></u></div><div id="h-cue" hidden></div><div id="h-drift" hidden><b></b><span></span></div></div>
+  <div id="h-tr"><div id="h-time">0:00.000</div><dl id="h-ref"><dt>Best</dt><dd id="h-best"></dd><dt>Perfect</dt><dd id="h-perf"></dd><dt id="h-dl">Delta</dt><dd id="h-delta"></dd></dl><ol id="h-laps"></ol></div>
+  <div id="h-bl"><canvas id="h-map" width="260" height="260"></canvas><div id="h-lap"><b></b><i></i><u>Laps</u></div></div>
+  <div id="h-br"><svg id="h-gauge" viewBox="0 0 210 96" aria-hidden="true"><path class="t" d="M12 88C24 44 44 16 88 16H202"/><path id="h-arc" class="a" pathLength="100" d="M12 88C24 44 44 16 88 16H202"/><path class="r" d="M170 16H202"/><circle cx="98" cy="60" r="15"/><text x="98" y="66">D</text><g class="n"><text x="6" y="74">0</text><text x="38" y="20">25</text><text x="88" y="8">50</text><text x="146" y="8">75</text><text x="196" y="8">100</text></g></svg><div id="h-spd"><b id="h-speed">0</b><u id="h-unit">mph</u></div><div id="h-surf"></div></div>
   <div id="h-msg" role="status"></div>
   <div id="touch"><div id="t-steer"><i></i></div><button id="t-hand">Slide</button><button id="t-brk">Brake</button><button id="t-go">Go</button></div>
 </section>

@@ -1,16 +1,16 @@
 // Electric kart dynamics: a planar two-axle model with slip angles, a friction
 // ellipse per axle, a constant-torque / constant-power motor and regen braking.
-import { project, wrap } from './track.js';
+import { project, wrap, surface, wallAt, GRIP } from './track.js';
 
 export const G = 9.81;
 
 // vmax in m/s, power in W, force in N at the rear axle, mu is tyre grip.
 export const KARTS = [
-  { id: 'cadet', name: 'Spark', level: 'Cadet', vmax: 7.2, power: 2200, force: 420, mu: 0.98, brake: 0.62, mass: 78, scale: 0.86, blurb: 'Gentle motor, sticks to the floor', ages: ['cadet', 'junior'] },
-  { id: 'junior', name: 'Arc', level: 'Junior', vmax: 11.2, power: 4500, force: 640, mu: 1.0, brake: 0.66, mass: 96, scale: 0.93, blurb: 'Quick enough to need a brake pedal', ages: ['junior', 'teen'] },
-  { id: 'club', name: 'Fifty-One', level: 'Club', vmax: 15.6, power: 9000, force: 1050, mu: 1.04, brake: 0.7, mass: 135, scale: 1, blurb: 'The red rental from the video', ages: ['teen', 'adult', 'master'] },
-  { id: 'pro', name: 'Surge', level: 'Pro', vmax: 20.1, power: 15000, force: 1450, mu: 1.14, brake: 0.76, mass: 128, scale: 1, blurb: 'Lighter, sharper, less forgiving', ages: ['teen', 'adult', 'master'] },
-  { id: 'super', name: 'Tesla Coil', level: 'Super', vmax: 26.8, power: 26000, force: 2100, mu: 1.3, brake: 0.82, mass: 122, scale: 1.02, blurb: 'Sixty miles an hour, indoors', ages: ['adult', 'master'] },
+  { id: 'cadet', name: 'Spark', level: 'Cadet', vmax: 7.2, power: 2200, force: 420, mu: 1.15, brake: 0.62, mass: 78, scale: 0.86, blurb: 'Gentle motor, sticks to the floor', ages: ['cadet', 'junior'] },
+  { id: 'junior', name: 'Arc', level: 'Junior', vmax: 11.2, power: 4500, force: 640, mu: 1.22, brake: 0.66, mass: 96, scale: 0.93, blurb: 'Quick enough to need a brake pedal', ages: ['junior', 'teen'] },
+  { id: 'club', name: 'Fifty-One', level: 'Club', vmax: 15.6, power: 9000, force: 1050, mu: 1.34, brake: 0.7, mass: 135, scale: 1, blurb: 'The red rental from the video', ages: ['teen', 'adult', 'master'] },
+  { id: 'pro', name: 'Surge', level: 'Pro', vmax: 20.1, power: 15000, force: 1450, mu: 1.55, brake: 0.76, mass: 128, scale: 1, blurb: 'Lighter, sharper, less forgiving', ages: ['teen', 'adult', 'master'] },
+  { id: 'super', name: 'Tesla Coil', level: 'Super', vmax: 26.8, power: 26000, force: 2100, mu: 1.78, brake: 0.82, mass: 122, scale: 1.02, blurb: 'Sixty miles an hour, indoors', ages: ['adult', 'master'] },
 ];
 export const AGES = [
   { id: 'cadet', name: 'Cadet', range: '5 to 7', mass: 23, size: 0.72, skill: 0.84, steady: 0.5 },
@@ -26,28 +26,30 @@ export function makeSpec(kartId, ageId, drift = false) {
   const k = kartById(kartId), a = ageById(ageId), m = k.mass + a.mass;
   return {
     kart: k.id, age: a.id, m, vmax: k.vmax, P: k.power, F: k.force, mu: k.mu, brake: k.brake, drift,
-    la: 0.6, lb: 0.46, iz: m * 0.36, muF: drift ? 1.06 : 1.0, muR: drift ? 0.74 : 1.07,
-    drag: 0.42 / m, roll: 0.16, r: 0.62, reach: 0.62 * k.scale, maxSteer: drift ? 0.72 : 0.5,
+    la: 0.6, lb: 0.46, iz: m * (drift ? 0.34 : 0.21), muF: drift ? 1.06 : 1.12, muR: drift ? 0.74 : 1.24,
+    drag: 0.42 / m, roll: 0.16, r: 0.62, reach: 0.62 * k.scale, maxSteer: drift ? 0.72 : 0.62,
   };
 }
 
-export const newKart = (x, y, h) => ({ x, y, h, vx: 0, vy: 0, r: 0, steer: 0, slip: 0, sat: 0, kw: 0, bat: 1, i: -1, s: 0, n: 0, hit: 0, hitF: 0, ax: 0 });
+export const newKart = (x, y, h) => ({ x, y, h, vx: 0, vy: 0, r: 0, steer: 0, slip: 0, sat: 0, kw: 0, bat: 1, i: -1, s: 0, n: 0, hit: 0, hitF: 0, ax: 0, sf: 'asphalt', lock: 0 });
 export const speed = (k) => Math.hypot(k.vx, k.vy);
 
-const tyre = (al) => Math.sin(1.45 * Math.atan(9.5 * al));
+// Kart slicks are stiff: full cornering force arrives at about seven degrees of slip.
+export const STIFF = 15;
+const tyre = (al, b) => Math.sin(1.45 * Math.atan(b * al));
 
 export function stepKart(k, sp, inp, tr, dt) {
   const v = k.vx, av = Math.abs(v), L = sp.la + sp.lb;
-  // The rack gets heavier with speed. The limit sits just past the front tyres' peak.
-  const lim = Math.min(sp.maxSteer, Math.atan(L * sp.mu * G * 1.05 / Math.max(v * v, 4)) + (sp.drift ? 0.42 : 0.17) + Math.min(0.4, Math.abs(k.slip)) * 0.8);
+  // Steering is one-to-one like a real kart: no slack, full lock in about a tenth of a second.
+  // The limit follows speed and sits just past the front tyres' peak, so more wheel is always more turn.
+  k.sf = surface(tr, Math.max(0, k.i), k.n, k.x, k.y); const mu = sp.mu * GRIP[k.sf], B = sp.drift ? 9.5 : STIFF;
+  const lim = Math.min(sp.maxSteer, Math.atan(L * mu * G * 1.12 / Math.max(v * v, 4)) + (sp.drift ? 0.42 : 0.145) + Math.min(0.4, Math.abs(k.slip)) * 0.9);
   // Drift karts countersteer by themselves up to a point, so a slide can be held.
-  const want = Math.max(-1, Math.min(1, inp.steer)) * lim * (sp.drift ? 0.8 : 1) + (sp.drift ? k.slip * 1.15 : 0), rate = (sp.drift ? 5.5 : 4.2) * dt;
+  const want = Math.max(-1, Math.min(1, inp.steer)) * lim * (sp.drift ? 0.8 : 1) + (sp.drift ? k.slip * 1.15 : 0), rate = (sp.drift ? 6.5 : 8.5) * dt;
   k.steer += Math.max(-rate, Math.min(rate, want - k.steer));
 
-  let mu = sp.mu;
-  for (const p of tr.props) if (p[0] === 'slick' && (p[1] - k.x) ** 2 + (p[2] - k.y) ** 2 < 2.56) mu *= 0.45;
   const Wf = sp.m * G * sp.lb / L, Wr = sp.m * G * sp.la / L;
-  const Nf = Math.max(Wf * 0.4, Wf - k.ax * sp.m * 0.2), Nr = Math.max(Wr * 0.4, Wr + k.ax * sp.m * 0.2);
+  const xf = sp.drift ? 0.2 : 0.09, Nf = Math.max(Wf * 0.4, Wf - k.ax * sp.m * xf), Nr = Math.max(Wr * 0.4, Wr + k.ax * sp.m * xf);
   const capF = mu * sp.muF * Nf, capR = mu * sp.muR * Nr;
 
   const thr = Math.max(0, Math.min(1, inp.thr)), brk = Math.max(0, Math.min(1, inp.brk));
@@ -55,27 +57,32 @@ export function stepKart(k, sp, inp, tr, dt) {
   let drive = thr * Math.min(sp.F, sp.P / Math.max(av, 0.5)) * gov;
   let fF = 0, fR = drive;
   if (brk > 0) {
-    if (v > 0.4) { const B = brk * sp.brake * sp.mu * sp.m * G; fF -= B * 0.52; fR -= B * 0.48; drive = 0; } else if (thr < 0.05) { fR = -brk * sp.F * 0.45 * (v > -2.2 ? 1 : 0); }
+    if (v > 0.4) { const Q = brk * sp.brake * sp.mu * sp.m * G; fF -= Q * 0.52; fR -= Q * 0.48; drive = 0; } else if (thr < 0.05) { fR = -brk * sp.F * 0.45 * (v > -2.2 ? 1 : 0); }
   } else if (thr < 0.05 && v > 0.5) fR -= sp.m * 0.75; // lift-off regen
   k.kw = (fR > 0 ? fR * av : (fR + fF) * av * 0.55) / 1000;
   k.bat = Math.max(0, Math.min(1, k.bat - k.kw * dt / 5200));
 
+  // Torque control: the motor only gets the grip that cornering leaves over.
+  if (fR > 0 && !sp.drift) fR = Math.min(fR, capR * 0.9 * Math.sqrt(Math.max(0.04, 1 - Math.min(1, (k.lat || 0) ** 2))) * (1 - Math.min(0.7, Math.max(0, Math.abs(k.slip) - 0.1) * 4)));
+  // Brakes ease off the rear axle while it is busy cornering, so a late dab does not spin the kart.
+  if (fR < 0 && v > 1 && !sp.drift) fR = Math.max(fR, -capR * 0.9 * Math.sqrt(Math.max(0.03, 1 - Math.min(1, (k.lat || 0) ** 2 * 1.1))));
   const slide = inp.hand && av > 1.5;
   if (slide) fR -= Math.sign(v) * capR * 0.32;
   fF = Math.max(-capF * 0.97, Math.min(capF * 0.97, fF)); fR = Math.max(-capR * 0.97, Math.min(capR * 0.97, fR));
+  k.lock = Math.abs(fR) / capR > 0.94 && (brk > 0.5 || (thr > 0.9 && av < 5)) ? 1 : 0;
   const ref = Math.max(av, 1.4), sgn = v < -0.3 ? -1 : 1;
   const aF = Math.atan2(k.vy + sp.la * k.r, ref) - k.steer * sgn, aR = Math.atan2(k.vy - sp.lb * k.r, ref);
-  const yF = -capF * Math.sqrt(1 - (fF / capF) ** 2) * tyre(aF);
-  const yR = -capR * Math.sqrt(1 - (fR / capR) ** 2) * tyre(aR) * (slide ? 0.5 : 1);
-  k.sat = Math.max(Math.abs(aF), Math.abs(aR)) * Math.min(1, av / 3);
+  const yF = -capF * Math.sqrt(1 - (fF / capF) ** 2) * tyre(aF, B);
+  const yR = -capR * Math.sqrt(1 - (fR / capR) ** 2) * tyre(aR, B) * (slide ? 0.5 : 1);
+  k.lat = yR / capR; k.sat = Math.max(Math.abs(aF), Math.abs(aR)) * Math.min(1, av / 3);
 
   const c = Math.cos(k.steer), s = Math.sin(k.steer);
-  const rr = v === 0 ? 0 : Math.sign(v) * Math.min(av / dt, sp.roll + sp.drag * v * v);
+  const rr = v === 0 ? 0 : Math.sign(v) * Math.min(av / dt, sp.roll + sp.drag * v * v + (k.sf === 'grass' ? 1.6 + av * 0.12 : k.sf === 'kerb' ? 0.25 : 0));
   const ax = (fF * c - yF * s + fR) / sp.m - rr, ay = (yF * c + fF * s + yR) / sp.m;
   k.ax += (ax - k.ax) * Math.min(1, dt * 14);
   let nr = k.r + (sp.la * (yF * c + fF * s) - sp.lb * yR) / sp.iz * dt;
   const deep = sp.drift ? Math.max(0, Math.abs(k.slip) - 0.5) * 26 : 0;
-  nr *= 1 - Math.min(0.5, dt * ((sp.drift ? 1.8 : 2.4) + deep));
+  nr *= 1 - Math.min(0.5, dt * ((sp.drift ? 1.8 : 1) + deep));
   k.vx += (ax + k.vy * k.r) * dt; k.vy += (ay - v * k.r) * dt; k.r = nr;
   if (av < 0.25 && thr < 0.02 && brk < 0.02) { k.vx *= 0.96; k.vy *= 0.9; k.r *= 0.9; }
   if (brk > 0 && v > 0.4 && k.vx < 0) k.vx = 0;
@@ -104,10 +111,9 @@ function bump(k, sp, px, py, nx, ny, e, fr) {
 }
 
 function walls(k, sp, tr) {
-  const lim = tr.hw - sp.r;
-  for (const e of [sp.reach, -sp.reach]) {
+    for (const e of [sp.reach, -sp.reach]) {
     const px = k.x + Math.cos(k.h) * e, py = k.y + Math.sin(k.h) * e, p = project(tr, px, py, k.i);
-    const o = Math.abs(p.n) - lim;
+    const o = Math.abs(p.n) - wallAt(tr, p.i, p.n) + sp.r;
     if (o > 0) {
       const sg = -Math.sign(p.n), nx = -p.ty * sg, ny = p.tx * sg;
       k.x += nx * o; k.y += ny * o;

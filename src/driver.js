@@ -1,7 +1,7 @@
 // Computer drivers. They chase the same perfect line as the coach, scaled by skill,
 // and move off it to pass or to avoid contact.
 import { lineAt } from './line.js';
-import { at, wrap } from './track.js';
+import { at, wrap, GRIP } from './track.js';
 import { wrapDelta } from './physics.js';
 
 export function makeDriver(skill = 0.95, steady = 0.8, seed = 1) {
@@ -24,13 +24,13 @@ export function drive(d, k, sp, tr, ln, others, dt) {
       if (gap < 2.4 && Math.abs(side) < 1.1 && v > q.vx) slow = 0.9;
     } else if (Math.abs(gap) < 1.9 && Math.abs(side) < 2) want = k.n - Math.sign(side || 1) * 0.5 - lineAt(ln, k.s).o;
   }
-  const edge = tr.hw - sp.r - 0.25;
+  const edge = tr.hw - (tr.out ? 0.1 : sp.r + 0.25);
   d.off += Math.max(-2.2 * dt, Math.min(2.2 * dt, want - d.off));
   const look = 1.7 + v * 0.26, p = lineAt(ln, k.s + look), o = Math.max(-edge, Math.min(edge, p.o + d.off)), q = at(tr, k.s + look, o);
   const dx = q.x - k.x, dy = q.y - k.y, c = Math.cos(k.h), s = Math.sin(k.h), fx = dx * c + dy * s, fy = -dx * s + dy * c;
   const L2 = fx * fx + fy * fy, kap = 2 * fy / Math.max(L2, 0.5);
-  const lat = v * v * kap, ang = Math.atan((sp.la + sp.lb) * kap) + lat * 0.0055 / sp.mu - k.slip * (sp.drift ? 0 : 0.35);
-  const lim = Math.min(sp.maxSteer, Math.atan((sp.la + sp.lb) * sp.mu * 10.3 / Math.max(v * v, 4)) + 0.17 + Math.min(0.4, Math.abs(k.slip)) * 0.8);
+  const mu = sp.mu * (GRIP[k.sf] || 1), lat = v * v * kap, ang = Math.atan((sp.la + sp.lb) * kap) + lat * (sp.drift ? 0.0055 : 0.0016) / mu - k.slip * (sp.drift ? 0 : 0.35);
+  const lim = Math.min(sp.maxSteer, Math.atan((sp.la + sp.lb) * mu * 10.99 / Math.max(v * v, 4)) + (sp.drift ? 0.42 : 0.145) + Math.min(0.4, Math.abs(k.slip)) * 0.9);
   out.steer = Math.max(-1, Math.min(1, ang / lim));
 
   const f = Math.max(0.55, d.skill + d.mood) * slow;

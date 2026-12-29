@@ -9,8 +9,8 @@ import { WebSocketServer } from 'ws';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url)), PORT = +process.env.PORT || 8080;
 const DATA = process.env.DATA_DIR || path.join(ROOT, 'data'), FILE = path.join(DATA, 'db.json');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8', '.woff2': 'font/woff2' };
-const PUBLIC = /^\/(index\.html|style\.css|manifest\.webmanifest|icon\.svg|sw\.js|src\/[\w-]+\.js|vendor\/[\w.-]+)$/;
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.txt': 'text/plain; charset=utf-8', '.woff2': 'font/woff2' };
+const PUBLIC = /^\/(index\.html|style\.css|manifest\.webmanifest|icon\.svg|sw\.js|src\/[\w-]+\.js|tex\/[\w-]+\.(?:jpg|webp)|vendor\/[\w.-]+)$/;
 
 let db = { tracks: {}, laps: {} }, timer = null;
 try { db = { ...db, ...JSON.parse(fs.readFileSync(FILE, 'utf8')) }; } catch { /* first run */ }

@@ -1,12 +1,12 @@
 // The perfect lap: find the path across the track width that takes least time for
 // this kart, then the speed it can carry at every metre.
 import { G, tyreLimit } from './limits.js';
-import { wrap } from './track.js';
+import { wrap, GRIP } from './track.js';
 
 export function solveLine(tr, sp, quality = 2) {
-  const M = Math.max(24, Math.round(tr.L)), h = tr.L / M;
+  const M = Math.max(24, Math.round(Math.min(tr.L, 330 + tr.L * 0.2))), h = tr.L / M;
   const cx = new Float64Array(M), cy = new Float64Array(M), nx = new Float64Array(M), ny = new Float64Array(M);
-  const lo = new Float64Array(M), hi = new Float64Array(M), edge = tr.hw - sp.r - 0.28;
+  const lo = new Float64Array(M), hi = new Float64Array(M), edge = tr.out ? tr.hw - 0.1 : tr.hw - sp.r - 0.28;
   for (let i = 0; i < M; i++) {
     const f = i * h / tr.ds, a = Math.floor(f) % tr.N, b = (a + 1) % tr.N, u = f - Math.floor(f);
     cx[i] = tr.x[a] * (1 - u) + tr.x[b] * u; cy[i] = tr.y[a] * (1 - u) + tr.y[b] * u;
@@ -38,7 +38,7 @@ export function solveLine(tr, sp, quality = 2) {
   };
 
   const X = new Float64Array(M), Y = new Float64Array(M), D = new Float64Array(M), K = new Float64Array(M), V = new Float64Array(M), C = new Float64Array(M);
-  const lim = tyreLimit(sp);
+  const lim = tyreLimit(sp, GRIP[tr.base]);
   const lapTime = (o) => {
     for (let i = 0; i < M; i++) { X[i] = cx[i] + nx[i] * o[i]; Y[i] = cy[i] + ny[i] * o[i]; }
     for (let i = 0; i < M; i++) { const j = i + 1 < M ? i + 1 : 0; D[i] = Math.hypot(X[j] - X[i], Y[j] - Y[i]); }
@@ -47,7 +47,7 @@ export function solveLine(tr, sp, quality = 2) {
       K[i] = Math.atan2(ax * by - ay * bx, ax * bx + ay * by) / (0.5 * (Math.hypot(ax, ay) + Math.hypot(bx, by)));
     }
     for (let i = 0; i < M; i++) {
-      let g = lim.lat; for (const p of slick) if ((p[1] - X[i]) ** 2 + (p[2] - Y[i]) ** 2 < 2.6) g *= 0.5;
+      let g = lim.lat; for (const p of slick) if ((p[1] - X[i]) ** 2 + (p[2] - Y[i]) ** 2 < 2.6) g *= 0.45;
       C[i] = Math.min(lim.vmax, Math.sqrt(g / Math.max(1e-5, Math.abs(K[i])))); V[i] = C[i];
     }
     for (let q = 0, n = 2 * M; q < n; q++) {

@@ -1,10 +1,10 @@
 // One outing on track: any mode, any mix of player, computer and online racers.
-import { buildTrack, at, project, trackHash, wrap } from './track.js';
+import { buildTrack, at, project, trackHash, wrap, surface } from './track.js';
 import { makeSpec, newKart, stepKart, collide, wrapDelta, speed, kartById, ageById, AGES } from './physics.js';
 import { solveLine, lineAt, lineAtTime } from './line.js';
 import { makeDriver, drive } from './driver.js';
 import { newLap, record, REC_DT, ghostAt, packGhost, unpackGhost } from './coach.js';
-import { buildKart } from './kart3d.js';
+import { buildKart } from './kartmodel.js';
 import { lineRibbon, Skids } from './venue.js';
 import { LS } from './net.js';
 
@@ -26,8 +26,8 @@ export class Session {
     this.app = app; this.o = opt; this.mode = opt.mode; this.tr = buildTrack(opt.track); this.t = 0; this.acc = 0; this.racers = []; this.done = []; this.over = false; this.contact = !(opt.online && (opt.mode === 'attack'));
     this.solo = ['attack', 'coach'].includes(opt.mode) && !opt.online; this.laps = this.solo ? 0 : opt.laps || 3; this.drift = opt.mode === 'drift';
     this.hash = trackHash(opt.track); this.board = `${this.hash}-${opt.kart}`; this.key = `best.${this.board}${this.drift ? '-d' : ''}`;
-    app.venue.build(this.tr); this.group = app.dyn; this.group.clear(); this.skids = new Skids(app.low ? 500 : 1400); this.group.add(this.skids.mesh);
-    const me = opt.me, sp = makeSpec(opt.kart, me.age, this.drift); this.ln = solveLine(this.tr, sp); this.sp = sp;
+    this.group = app.dyn; this.group.clear(); this.skids = new Skids(app.low ? 500 : 1400); this.group.add(this.skids.mesh);
+    const me = opt.me, sp = makeSpec(opt.kart, me.age, this.drift); this.ln = solveLine(this.tr, sp); this.sp = sp; app.venue.build(this.tr, { ln: this.ln, low: app.low }); app.light();
     this.ribbon = lineRibbon(this.ln); this.group.add(this.ribbon); this.showLine = opt.mode === 'coach' || (!this.drift && LS.get('line', false)); this.ribbon.visible = this.showLine && !opt.attract;
     const grid = opt.grid || [...(opt.attract ? [] : [{ id: 'me', kind: 'me', ...me }]), ...(opt.bots || []).map((b, i) => ({ id: 'b' + i, kind: 'bot', ...b }))];
     if (!opt.online && !this.solo && grid.length > 1 && !opt.attract) grid.push(grid.shift()); // start at the back and work forward
@@ -41,7 +41,7 @@ export class Session {
   add(g, i) {
     const tr = this.tr, sp = makeSpec(this.o.kart, g.age, this.drift), back = this.solo ? Math.min(24, tr.L * 0.2) : 4.2 + i * 2.3, off = this.solo ? 0 : (i % 2 ? 1 : -1) * tr.hw * 0.42, p = at(tr, -back, off), k = newKart(p.x, p.y, p.h);
     k.s = tr.L - back; k.i = wrap(Math.round(k.s / tr.ds), tr.N); k.n = off;
-    const a = ageById(g.age), lv = LEVELS.find((l) => l.id === this.o.level) || LEVELS[1], mesh = buildKart({ color: g.color, num: g.num, size: a.size, scale: kartById(this.o.kart).scale, helmet: g.helmet, level: this.o.kart }); this.group.add(mesh.root);
+    const a = ageById(g.age), lv = LEVELS.find((l) => l.id === this.o.level) || LEVELS[1], mesh = buildKart({ color: g.color, num: g.num, size: a.size, scale: kartById(this.o.kart).scale, helmet: g.helmet, level: this.o.kart, detail: g.kind === 'me' }); this.group.add(mesh.root);
     const skill = Math.min(1.045, (a.skill + 0.035) * lv.k * (1 - i * 0.004) + (this.drift ? 0.1 : 0));
     const r = { ...g, k, sp, mesh, prog: -back, drv: makeDriver(skill, a.steady, i * 31 + 7), best: 0, last: 0, lapT: null, fin: 0, score: 0, lap: null, rt: 0, st: g.kind === 'net' || g.kind === 'netbot' ? { t: 0 } : null }; mesh.pose(k.x, k.y, k.h, 0, 0, 0.01);
     this.racers.push(r); return r;
@@ -63,8 +63,8 @@ export class Session {
     } else if (this.lampOff > 0 && (this.lampOff -= dt) <= 0) this.app.venue.lampsOn(0);
     this.acc = Math.min(0.12, this.acc + dt); while (this.acc >= DT) { this.acc -= DT; this.step(input); }
     for (const r of this.racers) {
-      if (r.st) this.follow(r, dt); const k = r.k, v = k.vx; r.mesh.pose(k.x, k.y, k.h, k.steer, v, dt, k.slip);
-      const sl = Math.abs(k.slip) > 0.15 && Math.abs(v) > 2.5 ? Math.min(0.55, Math.abs(k.slip) * 1.1) : 0, c = Math.cos(k.h), s = Math.sin(k.h); for (const z of [-0.56, 0.56]) this.skids.put(r.id + z, k.x - c * 0.5 - s * z, k.y - s * 0.5 + c * z, k.h, sl);
+      if (r.st) this.follow(r, dt); const k = r.k, v = k.vx; { const c = this.app.cam.position, near = (c.x - k.x) ** 2 + (c.z - k.y) ** 2 < 500, lat = v * k.r; r.mesh.pose(k.x, k.y, k.h, k.steer, v, dt, k.slip, { near, lat, acc: k.ax, lock: k.lock, rough: Math.abs(v) < 1 ? 0 : k.sf === 'kerb' ? 1 : k.sf === 'grass' ? 0.8 : 0.05 }); }
+      const sl = k.sf === 'grass' || k.sf === 'wet' ? 0 : k.lock && v > 2 ? 0.4 : Math.abs(k.slip) > 0.12 && Math.abs(v) > 2.5 ? Math.min(0.55, Math.abs(k.slip) * 1.1) : 0, c = Math.cos(k.h), s = Math.sin(k.h); for (const z of [-0.56, 0.56]) this.skids.put(r.id + z, k.x - c * 0.5 - s * z, k.y - s * 0.5 + c * z, k.h, sl);
     }
     if (this.ghost && this.me) { const g = this.ghost, lt = this.me.lapT == null ? -1 : this.t - this.me.lapT, q = lt < 0 ? null : g.kind === 'perfect' ? lineAtTime(this.ln, lt) : ghostAt(g.data, lt); g.mesh.root.visible = !!q && (q.x - this.me.k.x) ** 2 + (q.y - this.me.k.y) ** 2 > 1.4; if (q) g.mesh.pose(q.x, q.y, q.h, 0, 8, dt); }
     this.ribbon.visible = this.showLine && !this.o.attract;
@@ -99,7 +99,7 @@ export class Session {
   }
   lapDone(r, n) {
     const lap = r.lap; lap.label = n; if (lap.t.length < 30) return; this.laplist.push(lap); if (this.laplist.length > 30) this.laplist.shift();
-    const pb = !this.best || lap.time < this.best.time; let shown = `${lap.time.toFixed(2)}`;
+    this.prevBest = this.best?.time; const pb = !this.best || lap.time < this.best.time; let shown = `${lap.time.toFixed(2)}`;
     if (pb && !this.drift && this.o.assistLevel < 2) { this.best = lap; LS.set(this.key, lap); if (this.ghostKind === 'best') this.setGhost('best'); shown += ' best'; this.app.publishLap(this, lap, packGhost(lap)); }
     this.app.lapShown(this, lap, pb, shown);
   }
@@ -124,7 +124,7 @@ export class Session {
   // Online karts: glide towards where the last update says they are by now.
   follow(r, dt) {
     const s = r.st, k = r.k; if (!s.t) return; const age = Math.min(0.4, (performance.now() - s.t) / 1000 + 0.04), h = s.h + s.r * age * 0.8, hm = s.h + s.r * age * 0.4, x = s.x + (Math.cos(hm) * s.vx - Math.sin(hm) * s.vy) * age, y = s.y + (Math.sin(hm) * s.vx + Math.cos(hm) * s.vy) * age;
-    const f = (x - k.x) ** 2 + (y - k.y) ** 2 > 16 ? 1 : Math.min(1, dt * 13); k.x += (x - k.x) * f; k.y += (y - k.y) * f; k.h += Math.atan2(Math.sin(h - k.h), Math.cos(h - k.h)) * f; k.vx = s.vx; k.vy = s.vy; k.r = s.r; k.steer = s.steer; k.slip = Math.abs(s.vx) > 1.5 ? Math.atan2(s.vy, Math.abs(s.vx)) : 0; const p = project(this.tr, k.x, k.y, k.i); k.i = p.i; k.s = p.s; k.n = p.n;
+    const f = (x - k.x) ** 2 + (y - k.y) ** 2 > 16 ? 1 : Math.min(1, dt * 13); k.x += (x - k.x) * f; k.y += (y - k.y) * f; k.h += Math.atan2(Math.sin(h - k.h), Math.cos(h - k.h)) * f; k.vx = s.vx; k.vy = s.vy; k.r = s.r; k.steer = s.steer; k.slip = Math.abs(s.vx) > 1.5 ? Math.atan2(s.vy, Math.abs(s.vx)) : 0; const p = project(this.tr, k.x, k.y, k.i); k.i = p.i; k.s = p.s; k.n = p.n; k.sf = surface(this.tr, p.i, p.n, k.x, k.y);
   }
   reset() { const r = this.me; if (!r || r.fin || this.phase === 'grid') return; const k = r.k, p = at(this.tr, k.s, 0); Object.assign(k, { x: p.x, y: p.y, h: p.h, vx: 0, vy: 0, r: 0, steer: 0, slip: 0, n: 0 }); }
   // Seconds ahead of or behind the reference at this point of the lap.

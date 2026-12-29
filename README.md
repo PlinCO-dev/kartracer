@@ -1,6 +1,6 @@
 # Kartracer
 
-An indoor electric go-kart simulator that runs in any modern browser on phones, tablets and desktops. The venue, the red number 51 kart and the 12-turn Home Twelve layout are modelled on reference photos and video.
+An indoor electric go-kart simulator that runs in any modern browser on phones, tablets and desktops. There are outdoor circuits with asphalt, kerbs and grass, and an indoor concrete venue. The indoor venue, the red number 51 kart and the 12-turn Home Twelve layout are modelled on reference photos and video.
 
 ## Run it
 
@@ -28,6 +28,18 @@ Cameras: first person, chase, top down, whole track. Karts: Spark, Arc, Fifty-On
 
 Controls: arrows or WASD, Space to slide, C camera, R reset, Esc pause. Touch controls and gamepads work too.
 
+## Handling and sound by surface
+
+| Surface | Grip | What you hear |
+| --- | --- | --- |
+| Asphalt | 100% | Broad tyre roar, gritty scrub when sliding |
+| Concrete (indoor) | 90% | Quiet roll, a clear high squeal, hall echo |
+| Kerb | 93% | Low drumming at the pace of the painted blocks |
+| Grass | 50%, and it slows you | Soft rumble and rustle, no squeal |
+| Slick patch | 45% | Hiss of spray |
+
+All audio is synthesised in `src/engine-sound.js`. The motor follows a spectrum measured from a recording of a real electric kart: two tones 1.4 apart, tied to axle speed, with load and regen changing their balance.
+
 ## How it fits together
 
 | File | Job |
@@ -39,8 +51,8 @@ Controls: arrows or WASD, Space to slide, C camera, R reset, Esc pause. Touch co
 | `src/coach.js`, `src/review.js` | Lap recording, time-loss analysis, review screen |
 | `src/session.js` | Rules for every mode |
 | `src/online.js`, `src/net.js` | Lobbies and the three ways to connect |
-| `src/venue.js`, `src/kart3d.js` | 3D venue and karts (three.js) |
-| `src/builder.js`, `src/main.js`, `src/sound.js` | Builder, screens, input, cameras, sound |
+| `src/venue.js`, `sr./kartmodel.js` | 3D venue and karts (three.js) |
+| `src/builder.js`, `src/main.js`, `src/engine-sound.js` | Builder, screens, input, cameras, sound |
 | `server.js` | Static files, WebSocket relay, shared tracks and lap records |
 
 No build step: edit a file and reload. To add a house track, add an entry to `PRESETS` in `src/track.js`; each corner is `[x, y, radius]` in metres.
@@ -51,4 +63,4 @@ No build step: edit a file and reload. To add a house track, add an entry to `PR
 - There are no accounts. Lap records and shared tracks live in `data/db.json`, and anyone who can reach the server can add to them.
 - The perfect lap is a calculated optimum at 95% of tyre grip, not a recorded one.
 
-Third-party: three.js (MIT) and the Saira typefaces (OFL), with licences in `vendor/`.
+Barrier and floor textures were cut from photos of the venue. Trees were rendered with ez-tree (MIT). Third-party: three.js (MIT) and the Saira typefaces (OFL), with licences in `vendor/`.

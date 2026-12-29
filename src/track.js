@@ -8,6 +8,16 @@ const m = (x, y, r) => [+((x - 610) * PX).toFixed(1), +((y - 1150) * PX).toFixed
 
 export const PRESETS = [
   {
+    id: 'parkland', name: 'Parkland', by: 'House', note: 'Outdoor asphalt, fast and flowing', env: 'out', w: 9, f: 0.4,
+    pts: [[118, 62, 20], [128, 30, 16], [92, 14, 14], [104, -18, 15], [138, -34, 15], [122, -72, 20], [58, -76, 26], [40, -40, 15], [6, -34, 14], [-2, -72, 18], [-62, -78, 24], [-92, -44, 18], [-60, -18, 13], [-22, -8, 13], [-24, 16, 12], [-66, 14, 14], [-104, 0, 16], [-128, 34, 20], [-104, 62, 20]],
+    props: [],
+  },
+  {
+    id: 'millbrook', name: 'Millbrook', by: 'House', note: 'Outdoor club circuit, hairpins and a long run', env: 'out', w: 8.5, f: 0.45,
+    pts: [[84, 44, 15], [84, 12, 13], [50, 6, 12], [48, -20, 12], [84, -26, 13], [80, -54, 14], [18, -54, 16], [8, -22, 13], [-22, -20, 12], [-30, -52, 14], [-80, -52, 17], [-84, -12, 15], [-46, 2, 13], [-50, 18, 9], [-86, 18, 11], [-86, 44, 12]],
+    props: [],
+  },
+  {
     id: 'home12', name: 'Home Twelve', by: 'House', note: 'The 12-turn layout from the venue map',
     w: 7, f: 0.42,
     pts: [m(895, 1395, 9), m(895, 1205, 9), m(1025, 1100, 7), m(1025, 905, 8.5), m(782, 905, 9), m(690, 1018, 8),
@@ -48,10 +58,10 @@ export function cleanTrack(t) {
   if (!t || !Array.isArray(t.pts) || t.pts.length < 3) return null;
   return {
     id: String(t.id || 'custom').replace(/[^\w-]/g, '').slice(0, 40) || 'custom',
-    name: String(t.name || 'Untitled').slice(0, 28), by: String(t.by || '').slice(0, 20), note: String(t.note || '').slice(0, 60),
+    env: t.env === 'out' ? 'out' : 'in', name: String(t.name || 'Untitled').slice(0, 28), by: String(t.by || '').slice(0, 20), note: String(t.note || '').slice(0, 60),
     w: n(t.w, 5, 12, 7), f: n(t.f, 0.05, 0.95, 0.5),
-    pts: t.pts.slice(0, 40).map((p) => [n(p?.[0], -95, 95, 0), n(p?.[1], -70, 70, 0), n(p?.[2], 3, 40, 8)]),
-    props: (Array.isArray(t.props) ? t.props : []).slice(0, 40).map((p) => [p?.[0] === 'slick' ? 'slick' : 'tyre', n(p?.[1], -95, 95, 0), n(p?.[2], -70, 70, 0)]),
+    pts: t.pts.slice(0, 40).map((p) => [n(p?.[0], -170, 170, 0), n(p?.[1], -120, 120, 0), n(p?.[2], 3, 40, 8)]),
+    props: (Array.isArray(t.props) ? t.props : []).slice(0, 40).map((p) => [p?.[0] === 'slick' ? 'slick' : 'tyre', n(p?.[1], -170, 170, 0), n(p?.[2], -120, 120, 0)]),
   };
 }
 
@@ -107,14 +117,42 @@ export function buildTrack(def) {
     const a = (i + N - 2) % N, b = (i + 2) % N;
     k[i] = Math.atan2(tx[a] * ty[b] - ty[a] * tx[b], tx[a] * tx[b] + ty[a] * ty[b]) / (4 * ds);
   }
-  const tr = { def, N, ds, L, hw, x, y, tx, ty, k, cor, props: def.props || [] };
+  const tr = { def, N, ds, L, hw, x, y, tx, ty, k, cor, props: def.props || [], out: def.env === 'out' };
+  tr.base = tr.out ? 'asphalt' : 'concrete';
   tr.turns = findTurns(tr);
   let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
   for (let i = 0; i < N; i++) { x0 = Math.min(x0, x[i]); x1 = Math.max(x1, x[i]); y0 = Math.min(y0, y[i]); y1 = Math.max(y1, y[i]); }
   tr.box = [x0 - hw, y0 - hw, x1 + hw, y1 + hw];
   tr.problems = validate(tr);
+  runoff(tr); kerbs(tr);
   return tr;
 }
+
+// Outdoors the barriers stand back from the asphalt. Each side goes as wide as it can
+// without crossing the inside of a bend or another part of the lap.
+const RUN = 7.5;
+function runoff(t) {
+  const { N, x, y, tx, ty, hw } = t; t.run = [new Float32Array(N), new Float32Array(N)]; if (!t.out) return;
+  const q = 4, near = (px, py, d) => { const d2 = d * d; for (let i = 0; i < N; i += 2) if ((x[i] - px) ** 2 + (y[i] - py) ** 2 < d2) return true; return false; };
+  for (const s of [0, 1]) {
+    const sg = s ? 1 : -1, r = t.run[s], c = [];
+    for (let i = 0; i < N; i += q) { let w = 0; while (w < RUN) { const o = (hw + w + 0.6) * sg; if (near(x[i] - ty[i] * o, y[i] + tx[i] * o, (hw + w + 0.6) * 0.985 - 0.05)) break; w += 0.5; } c.push(Math.max(0, w - 0.4)); }
+    const m = c.length, lo = c.map((_, i) => { let v = 1e9; for (let k = -5; k <= 5; k++) v = Math.min(v, c[wrap(i + k, m)]); return v; }), sm = lo.map((_, i) => { let v = 0; for (let k = -5; k <= 5; k++) v += lo[wrap(i + k, m)]; return v / 11; });
+    for (let i = 0; i < N; i++) { const a = Math.min(m - 1, Math.floor(i / q)), u = Math.min(1, (i - a * q) / q); r[i] = sm[a] * (1 - u) + sm[(a + 1) % m] * u; }
+  }
+}
+// Kerbs: inside of every bend, and outside where karts run wide on the way out.
+export const KERB = 0.95;
+function kerbs(t) {
+  t.kerb = [new Uint8Array(t.N), new Uint8Array(t.N)]; if (!t.out) return; const m = (v) => Math.round(v / t.ds);
+  for (const c of t.turns) { const ins = c.sg > 0 ? 1 : 0, len = wrap(c.b - c.a, t.N); for (let k = -m(3); k <= len + m(2); k++) t.kerb[ins][wrap(c.a + k, t.N)] = 1; if (Math.abs(c.ang) > 0.6) for (let k = Math.round(len * 0.75); k <= len + m(13); k++) t.kerb[1 - ins][wrap(c.a + k, t.N)] = 1; }
+}
+export const GRIP = { asphalt: 1, concrete: 0.9, kerb: 0.93, grass: 0.5, wet: 0.45 };
+export function surface(t, i, n, x, y) {
+  for (const p of t.props) if (p[0] === 'slick' && (p[1] - x) ** 2 + (p[2] - y) ** 2 < 2.56) return 'wet';
+  const o = Math.abs(n) - t.hw; if (!t.out || o < 0.05) return t.base; return o < KERB && t.kerb[n > 0 ? 1 : 0][i] ? 'kerb' : 'grass';
+}
+export const wallAt = (t, i, n) => t.hw + t.run[n > 0 ? 1 : 0][i];
 
 function findTurns(t) {
   const out = []; const { N, k, ds } = t; const bend = (i) => Math.abs(k[(i + N) % N]) > 0.012;
@@ -154,7 +192,7 @@ export function project(t, px, py, hint = -1) {
   if (hint >= 0) {
     const r = Math.ceil(7 / ds);
     for (let q = -r; q <= r; q++) { const i = wrap(hint + q, N), d = (x[i] - px) ** 2 + (y[i] - py) ** 2; if (d < bd) { bd = d; bi = i; } }
-    if (bd > (t.hw + 5) ** 2) return project(t, px, py, -1);
+    if (bd > (t.hw + 11) ** 2) return project(t, px, py, -1);
   } else for (let i = 0; i < N; i++) { const d = (x[i] - px) ** 2 + (y[i] - py) ** 2; if (d < bd) { bd = d; bi = i; } }
   const ex = px - x[bi], ey = py - y[bi], al = Math.max(-ds, Math.min(ds, ex * tx[bi] + ey * ty[bi]));
   const s = bi * ds + al, ni = wrap(bi + (al > 0 ? 1 : -1), N), u = Math.abs(al) / ds;
@@ -171,18 +209,18 @@ export function at(t, s, off = 0) {
 
 // Share codes: compact text a friend can paste.
 export function encodeTrack(d) {
-  const s = JSON.stringify([1, d.name, d.w, d.f, d.pts.map((p) => p.map((v) => Math.round(v * 10))), (d.props || []).map((p) => [p[0][0], Math.round(p[1] * 10), Math.round(p[2] * 10)])]);
+  const s = JSON.stringify([1, d.name, d.w, d.f, d.pts.map((p) => p.map((v) => Math.round(v * 10))), (d.props || []).map((p) => [p[0][0], Math.round(p[1] * 10), Math.round(p[2] * 10)]), d.env === 'out' ? 1 : 0]);
   return 'KR1.' + btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 export function decodeTrack(c) {
   try {
     const a = JSON.parse(decodeURIComponent(escape(atob(c.trim().replace(/^KR1\./, '').replace(/-/g, '+').replace(/_/g, '/')))));
     if (a[0] !== 1) return null;
-    return cleanTrack({ id: 'c' + trackHash({ w: a[2], f: a[3], pts: a[4] }), name: a[1], w: a[2], f: a[3], pts: a[4].map((p) => p.map((v) => v / 10)), props: a[5].map((p) => [p[0] === 's' ? 'slick' : 'tyre', p[1] / 10, p[2] / 10]) });
+    return cleanTrack({ id: 'c' + trackHash({ w: a[2], f: a[3], pts: a[4], env: a[6] ? 'out' : 'in' }), name: a[1], w: a[2], f: a[3], pts: a[4].map((p) => p.map((v) => v / 10)), props: a[5].map((p) => [p[0] === 's' ? 'slick' : 'tyre', p[1] / 10, p[2] / 10]), env: a[6] ? 'out' : 'in' });
   } catch { return null; }
 }
 export function trackHash(d) {
-  const s = JSON.stringify([d.w, d.f, d.pts, d.props || []]); let h = 2166136261;
+  const s = JSON.stringify([2, d.w, d.f, d.pts, d.props || [], d.env === 'out' ? 1 : 0]); let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
   return (h >>> 0).toString(36);
 }
