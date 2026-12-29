@@ -14,6 +14,7 @@ var _title: Label
 var _note: Label
 var _where: Label
 var _hint: Label
+var _paused := false
 const YE := Color("#f0d312")
 
 func _style(c: Color, r := 8, pad := 14) -> StyleBoxFlat:
@@ -29,17 +30,31 @@ func _style(c: Color, r := 8, pad := 14) -> StyleBoxFlat:
 func _btn(txt: String, big := false) -> Button:
 	var b := Button.new()
 	b.text = txt
-	b.focus_mode = Control.FOCUS_NONE      # menus must never swallow driving keys
+	b.focus_mode = Control.FOCUS_NONE      # buttons shown while driving must never swallow driving keys
 	b.custom_minimum_size = Vector2(0, 60 if big else 48)
 	b.size_flags_horizontal = SIZE_EXPAND_FILL
 	b.add_theme_font_override("font", load("res://assets/saira-condensed-latin-%s-normal.woff2" % ("900" if big else "700")))
 	b.add_theme_font_size_override("font_size", 32 if big else 22)
 	return b
 
+## A button of the menu itself. These take focus, so a gamepad or the arrow keys can move between them.
+## Hiding the menu drops the focus, so nothing is held back from the driving.
+func _pick(txt: String, big := false) -> Button:
+	var b := _btn(txt, big)
+	b.focus_mode = Control.FOCUS_ALL
+	var ring := StyleBoxFlat.new()
+	ring.draw_center = false
+	ring.border_color = Color.WHITE
+	ring.set_border_width_all(3)
+	ring.set_corner_radius_all(11)
+	ring.set_expand_margin_all(3)
+	b.add_theme_stylebox_override("focus", ring)
+	return b
+
 func _paint(b: Button, on: bool) -> void:
 	for st in ["normal", "hover", "pressed"]:
 		b.add_theme_stylebox_override(st, _style((YE if st == "normal" else YE.lightened(0.15)) if on else (Color("#2a2c31") if st == "normal" else Color("#3a3d43"))))
-	for st in ["font_color", "font_hover_color", "font_pressed_color"]:
+	for st in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		b.add_theme_color_override(st, Color("#141518") if on else Color("#f2f2ee"))
 
 func _label(txt: String, fs: int, c: Color, w := "600") -> Label:
@@ -56,7 +71,7 @@ func _choice(box: VBoxContainer, key: String, labels: Array) -> void:
 	box.add_child(h)
 	_btns[key] = []
 	for i in labels.size():
-		var b := _btn(labels[i])
+		var b := _pick(labels[i])
 		b.pressed.connect(func() -> void:
 			opt[key] = i
 			refresh())
@@ -99,27 +114,47 @@ func _ready() -> void:
 	h.add_theme_constant_override("v_separation", 8)
 	v.add_child(h)
 	for q in [["help", "Grip help"], ["line", "Racing line"], ["tilt", "Tilt to steer"], ["sound", "Sound"]]:
-		var b := _btn(q[1])
+		var b := _pick(q[1])
 		b.pressed.connect(func() -> void:
 			opt[q[0]] = not opt[q[0]]
 			refresh())
 		h.add_child(b)
 		_btns[q[0]] = b
 	for n: String in KartSpecs.TIERS:
-		var b := _btn("")
+		var b := _pick("")
 		b.pressed.connect(func() -> void: tier.emit(n))
 		v.add_child(b)
 		_tiers[n] = b
 	show_tier(KartSpecs.TIERS.average)
-	_go = _btn("Drive", true)
+	_go = _pick("Drive", true)
 	_go.pressed.connect(func() -> void: go.emit())
 	v.add_child(_go)
 	_hint = _label("Arrows or WASD drive. C camera, M map, L order, T tyre data, R back on track, Esc pause. Hold brake to reverse. Keys 1 2 steering, 3 4 grip, 5 6 power", 17, Color(1, 1, 1, 0.7))
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_hint)
 	refresh()
+	# Godot moves the focus with a gamepad by itself, but has no gamepad button that presses.
+	var a := InputEventJoypadButton.new()
+	a.button_index = JOY_BUTTON_A
+	a.device = -1                          # any gamepad
+	if not InputMap.action_has_event("ui_accept", a):
+		InputMap.action_add_event("ui_accept", a)
+	visibility_changed.connect(_focus)
+	_focus()
+
+## Start on the Drive button. The ring stays hidden until it is needed if no gamepad is plugged in.
+func _focus() -> void:
+	if is_visible_in_tree():
+		_go.grab_focus(Input.get_connected_joypads().is_empty())
+
+func _unhandled_input(e: InputEvent) -> void:
+	# B goes back to the race from the pause screen.
+	if _paused and is_visible_in_tree() and e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_B:
+		get_viewport().set_input_as_handled()
+		go.emit()
 
 func set_mode(paused: bool, touch: bool) -> void:
+	_paused = paused
 	_title.text = "Paused" if paused else "Kartracer"
 	_go.text = "Carry on" if paused else "Drive"
 	_hint.text = "Left thumb steers. Slide up a pedal for more. Hold Brake when stopped to reverse" if touch else "Arrows or WASD drive. C camera, M map, L order, T tyre data, R back on track, Esc pause. Hold brake to reverse. Keys 1 2 steering, 3 4 grip, 5 6 power"
