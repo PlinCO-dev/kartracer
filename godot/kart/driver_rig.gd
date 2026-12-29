@@ -377,10 +377,10 @@ func update(dt: float, wheel_q: Quaternion, wheel_a: float, torque: float, throt
 		ab[iT] = _yxz(tr + bio.chest_shake_roll, -hy * 0.1, REST_THORAX + SLUMP + tp)
 		_place(iN)
 		var hr := tr + bio.head_roll
-		ab[iN] = _yxz(lerpf(tr, hr, 0.5), -hy * 0.45, REST_NECK + tp * 0.5 + np * DriverBiomechanics.NECK_SHARE)
+		ab[iN] = _yxz(lerpf(tr, hr, 0.5) + bio.neck_roll, -hy * 0.45, REST_NECK + tp * 0.5 + np * DriverBiomechanics.NECK_SHARE - bio.neck_pitch)
 		_place(iHd)
 		at[iHd] += HEAD_SEAT + Vector3(bio.head_shift.z, bio.head_shift.y, bio.head_shift.x)
-		ab[iHd] = _yxz(hr - kart_roll, -hy, REST_HEAD + tp * 0.25 + np)
+		ab[iHd] = _yxz(hr - kart_roll + bio.neck_roll * DriverBiomechanics.HEAD_FOLLOW, -hy, REST_HEAD + tp * 0.25 + np - bio.neck_pitch * DriverBiomechanics.HEAD_FOLLOW)
 	else:
 		ab[iL] = _yxz(roll * 0.45, 0, REST_LUMBAR + TUCK + pitch * 0.45)
 		_place(iT)

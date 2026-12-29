@@ -46,6 +46,18 @@ extends SkeletonModifier3D
 @export_range(1.0, 15.0, 0.1, "suffix:Hz") var head_spring_hz := 6.5
 @export_range(0.2, 1.5, 0.05) var head_damping := 0.75
 
+@export_group("Neck")
+## The neck carries the helmet along the force: out of the bend, forward under braking, back under power.
+@export_range(0.0, 20.0, 0.5) var neck_side_deg_per_g := 9.0
+@export_range(0.0, 25.0, 0.5) var neck_brake_deg_per_g := 14.0
+@export_range(0.0, 40.0, 0.5) var neck_power_deg_per_g := 26.0
+@export_range(0.0, 25.0, 0.5, "degrees") var max_neck_side_deg := 16.0
+@export_range(0.0, 25.0, 0.5, "degrees") var max_neck_forward_deg := 15.0
+@export_range(0.0, 20.0, 0.5, "degrees") var max_neck_back_deg := 13.0
+## Slower and looser than the torso, so the helmet arrives late, swings a little past and settles.
+@export_range(1.0, 10.0, 0.1, "suffix:Hz") var neck_spring_hz := 2.8
+@export_range(0.2, 1.5, 0.05) var neck_damping := 0.45
+
 @export_group("Vibration")
 ## 1 is the full 1.5 mm and 0.8 degrees.
 @export_range(0.0, 1.0, 0.05) var curb_vibration_intensity := 1.0
@@ -60,6 +72,7 @@ const SPINE_SHARE := 0.45                   # of the torso's movement, the rest 
 const NECK_SHARE := 0.4
 const SHAKE_SHIFT := 0.0015                 # metres
 const SHAKE_ROLL := 0.013962634             # 0.8 degrees
+const HEAD_FOLLOW := 0.35                   # of the neck's swing the helmet tilts with; the eyes take out the rest
 const NOD_PER_G := 0.12217305               # 7 degrees
 const NOD_BACK := -0.05235988               # 3 degrees: stops short of the headrest
 const NOD_FORWARD := 0.15707963             # 9 degrees
@@ -77,6 +90,8 @@ var torso_roll := 0.0
 var torso_pitch := 0.0
 var chest_shift := Vector3.ZERO
 var chest_shake_roll := 0.0
+var neck_roll := 0.0                        # on top of the torso
+var neck_pitch := 0.0
 var head_yaw := 0.0
 var head_roll := 0.0                        # against the torso
 var head_pitch := 0.0                       # on top of the torso
@@ -87,6 +102,8 @@ var _lon_v := 0.0
 var _yaw_v := 0.0
 var _nod := 0.0                             # g as the neck feels it
 var _nod_v := 0.0
+var _neck := Vector2.ZERO                   # g the neck has given way to: sideways, braking
+var _neck_v := Vector2.ZERO
 var _shake := 0.0
 var _curb := 0.0
 var _clock := 0.0
@@ -140,6 +157,8 @@ func reset() -> void:
 	_yaw_v = 0.0
 	_nod = 0.0
 	_nod_v = 0.0
+	_neck = Vector2.ZERO
+	_neck_v = Vector2.ZERO
 	_shake = 0.0
 	_curb = 0.0
 	head_yaw = 0.0
@@ -221,6 +240,7 @@ func feed(lat: float, lon: float, steer: float, slide: float, slip: float, curb:
 	var h := delta / maxi(n, 1)
 	var wg := TAU * g_force_spring_hz
 	var wh := TAU * head_spring_hz
+	var wn := TAU * neck_spring_hz
 	var wy := TAU * 2.2
 	for i in n:
 		_lat_v += (wg * wg * (lat - lateral_g) - 2.0 * g_force_damping * wg * _lat_v) * h
@@ -229,6 +249,8 @@ func feed(lat: float, lon: float, steer: float, slide: float, slip: float, curb:
 		longitudinal_g += _lon_v * h
 		_nod_v += (wh * wh * (longitudinal_g - _nod) - 2.0 * head_damping * wh * _nod_v) * h
 		_nod += _nod_v * h
+		_neck_v += (wn * wn * (Vector2(lateral_g, longitudinal_g) - _neck) - 2.0 * neck_damping * wn * _neck_v) * h
+		_neck += _neck_v * h
 		_yaw_v += (wy * wy * (gaze - head_yaw) - 2.0 * wy * _yaw_v) * h
 		head_yaw += _yaw_v * h
 	head_yaw = clampf(head_yaw, -look, look)
@@ -239,6 +261,9 @@ func feed(lat: float, lon: float, steer: float, slide: float, slip: float, curb:
 	torso_pitch = clampf(longitudinal_g * deg_to_rad(pitch_deg_per_g), -deg_to_rad(max_throttle_pitch_deg), deg_to_rad(max_brake_pitch_deg))
 	head_roll = -horizon_level_factor * torso_roll
 	head_pitch = clampf(_nod * NOD_PER_G, NOD_BACK, NOD_FORWARD)
+	var side := deg_to_rad(max_neck_side_deg)
+	neck_roll = _soft(-_neck.x * deg_to_rad(neck_side_deg_per_g), side)
+	neck_pitch = _soft(_neck.y * deg_to_rad(neck_brake_deg_per_g), deg_to_rad(max_neck_forward_deg)) if _neck.y > 0.0 else _soft(_neck.y * deg_to_rad(neck_power_deg_per_g), deg_to_rad(max_neck_back_deg))
 	var give := head_pitch / NOD_PER_G
 	head_shift = Vector3(0.0, -absf(give) * NOD_SHIFT * 0.4, give * NOD_SHIFT)
 
@@ -251,6 +276,10 @@ func feed(lat: float, lon: float, steer: float, slide: float, slip: float, curb:
 	var c := sin(_clock * TAU * 38.9 + 2.1)
 	chest_shift = Vector3(0.6 * a + 0.4 * c, 0.6 * b + 0.4 * a, 0.0) * 0.7 * SHAKE_SHIFT * amount
 	chest_shake_roll = (0.6 * c + 0.4 * b) * SHAKE_ROLL * amount
+
+## Eases into its limit, as a neck does: no dead stop at the end.
+static func _soft(x: float, limit: float) -> float:
+	return limit * tanh(x / limit) if limit > 0.0 else 0.0
 
 ## Turns the bones about the kart's axes, whatever way the bones' own axes point. Godot puts the pose
 ## back after all modifiers have run, so this always starts from the animated pose and never adds up.
@@ -268,8 +297,8 @@ func _process_modification() -> void:
 	var head_share := 1.0 - NECK_SHARE if _bones[2] >= 0 else 1.0
 	_turn(s, _bones[0], _rotation(forward, right, up, torso_roll * SPINE_SHARE, torso_pitch * SPINE_SHARE, 0.0), Vector3.ZERO)
 	_turn(s, _bones[1], _rotation(forward, right, up, torso_roll * chest_share + chest_shake_roll, torso_pitch * chest_share, 0.0), shake)
-	_turn(s, _bones[2], _rotation(forward, right, up, head_roll * NECK_SHARE, head_pitch * NECK_SHARE, head_yaw * NECK_SHARE), Vector3.ZERO)
-	_turn(s, _bones[3], _rotation(forward, right, up, head_roll * head_share, head_pitch * head_share, head_yaw * head_share), nod)
+	_turn(s, _bones[2], _rotation(forward, right, up, head_roll * NECK_SHARE + neck_roll, head_pitch * NECK_SHARE + neck_pitch, head_yaw * NECK_SHARE), Vector3.ZERO)
+	_turn(s, _bones[3], _rotation(forward, right, up, head_roll * head_share - neck_roll * (1.0 - HEAD_FOLLOW), head_pitch * head_share - neck_pitch * (1.0 - HEAD_FOLLOW), head_yaw * head_share), nod)
 
 static func _rotation(forward: Vector3, right: Vector3, up: Vector3, roll: float, pitch: float, yaw: float) -> Quaternion:
 	return Quaternion(forward, roll) * Quaternion(right, -pitch) * Quaternion(up, -yaw)

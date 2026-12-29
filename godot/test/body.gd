@@ -30,6 +30,23 @@ func go() -> void:
 	ok(absf(rad_to_deg(b.torso_pitch) - 12.0) < 0.01 and b.head_pitch > 0.1, "braking: 12 degrees forward at most")
 	hold(b, 2, 0, -3)
 	ok(absf(rad_to_deg(b.torso_pitch) + 6.0) < 0.01 and b.head_pitch >= -0.0524, "power: 6 degrees back, head short of the headrest")
+	# The neck follows the force on a looser spring than the torso: late, a little past, then still.
+	for f: Array in [["bend", 1.2, 0.0], ["braking", 0.0, 0.9], ["power", 0.0, -0.4]]:
+		b.reset()
+		var most_n := 0.0
+		var early := 0.0
+		for i in 720:
+			b.feed(f[1], f[2], 0, 0, 0, 0, 1.0 / 240)
+			var now := Vector2(b.neck_roll, b.neck_pitch).length()
+			most_n = maxf(most_n, now)
+			if i == 14: early = now
+		var end := Vector2(b.neck_roll, b.neck_pitch)
+		var way := end.x < 0.0 if f[1] > 0.0 else signf(end.y) == signf(f[2])
+		ok(way and rad_to_deg(end.length()) > 7.0 and early < end.length() * 0.5 and most_n > end.length() * 1.03 and most_n < end.length() * 1.3, "%s: the neck gives along the force, swings past and settles" % f[0], "%.1f deg, peak %.1f" % [rad_to_deg(end.length()), rad_to_deg(most_n)])
+	hold(b, 3, 0, 0)
+	ok(absf(b.neck_roll) + absf(b.neck_pitch) < 1e-3, "and comes back upright by itself")
+	hold(b, 2, 9, 9)
+	ok(rad_to_deg(absf(b.neck_roll)) <= 16.0 and rad_to_deg(b.neck_pitch) <= 15.0, "never past 16 degrees sideways or 15 forward")
 	# Spikes and tick rates.
 	b.reset()
 	b.feed(280, 0, 0, 0, 0, 0, 1.0 / 240)
