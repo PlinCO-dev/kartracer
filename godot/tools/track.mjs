@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { PRESETS, buildTrack, wrap } from '../../src/track.js';
 import { solveLine, lineAt } from '../../src/line.js';
 const def = PRESETS.find((p) => p.id === (process.argv[2] || 'home12')), t = buildTrack(def), R = (a, d = 4) => Array.from(a, (v) => +v.toFixed(d));
-const sp = { mu: 2.05, muF: 1, muR: 1, la: 0.61, lb: 0.44, brake: 0.38, F: 1000, P: 14000, m: 165, roll: 0.17, drag: 0.0026, r: 0.66, vmax: 23.5 };
+const sp = { mu: 2.30, muF: 1, muR: 1, la: 0.61, lb: 0.44, brake: 0.38, F: 499, P: 2630, m: 170, roll: 0.17, drag: 0.0026, r: 0.66, vmax: 23.5 };
 const ln = solveLine(t, sp, 3), o = [], v = [], k = [];
 for (let i = 0; i < t.N; i++) { const q = lineAt(ln, i * t.ds); o.push(q.o); v.push(q.v); k.push(q.k); }
 // 0 sealed concrete, 1 asphalt, 2 painted kerb, 3 dust

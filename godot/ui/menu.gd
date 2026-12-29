@@ -78,7 +78,7 @@ func _ready() -> void:
 	_title = _label("Kartracer", 52, YE, "900")
 	v.add_child(_title)
 	v.add_child(_label("Home Twelve, indoor, 313 m", 20, Color(1, 1, 1, 0.75)))
-	_choice(v, "kart", ["Volt 15 electric", "Stroker 125"])
+	_choice(v, "kart", ["Volt electric", "Stroker 125"])
 	_note = _label("", 18, Color(1, 1, 1, 0.75))
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_note)

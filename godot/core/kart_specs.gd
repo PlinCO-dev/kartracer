@@ -4,7 +4,11 @@ class_name KartSpecs
 const ELECTRIC := 0
 const TWO_STROKE := 1
 
-## Crank torque of a 125 cc water-cooled two-stroke, N·m at 1000 rpm steps from 0 to 15000.
+## Power is set for the venue: on either kart a perfect lap of Home Twelve takes 21.5 s on sealed concrete
+## (test/pace.gd). Pull off the line stays strong; it is power that is capped, as on
+## hire karts. For more speed raise motor_power, or max_power on the two-stroke.
+
+## Crank torque of an open 125 cc water-cooled two-stroke, N·m at 1000 rpm steps from 0 to 15000.
 const TORQUE_125: PackedFloat32Array = [0.0, 6.0, 8.5, 9.5, 10.5, 11.8, 13.4, 15.6, 17.8, 19.4, 20.4, 20.0, 18.2, 15.0, 10.5, 5.0]
 
 static func all() -> Array[Dictionary]:
@@ -34,9 +38,9 @@ static func _weigh(s: Dictionary) -> Dictionary:
 static func electric() -> Dictionary:
 	var s := _chassis()
 	s.merge({
-		"id": "volt", "name": "Volt 15", "kind": ELECTRIC, "note": "15 kW electric, instant torque",
+		"id": "volt", "name": "Volt", "kind": ELECTRIC, "note": "2.8 kW electric, instant torque",
 		"mass_kart": 96.0,
-		"motor_torque": 30.0, "motor_power": 15000.0, "motor_rpm": 8000.0, "motor_j": 0.0042,
+		"motor_torque": 16.0, "motor_power": 2790.0, "motor_rpm": 8000.0, "motor_j": 0.0042,
 		"ratio": 4.6, "regen": 5.0, "eff": 0.95,
 	}, true)
 	return _weigh(s)
@@ -44,9 +48,9 @@ static func electric() -> Dictionary:
 static func two_stroke() -> Dictionary:
 	var s := _chassis()
 	s.merge({
-		"id": "stroker", "name": "Stroker 125", "kind": TWO_STROKE, "note": "125 cc two-stroke with a centrifugal clutch",
+		"id": "stroker", "name": "Stroker 125", "kind": TWO_STROKE, "note": "Restricted 125 cc two-stroke with a centrifugal clutch",
 		"mass_kart": 88.0,
 		"engine_j": 0.0031, "idle": 2600.0, "limit": 14200.0, "clutch_on": 4200.0, "clutch_max": 34.0,
-		"drag0": 1.1, "drag1": 0.0026, "ratio": 8.1, "eff": 0.94,
+		"max_power": 2740.0, "drag0": 1.1, "drag1": 0.0026, "ratio": 8.1, "eff": 0.94,
 	}, true)
 	return _weigh(s)

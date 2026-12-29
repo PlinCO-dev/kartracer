@@ -103,7 +103,7 @@ func _init() -> void:
 		for j in 240 * 25:
 			k.step()
 			if t60 == 0.0 and k.u > 13.9: t60 = j / 240.0
-		ok(k.u > 17 and k.u < 32 and t60 > 1.5 and t60 < 6, k.spec.name, "0-50 km/h %.1f s, top %.0f km/h at %.0f rpm" % [t60, k.u * 3.6, k.rpm()])
+		ok(k.u > 15 and k.u < 19 and t60 > 8 and t60 < 15, k.spec.name, "0-50 km/h %.1f s, top %.0f km/h at %.0f rpm" % [t60, k.u * 3.6, k.rpm()])
 	k = kart(1)
 	k.place(0, 0, 0)
 	run_for(k, 1.0)
@@ -111,7 +111,7 @@ func _init() -> void:
 	k.throttle = 1.0
 	run_for(k, 0.4)
 	ok(k.clutch_slip > 20, "clutch slips off the line", "%.0f rpm crank, %.1f m/s" % [k.rpm(), k.u])
-	run_for(k, 3.0)
+	run_for(k, 12.0)
 	ok(absf(k.clutch_slip) < 5, "and is locked at speed", "slip %.2f rad/s" % k.clutch_slip)
 	print("Braking")
 	var best := 99.0

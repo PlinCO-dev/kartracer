@@ -45,13 +45,12 @@ def torso(p):
 def arm(p, s):
     n = S(s); a, e, w = AT['UpperArm' + n], AT['ForeArm' + n], AT['Hand' + n]; ua, fa = R['UpperArm' + n], R['ForeArm' + n]
     d = ell(p, a + ua @ V(.0, -.022, s * .008), (.062, .074, .060), ua)                      # deltoid
-    d = su(d, cone(p, a, e, .055, .0455, .006, .45, .25), .03)
+    d = su(d, cone(p, a, e, .054, .0435, .005, .42, .25), .03)
     d = su(d, ell(p, a + (e - a) * .52 + ua @ V(.013, 0, 0), (.04, .085, .042), ua), .03)    # biceps
     d = su(d, ell(p, a + (e - a) * .45 + ua @ V(-.018, 0, 0), (.038, .1, .042), ua), .03)    # triceps
-    d = su(d, ell(p, e + ua @ V(-.008, 0, 0), (.046, .05, .046), ua), .02)                   # elbow
-    d = su(d, cone(p, e, w, .0475, .0365, .0065, .26, .2), .02)                              # forearm
+    d = su(d, cone(p, e, w, .0430, .0360, .0040, .30, .22), .012)                            # forearm; sleeve runs smoothly round the elbow
     x = (w - a); x = x - (e - a) * ((x @ (e - a)) / ((e - a) @ (e - a))); x /= np.linalg.norm(x)
-    return d + folds(p, a, e, e, x, .0042, 175) + folds(p, e, w, w + (e - w) * .22, x, .0022, 210, .05)
+    return d + folds(p, a, e, e, x, .0022, 150) + folds(p, e, w, w + (e - w) * .22, x, .0022, 210, .05)
 def leg(p, s):
     n = S(s); h, k, a = AT['Thigh' + n], AT['Shank' + n], AT['Foot' + n]; th, sk = R['Thigh' + n], R['Shank' + n]
     d = cone(p, h, k, .088, .0625, .008, .3, .3)
@@ -89,7 +88,7 @@ v, n, t = march(body, (-.78, -.02, -.52), (.80, .84, .52), .0105)
 def keep(c):
     k = np.ones(len(c), bool)
     for s in 'LR':
-        w, e = AT['Hand' + s], AT['ForeArm' + s]; k &= ~(((c - w) @ ((w - e) / np.linalg.norm(w - e)) > -.090) & (np.linalg.norm(c - w, axis=1) < .15)); a, q = AT['Foot' + s], AT['Shank' + s]; k &= ~(((c - a) @ ((a - q) / np.linalg.norm(a - q)) > .0) & (np.linalg.norm(c - a, axis=1) < .14))
+        w, e = AT['Hand' + s], AT['ForeArm' + s]; f_ = (w - e) / np.linalg.norm(w - e); s_ = (c - w) @ f_; k &= ~((s_ > -.090) & (s_ < .10) & (np.linalg.norm(c - w - s_[:, None] * f_, axis=1) < .062)); a, q = AT['Foot' + s], AT['Shank' + s]; k &= ~(((c - a) @ ((a - q) / np.linalg.norm(a - q)) > .0) & (np.linalg.norm(c - a, axis=1) < .14))
     q = (c - AT['Neck']) @ R['Neck']; k &= ~((q[:, 1] > .100) & (np.hypot(q[:, 0], q[:, 2]) < .115)); return k
 t = t[keep(v[t].mean(1))]; u, inv = np.unique(t, return_inverse=True); v, n, t = v[u], n[u], inv.reshape(-1, 3)
 

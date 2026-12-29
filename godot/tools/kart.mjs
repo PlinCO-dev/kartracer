@@ -7,7 +7,7 @@ import { DriverRig, fitCockpit } from '../../src/driver-rig.js';
 const { Kit, loft, mirror, oval, rbox, wheel, glove } = parts, V3 = T.Vector3, M4 = T.Matrix4, Q = T.Quaternion, v3 = (a) => new V3(...a), PI = Math.PI, RX = [PI / 2, 0, 0];
 const C = { blue: '#1c60c2', black: '#101113', dark: '#17181a', yellow: '#e6e41a', silver: '#c3c8cd', chrome: '#d9dde0', steel: '#1b1c1f', bare: '#b4b1ab', gold: '#c79a3c', red: '#b3101c', orange: '#f2600c', cast: '#c9ccce' };
 // Seating: pelvis low in the bucket, spine 34 to 38 degrees back, legs long over the front axle.
-const TILT = +(process.env.TILT || 31) * PI / 180, H = 1.76, fit = fitCockpit(H); fit.hip.set(-0.272, 0.186, 0); fit.wheel.set(+(process.env.WX || 0.08), +(process.env.WY || 0.5), 0); fit.tilt = TILT; fit.L.sh = 0.204;
+const TILT = +(process.env.TILT || 31) * PI / 180, H = 1.76, fit = fitCockpit(H); fit.hip.set(-0.272, 0.186, 0); fit.wheel.set(+(process.env.WX || 0.12), +(process.env.WY || 0.5), 0); fit.tilt = TILT; fit.L.sh = 0.204;
 { const leg = (fit.L.thigh + fit.L.shank) * 0.955, f = fit.foot, c = Math.cos(1.06465), s = Math.sin(1.06465), ax = f.back * c - f.down * s, ay = f.back * s + f.down * c; fit.heel.set(fit.hip.x + Math.sqrt(leg ** 2 - (0.056 + ay - fit.hip.y) ** 2 - (0.15 - fit.L.hp) ** 2) - ax, 0.056, 0.15); }
 const wx = fit.wheel.x, wy = fit.wheel.y;
 
@@ -31,7 +31,7 @@ const F = new Kit(), I = new Kit(), D = new Kit(), S = new Kit(), P = new Kit(),
 for (const s of [-1, 1]) {
   F.tube([[-0.76, 0.11, s * 0.34], [-0.46, 0.085, s * 0.345], [-0.1, 0.065, s * 0.32], [0.18, 0.065, s * 0.27], [0.4, 0.066, s * 0.215], [0.52, 0.072, s * 0.25], [0.61, 0.085, s * 0.35]], 0.016, C.steel);
   F.tube([[-0.74, 0.09, s * 0.13], [-0.2, 0.063, s * 0.13], [0.26, 0.063, s * 0.095], [0.62, 0.068, s * 0.12], [0.88, 0.08, s * 0.15]], 0.015, C.steel); F.bar([0.42, 0.066, s * 0.215], [0.7, 0.07, s * 0.125], 0.013, C.steel);
-  F.bar([-0.3, 0.07, s * 0.335], [-0.37, 0.3, s * 0.238], 0.0125, C.steel); F.bar([-0.7, 0.1, s * 0.335], [-0.44, 0.32, s * 0.226], 0.0105, C.steel);
+  F.bar([-0.3, 0.07, s * 0.335], [-0.37, 0.3, s * 0.238], 0.0125, C.steel); F.bar([-0.7, 0.1, s * 0.335], [-0.452, 0.302, s * 0.224], 0.0105, C.steel);
   F.bar([0.6, 0.075, s * 0.352], [0.6, 0.178, s * 0.372], 0.0145, C.steel); for (const h of [0.088, 0.172]) I.add(rbox(0.05, 0.012, 0.055, 0.004), '#3a3d42', [0.605, h, s * 0.38]);
   I.add(rbox(0.06, 0.05, 0.03, 0.005), '#3a3d42', [0.6, 0.131, s * 0.4]); I.add(new T.CylinderGeometry(0.0085, 0.0085, 0.13, 10), C.chrome, [0.6, 0.131, s * 0.385]); I.add(new T.CylinderGeometry(0.02, 0.02, 0.012, 6), C.chrome, [0.6, 0.198, s * 0.387]);
   // Chrome side bars that carry the pods.
@@ -60,7 +60,7 @@ const cz = 0.445, ax = -0.46, ay = 0.141, mx = -0.27, my = 0.235, R1 = 0.092, R2
 { const prof = [[-0.585, 0.1], [-0.585, 0.19], [-0.55, 0.25], [-0.47, 0.295], [-0.36, 0.33], [-0.27, 0.33], [-0.215, 0.29], [-0.2, 0.225]], w = 0.05, g = (z) => prof.map(([x, y]) => [x, y, z]); const c = loft([cz - w * 0.5, cz + w * 0.5].map((z) => g(z)), C.black, { closed: false, detail: 1 }); D.put(c, C.black); const sh = new T.Shape(); prof.forEach(([x, y], i) => (i ? sh.lineTo(x, y) : sh.moveTo(x, y))); sh.lineTo(-0.27, 0.2); sh.lineTo(-0.44, 0.215); sh.closePath(); D.put(new T.ExtrudeGeometry(sh, { depth: 0.003, bevelEnabled: false }).translate(0, 0, cz + w * 0.5), C.black); D.add(rbox(0.05, 0.006, 0.052, 0.002), C.blue, [-0.24, 0.31, cz], [0, 0, -0.65]); }
 
 // Seat: silver glass fibre, one wrapped shell with raised shoulders.
-const shell = [[0.05, 0.1, 0.15, 0.035], [-0.11, 0.072, 0.195, 0.1], [-0.29, 0.066, 0.224, 0.165], [-0.425, 0.146, 0.236, 0.195], [-0.518, 0.27, 0.238, 0.19], [-0.592, 0.385, 0.222, 0.145], [-0.628, 0.462, 0.166, 0.06]].map(([x, y, w, q]) => [[x + q, y + q * 0.62, -w], [x + q * 0.42, y + q * 0.2, -w * 0.99], [x + 0.012, y + 0.008, -w * 0.72], [x, y, 0], [x + 0.012, y + 0.008, w * 0.72], [x + q * 0.42, y + q * 0.2, w * 0.99], [x + q, y + q * 0.62, w]]);
+const shell = [[0.05, 0.1, 0.15, 0.035], [-0.11, 0.072, 0.195, 0.1], [-0.29, 0.066, 0.222, 0.145], [-0.425, 0.146, 0.230, 0.155], [-0.518, 0.27, 0.228, 0.142], [-0.592, 0.385, 0.214, 0.118], [-0.628, 0.462, 0.166, 0.06]].map(([x, y, w, q]) => [[x + q, y + q * 0.62, -w], [x + q * 0.42, y + q * 0.2, -w * 0.99], [x + 0.012, y + 0.008, -w * 0.72], [x, y, 0], [x + 0.012, y + 0.008, w * 0.72], [x + q * 0.42, y + q * 0.2, w * 0.99], [x + q, y + q * 0.62, w]]);
 S.put(loft(shell, '#ffffff', { closed: false }), '#fff'); for (const e of [0, 6]) S.tube(shell.map((r) => r[e]), 0.0062, '#c9cdd0'); S.tube([shell[6][0], shell[6][2], [shell[6][3][0] - 0.01, shell[6][3][1] + 0.02, 0], shell[6][4], shell[6][6]], 0.0062, '#c9cdd0');
 
 // Bodywork. Textured shells: uv is mapped into one livery atlas, [x0, y0, w, h] in 0..1.

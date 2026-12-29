@@ -35,7 +35,7 @@ func update(k: KartPhysicsSolver, active: bool) -> void:
 	data[HEAD] = 1.0 if in_helmet else 0.0
 	data[KIND] = k._kind
 	data[PITCH] = motor_hz(absf(k.axle_w) * 0.14) if k._kind == KartSpecs.ELECTRIC else k.rpm()
-	var full: float = k._tq if k._kind == KartSpecs.ELECTRIC else 20.0
+	var full := k.full_torque()       # what it could give at these revs, so a capped motor still sounds hard at work
 	data[LOAD] = clampf(k.drive_torque / full, -1.0, 1.0)
 	data[SPEED] = k.speed()
 	data[THROTTLE] = k.throttle

@@ -252,6 +252,9 @@ func setup(s: Dictionary, t: TrackData = null) -> void:
 		_d0 = s.drag0
 		_d1 = s.drag1
 		_curve = PackedFloat64Array(KartSpecs.TORQUE_125)
+		# Intake restrictor: full torque low down, then no more than the power it lets through.
+		for i in range(1, _curve.size()):
+			_curve[i] = minf(_curve[i], s.max_power / (i * 1000.0 * TAU / 60.0))
 	_bind = s.axle_bind
 	_mfb = tan(PI / (2.0 * MF_C))
 	_n0 = _m * G * 0.25
@@ -330,6 +333,11 @@ func advance(dt: float) -> void:
 
 func speed() -> float:
 	return sqrt(u * u + v * v)
+
+## Most drive torque available at the present revs, N·m.
+func full_torque() -> float:
+	var cap: float = _pw if _kind == KartSpecs.ELECTRIC else spec.max_power
+	return maxf(1.0, minf(_tq if _kind == KartSpecs.ELECTRIC else 20.0, cap / maxf(absf(engine_w), 1.0)))
 
 func rpm() -> float:
 	return engine_w * 60.0 / TAU
