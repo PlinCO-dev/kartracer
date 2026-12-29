@@ -8,7 +8,7 @@ signal pause_pressed
 signal camera_pressed
 signal reset_pressed
 signal telemetry_pressed
-signal feel_step(steering: float, grip: float)
+signal feel_step(steering: float, grip: float, power: float)
 signal touch_mode(on: bool)
 
 enum Source { NONE, KEYS, PAD, WHEEL, TOUCH, TILT }
@@ -33,6 +33,7 @@ var _keys := {}
 var _kt := 0.0
 var _kb := 0.0
 var _ks := 0.0
+var _as := 0.0              # stick, thumb or tilt after the steering dial
 var _rest := {}              # resting value of each axis, learnt per device
 var _moved := {}
 var _tilt0 := 0.0
@@ -72,10 +73,12 @@ func _input(e: InputEvent) -> void:
 					KEY_C: camera_pressed.emit()
 					KEY_R: reset_pressed.emit()
 					KEY_T: telemetry_pressed.emit()
-					KEY_1: feel_step.emit(-2.5, 0)
-					KEY_2: feel_step.emit(2.5, 0)
-					KEY_3: feel_step.emit(0, -2.5)
-					KEY_4: feel_step.emit(0, 2.5)
+					KEY_1: feel_step.emit(-2.5, 0, 0)
+					KEY_2: feel_step.emit(2.5, 0, 0)
+					KEY_3: feel_step.emit(0, -2.5, 0)
+					KEY_4: feel_step.emit(0, 2.5, 0)
+					KEY_5: feel_step.emit(0, 0, -10)
+					KEY_6: feel_step.emit(0, 0, 10)
 		else:
 			_keys.erase(c)
 	elif e is InputEventScreenTouch:
@@ -141,6 +144,13 @@ static func max_steer(k: KartPhysicsSolver) -> float:
 static func key_rate(k: KartPhysicsSolver, useful: float, base: float) -> float:
 	return base * k.response * lerpf(1.0, clampf(useful * 1.25, 0.75, 1.0), k.hold_on)
 
+## The steering dial on anything analogue. Low settings calm the middle and slow the hands, high ones
+## bite early and follow the thumb at once. Neutral at 50 %.
+func _analogue(v: float, k: KartPhysicsSolver, dt: float) -> float:
+	var want := signf(v) * pow(minf(absf(v), 1.0), pow(k.response, -0.8))
+	_as = move_toward(_as, want, 4.0 * k.response * k.response * dt)
+	return _as
+
 func update(dt: float, k: KartPhysicsSolver) -> void:
 	var useful := max_steer(k)
 	# Keyboard: ramped so a tap is a small correction and a hold is a full corner.
@@ -173,11 +183,11 @@ func update(dt: float, k: KartPhysicsSolver) -> void:
 			t = pedal(d, ga, Input.get_joy_axis(d, ga))
 			b = pedal(d, ba, Input.get_joy_axis(d, ba))
 		else:
-			s = stick(Input.get_joy_axis(d, JOY_AXIS_LEFT_X)) * useful
+			s = stick(Input.get_joy_axis(d, JOY_AXIS_LEFT_X))
 			t = maxf(pedal(d, JOY_AXIS_TRIGGER_RIGHT, Input.get_joy_axis(d, JOY_AXIS_TRIGGER_RIGHT)), 1.0 if Input.is_joy_button_pressed(d, JOY_BUTTON_A) else 0.0)
 			b = maxf(pedal(d, JOY_AXIS_TRIGGER_LEFT, Input.get_joy_axis(d, JOY_AXIS_TRIGGER_LEFT)), 1.0 if Input.is_joy_button_pressed(d, JOY_BUTTON_B) else 0.0)
-			if Input.is_joy_button_pressed(d, JOY_BUTTON_DPAD_LEFT): s = -useful
-			if Input.is_joy_button_pressed(d, JOY_BUTTON_DPAD_RIGHT): s = useful
+			if Input.is_joy_button_pressed(d, JOY_BUTTON_DPAD_LEFT): s = -1.0
+			if Input.is_joy_button_pressed(d, JOY_BUTTON_DPAD_RIGHT): s = 1.0
 		if absf(s) > absf(pad_s):
 			pad_s = s
 			pad_src = Source.WHEEL if wheel else Source.PAD
@@ -192,11 +202,13 @@ func update(dt: float, k: KartPhysicsSolver) -> void:
 		if g.length() > 3.0:
 			tilt_ok = true
 			var roll := atan2(g.x, Vector2(g.y, g.z).length())
-			_tilt0 = lerpf(_tilt0, clampf(roll * 1.9, -1.0, 1.0) * useful, minf(1.0, dt * 14.0))
+			_tilt0 = lerpf(_tilt0, clampf(roll * 1.9, -1.0, 1.0), minf(1.0, dt * 14.0))
 	match source:
 		Source.TOUCH, Source.TILT:
-			steer = _tilt0 if tilt and tilt_ok else touch_steer * useful
-		Source.PAD, Source.WHEEL:
+			steer = _analogue(_tilt0 if tilt and tilt_ok else touch_steer, k, dt) * useful
+		Source.PAD:
+			steer = _analogue(pad_s, k, dt) * useful
+		Source.WHEEL:
 			steer = pad_s
 		_:
 			steer = _ks

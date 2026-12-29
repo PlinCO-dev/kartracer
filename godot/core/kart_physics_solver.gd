@@ -78,6 +78,26 @@ func set_feel(steering: float, grip_value: float) -> void:
 	_mu_scale = lerpf(0.45, 1.0, grip_pct / 50.0) if grip_pct < 50.0 else 1.0 + 0.4 * hold_on
 	lat_max = 1.78 * _mu_scale if grip_pct < 50.0 else lerpf(1.78, 2.9, hold_on)
 
+## 100 is the venue setting, a 21.5 s perfect lap of Home Twelve. Torque off the line rises more gently
+## than power, up to what a full race motor or an open engine gives.
+var power_pct := 100.0
+
+func set_power(pct: float) -> void:
+	power_pct = clampf(pct, 50.0, 500.0)
+	if spec.is_empty():
+		return
+	var p := power_pct * 0.01
+	if _kind == KartSpecs.ELECTRIC:
+		_pw = spec.motor_power * p
+		_tq = minf(spec.motor_torque * pow(p, 0.4), 30.0)
+	else:
+		_pw = spec.max_power * p
+		_tq = 20.0
+		# Intake restrictor: full torque low down, then no more than the power it lets through.
+		_curve = PackedFloat64Array(KartSpecs.TORQUE_125)
+		for i in range(1, _curve.size()):
+			_curve[i] = minf(_curve[i], _pw / (i * 1000.0 * TAU / 60.0))
+
 # Body state.
 var px := 0.0
 var py := 0.0
@@ -238,8 +258,6 @@ func setup(s: Dictionary, t: TrackData = null) -> void:
 	_eff = s.eff
 	_iax = s.axle_i
 	if _kind == KartSpecs.ELECTRIC:
-		_tq = s.motor_torque
-		_pw = s.motor_power
 		_wmax = s.motor_rpm * TAU / 60.0
 		_je = s.motor_j
 		_regen = s.regen
@@ -251,10 +269,7 @@ func setup(s: Dictionary, t: TrackData = null) -> void:
 		_cmax = s.clutch_max
 		_d0 = s.drag0
 		_d1 = s.drag1
-		_curve = PackedFloat64Array(KartSpecs.TORQUE_125)
-		# Intake restrictor: full torque low down, then no more than the power it lets through.
-		for i in range(1, _curve.size()):
-			_curve[i] = minf(_curve[i], s.max_power / (i * 1000.0 * TAU / 60.0))
+	set_power(power_pct)
 	_bind = s.axle_bind
 	_mfb = tan(PI / (2.0 * MF_C))
 	_n0 = _m * G * 0.25
@@ -336,8 +351,7 @@ func speed() -> float:
 
 ## Most drive torque available at the present revs, N·m.
 func full_torque() -> float:
-	var cap: float = _pw if _kind == KartSpecs.ELECTRIC else spec.max_power
-	return maxf(1.0, minf(_tq if _kind == KartSpecs.ELECTRIC else 20.0, cap / maxf(absf(engine_w), 1.0)))
+	return maxf(1.0, minf(_tq, _pw / maxf(absf(engine_w), 1.0)))
 
 func rpm() -> float:
 	return engine_w * 60.0 / TAU

@@ -14,7 +14,7 @@ html,body{margin:0;height:100%;background:#101114;color:#f2f2ee;overflow:hidden;
 <script src="graph.js"></script><script src="index.js"></script>
 <script>
 // The feel dials, kept in this browser. Written at once, so the last change always survives a reload.
-window.KartFeel = { save(s, g) { try { localStorage.setItem('kart.feel2', s + ',' + g); } catch {} }, load() { try { return localStorage.getItem('kart.feel2') || ''; } catch { return ''; } } };
+window.KartFeel = { save(s, g, p) { try { localStorage.setItem('kart.feel2', s + ',' + g + ',' + p); } catch {} }, load() { try { return localStorage.getItem('kart.feel2') || ''; } catch { return ''; } } };
 {
 // The engine is one 35 MB file, shipped in parts. Hand them to the engine as a single stream.
 const parts = $PARTS, total = $TOTAL, real = window.fetch.bind(window), bar = document.querySelector('#bar i'), msg = document.getElementById('msg'), box = document.getElementById('load'), canvas = document.getElementById('canvas');

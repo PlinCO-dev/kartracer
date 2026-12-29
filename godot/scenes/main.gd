@@ -30,7 +30,8 @@ var _clock := 0.0
 var _slow := 0.0
 var _count := 0.0
 var _args := {}
-var feel := {"steering": 55.0, "grip": 62.5}
+const FEEL := {"steering": [0.0, 100.0, 2.5], "grip": [0.0, 100.0, 2.5], "power": [50.0, 500.0, 10.0]}   # least, most, step
+var feel := {"steering": 55.0, "grip": 62.5, "power": 100.0}
 var _feel_l := {}
 const SAVE := "user://feel2.json"
 
@@ -131,11 +132,11 @@ func _buttons() -> void:
 	v.position = Vector2(-18, 18)
 	v.add_theme_constant_override("separation", 8)
 	v.add_child(h)
-	for q in ["steering", "grip"]:
+	for q: String in FEEL:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 6)
 		row.alignment = BoxContainer.ALIGNMENT_END
-		for d: float in [-2.5, 0.0, 2.5]:
+		for d: float in [-FEEL[q][2], 0.0, FEEL[q][2]]:
 			if d == 0.0:
 				var pc := PanelContainer.new()
 				pc.add_theme_stylebox_override("panel", menu._style(Color(0.055, 0.06, 0.07, 0.88)))
@@ -151,41 +152,49 @@ func _buttons() -> void:
 				b.size_flags_horizontal = Control.SIZE_SHRINK_END
 				b.custom_minimum_size.x = 56
 				menu._paint(b, false)
-				b.pressed.connect(func() -> void: _feel(d if q == "steering" else 0.0, d if q == "grip" else 0.0))
+				b.pressed.connect(func() -> void: _feel(d if q == "steering" else 0.0, d if q == "grip" else 0.0, d if q == "power" else 0.0))
 				row.add_child(b)
 		v.add_child(row)
 	ui.add_child(v)
 	ui.move_child(v, 2)
-	_feel(0, 0)
+	_feel(0, 0, 0)
 
-func _feel(ds: float, dg: float) -> void:
-	feel.steering = clampf(feel.steering + ds, 0.0, 100.0)
-	feel.grip = clampf(feel.grip + dg, 0.0, 100.0)
+func _feel(ds: float, dg: float, dp: float) -> void:
+	feel.steering += ds
+	feel.grip += dg
+	feel.power += dp
+	for q in FEEL:
+		feel[q] = clampf(feel[q], FEEL[q][0], FEEL[q][1])
+		_feel_l[q].text = "%s %s%%" % [q.capitalize(), String.num(feel[q], 1).trim_suffix(".0")]
 	solver.set_feel(feel.steering, feel.grip)
-	_feel_l.steering.text = "Steering %s%%" % String.num(feel.steering, 1).trim_suffix(".0")
-	_feel_l.grip.text = "Grip %s%%" % String.num(feel.grip, 1).trim_suffix(".0")
-	if ds == 0 and dg == 0:
+	solver.set_power(feel.power)
+	if ds == 0 and dg == 0 and dp == 0:
 		return
 	if OS.has_feature("web"):
 		var w := JavaScriptBridge.get_interface("KartFeel")
 		if w:
-			w.save(feel.steering, feel.grip)
+			w.save(feel.steering, feel.grip, feel.power)
 	else:
 		var f := FileAccess.open(SAVE, FileAccess.WRITE)
 		if f:
 			f.store_string(JSON.stringify(feel))
 
+## Saves from before the power dial hold two values and still load.
 func _load_feel() -> void:
+	var got := {}
 	if OS.has_feature("web"):
 		var w := JavaScriptBridge.get_interface("KartFeel")
 		var p := str(w.load()).split(",") if w else PackedStringArray()
-		if p.size() == 2 and p[0].is_valid_float() and p[1].is_valid_float():
-			feel = {"steering": clampf(float(p[0]), 0, 100), "grip": clampf(float(p[1]), 0, 100)}
-		return
-	if FileAccess.file_exists(SAVE):
+		var names := FEEL.keys()
+		for i in mini(p.size(), names.size()):
+			got[names[i]] = p[i]
+	elif FileAccess.file_exists(SAVE):
 		var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
-		if d is Dictionary and d.has("steering") and d.has("grip"):
-			feel = {"steering": float(d.steering), "grip": float(d.grip)}
+		if d is Dictionary:
+			got = d
+	for q in FEEL:
+		if got.has(q) and str(got[q]).is_valid_float():
+			feel[q] = clampf(float(got[q]), FEEL[q][0], FEEL[q][1])
 
 func _screens() -> void:
 	menu.visible = not playing
@@ -291,7 +300,7 @@ func _process(dt: float) -> void:
 	view.set_dash(int(round(solver.speed() * 3.6)), Hud.time_text(lap), int(solver.rpm()))
 	_move_camera(dt)
 	if _args.has("probe") and OS.has_feature("web"):
-		JavaScriptBridge.get_interface("window").set("kartJson", JSON.stringify({"v": solver.u, "steer": solver.steer, "wheel": rad_to_deg(solver.wheel_a), "thr": solver.throttle, "brk": solver.brake, "load": Array(solver.load), "slip": Array(solver.slip_raw), "src": input.source, "touch": input.touch_ui, "playing": playing, "steering": solver.steering_pct, "grip": solver.grip_pct, "count": _count, "fps": Engine.get_frames_per_second(), "cpu": Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, "rpm": solver.rpm(), "regrips": view.rig.regrips}))
+		JavaScriptBridge.get_interface("window").set("kartJson", JSON.stringify({"v": solver.u, "steer": solver.steer, "wheel": rad_to_deg(solver.wheel_a), "thr": solver.throttle, "brk": solver.brake, "load": Array(solver.load), "slip": Array(solver.slip_raw), "src": input.source, "touch": input.touch_ui, "playing": playing, "steering": solver.steering_pct, "grip": solver.grip_pct, "power": solver.power_pct, "count": _count, "fps": Engine.get_frames_per_second(), "cpu": Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, "rpm": solver.rpm(), "regrips": view.rig.regrips}))
 
 func _laps(dt: float) -> void:
 	if _count > 0.0 and not demo:
