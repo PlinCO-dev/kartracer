@@ -10,9 +10,29 @@ var info: Dictionary
 var floor_mat: ShaderMaterial
 var line_mesh: MeshInstance3D
 var dents: Array[ShaderMaterial] = []   # materials that show dents
+var single_dents: Array[ShaderMaterial] = []   # and those that show one at a time
 var loose := {}                 # blocks that are bodies of their own
 var roof := Node3D.new()        # hidden from the top-down camera
 var _rect := Vector4()
+
+## The hall a track belongs in.
+static func of(t: TrackData) -> Hall:
+	return IndoorHall.new() if t.id == "indoor350" else Hall.new()
+
+## Surroundings for the karts' own lighting. Null: the baked hall's.
+func environment() -> Environment:
+	return null
+
+func sun_energy() -> float:
+	return 1.5
+
+## Rubber left by sliding tyres, for halls that show it. Called sixty times a second.
+func skid(_k: KartPhysicsSolver) -> void:
+	pass
+
+## For a restart.
+func reset() -> void:
+	pass
 
 func build(t: TrackData) -> void:
 	track = t
@@ -311,7 +331,8 @@ func _shell() -> void:
 			fx.append(Transform3D(Basis(), Vector3(_rect.x + w * (i + 0.5) / nx, info.led_h, _rect.y + d * (j + 0.5) / ny)))
 	var lb := BoxMesh.new()
 	lb.size = Vector3(info.led[0] * 2, 0.06, info.led[1] * 2)
-	_many(lb, led, fx, roof)
+	if info.get("fixtures", true):
+		_many(lb, led, fx, roof)
 	var beam := StandardMaterial3D.new()
 	beam.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	beam.albedo_color = Color("#3c0f14")
@@ -371,7 +392,7 @@ func _shell() -> void:
 func _dress(g: Node3D, len: float, k: int) -> void:
 	var black := solid(Color("#101114"), null, 0.35, 0.0)
 	var frame := solid(Color("#2c2e33"), null, 0.5, 0.0)
-	var words := [["KARTRACER", "HOME TWELVE", "SLOW DOWN", "PIT ENTRY"], ["KARTRACER", "KEEP LEFT", "HOME TWELVE"], ["HOME TWELVE", "KARTRACER", "NO CONTACT", "START  FINISH"], ["KARTRACER", "SLOW DOWN", "HOME TWELVE"]][k] as Array
+	var words := [["KARTRACER", track.title.to_upper(), "SLOW DOWN", "PIT ENTRY"], ["KARTRACER", "KEEP LEFT", track.title.to_upper()], [track.title.to_upper(), "KARTRACER", "NO CONTACT", "START  FINISH"], ["KARTRACER", "SLOW DOWN", track.title.to_upper()]][k] as Array
 	var n := words.size()
 	for i in n:
 		var x := len * ((i + 0.5) / n - 0.5) + (1.7 if i % 2 else -1.2)
@@ -420,7 +441,7 @@ func _tvs() -> void:
 			m.albedo_color = Color(0.05, 0.16, 0.34) if at % 2 else Color(0.09, 0.10, 0.13)
 			_box(Vector3(1.16, 0.66, 0.05), m, Vector3(c[0], 2.75, c[1] + s * 0.226), roof)
 			var l := Label3D.new()
-			l.text = "HOME TWELVE\nLIVE TIMING" if at % 2 else "KARTRACER\nNEXT HEAT"
+			l.text = track.title.to_upper() + "\nLIVE TIMING" if at % 2 else "KARTRACER\nNEXT HEAT"
 			l.font = load("res://assets/saira-condensed-latin-700-normal.woff2")
 			l.font_size = 64
 			l.pixel_size = 0.0036

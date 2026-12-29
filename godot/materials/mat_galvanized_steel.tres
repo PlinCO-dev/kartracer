@@ -1,0 +1,13 @@
+[gd_resource type="ORMMaterial3D" format=3 uid="uid://r72ti3suer2p"]
+
+[ext_resource type="Texture2D" uid="uid://c0i0xvrmsor57" path="res://assets/textures/galvanized_steel/galvanized_steel_albedo.png" id="1_nyq0u"]
+[ext_resource type="Texture2D" uid="uid://cgw8if31n6kdb" path="res://assets/textures/galvanized_steel/galvanized_steel_normal.png" id="2_ste2k"]
+[ext_resource type="Texture2D" uid="uid://bkuiw565fk5r5" path="res://assets/textures/galvanized_steel/galvanized_steel_orm.png" id="3_aackt"]
+
+[resource]
+resource_name = "mat_galvanized_steel"
+albedo_texture = ExtResource("1_nyq0u")
+orm_texture = ExtResource("3_aackt")
+normal_enabled = true
+normal_texture = ExtResource("2_ste2k")
+texture_filter = 5

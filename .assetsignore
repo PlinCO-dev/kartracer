@@ -1,0 +1,10 @@
+# Publish only the browser game: the same files server.js serves.
+/*
+!/index.html
+!/style.css
+!/manifest.webmanifest
+!/icon.svg
+!/sw.js
+!/src
+!/tex
+!/vendor

@@ -1,0 +1,26 @@
+[gd_resource type="ShaderMaterial" format=3 uid="uid://dup4jnxtfyhqd"]
+
+[ext_resource type="Shader" uid="uid://cr7efmcn6rp0s" path="res://shaders/hdpe_plastic.gdshader" id="1_60fn7"]
+[ext_resource type="Texture2D" uid="uid://dwtlrabknk2nq" path="res://assets/textures/hdpe_plastic/hdpe_plastic_albedo.png" id="2_kwkfl"]
+[ext_resource type="Texture2D" uid="uid://dem8o6lg1asix" path="res://assets/textures/hdpe_plastic/hdpe_plastic_normal.png" id="3_313ej"]
+[ext_resource type="Texture2D" uid="uid://cclwhledfbyks" path="res://assets/textures/hdpe_plastic/hdpe_plastic_orm.png" id="4_vr64b"]
+
+[resource]
+resource_name = "mat_barrier_red"
+render_priority = 0
+shader = ExtResource("1_60fn7")
+shader_parameter/base_color = Color(0.78, 0.05, 0.04, 1)
+shader_parameter/albedo_tex = ExtResource("2_kwkfl")
+shader_parameter/normal_tex = ExtResource("3_313ej")
+shader_parameter/orm_tex = ExtResource("4_vr64b")
+shader_parameter/tile_metres = null
+shader_parameter/grain_strength = null
+shader_parameter/scuff_low = null
+shader_parameter/scuff_high = null
+shader_parameter/scuff_amount = null
+shader_parameter/rough_clean = null
+shader_parameter/rough_scuffed = null
+shader_parameter/impact_point = null
+shader_parameter/impact_normal = null
+shader_parameter/impact_magnitude = null
+shader_parameter/impact_radius = null

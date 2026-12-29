@@ -7,10 +7,16 @@ extends Node
 const SLOTS := 4
 const LEAST := 60.0              # N s
 var materials: Array[ShaderMaterial] = []
+var single: Array[ShaderMaterial] = []   # hdpe_plastic.gdshader shows one dent: the deepest
 var points: Array[Vector4] = [Vector4(), Vector4(), Vector4(), Vector4()]
 var normals: Array[Vector4] = [Vector4(), Vector4(), Vector4(), Vector4()]
 var _next := 0
 var _live := true
+
+func clear() -> void:
+	points.fill(Vector4())
+	normals.fill(Vector4())
+	_live = true
 
 func on_barrier_impact(normal_impulse: float, _slide: float, material_type: String, at: Vector3, into: Vector3) -> void:
 	if normal_impulse <= LEAST or material_type != "hdpe":
@@ -38,3 +44,13 @@ func _process(dt: float) -> void:
 	for m in materials:
 		m.set_shader_parameter("impact_points", points)
 		m.set_shader_parameter("impact_normals", normals)
+	if single.is_empty():
+		return
+	var deep := 0
+	for i in SLOTS:
+		if points[i].w > points[deep].w:
+			deep = i
+	for m in single:
+		m.set_shader_parameter("impact_point", Vector3(points[deep].x, points[deep].y, points[deep].z))
+		m.set_shader_parameter("impact_normal", Vector3(normals[deep].x, 0.0, normals[deep].z))
+		m.set_shader_parameter("impact_magnitude", points[deep].w)

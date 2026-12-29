@@ -1,0 +1,13 @@
+[gd_resource type="ORMMaterial3D" format=3 uid="uid://bh6dy1fren7dt"]
+
+[ext_resource type="Texture2D" uid="uid://6h4syqrlcqqk" path="res://assets/textures/concrete/concrete_normal.png" id="1_cdmvg"]
+[ext_resource type="Texture2D" uid="uid://m2e0t0suuk23" path="res://assets/textures/concrete/concrete_orm.png" id="2_xdobc"]
+
+[resource]
+resource_name = "mat_curb_painted"
+vertex_color_use_as_albedo = true
+orm_texture = ExtResource("2_xdobc")
+normal_enabled = true
+normal_scale = 0.6
+normal_texture = ExtResource("1_cdmvg")
+texture_filter = 5
