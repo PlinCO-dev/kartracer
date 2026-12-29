@@ -1,0 +1,28 @@
+[gd_resource type="ShaderMaterial" format=3 uid="uid://cl5dhp2v6sm78"]
+
+[ext_resource type="Shader" uid="uid://by2jc0pr2woh1" path="res://shaders/driver_suit.gdshader" id="1_po6ws"]
+[ext_resource type="Texture2D" uid="uid://ivmd52q2yfc4" path="res://assets/textures/driver_suit/suit_albedo.png" id="2_k3khi"]
+[ext_resource type="Texture2D" uid="uid://dy7cue1tffibi" path="res://assets/textures/driver_suit/suit_weave_normal.png" id="3_x3vor"]
+[ext_resource type="Texture2D" uid="uid://cetty4irk147c" path="res://assets/textures/driver_suit/suit_mask.png" id="4_6u6pi"]
+[ext_resource type="Texture2D" uid="uid://440ymmlya16k" path="res://assets/textures/driver_suit/suit_normal.png" id="5_72vo3"]
+[ext_resource type="Texture2D" uid="uid://dq7o1ctfhquvn" path="res://assets/textures/driver_suit/suit_orm.png" id="6_43jmd"]
+
+[resource]
+resource_name = "mat_driver_suit"
+render_priority = 0
+shader = ExtResource("1_po6ws")
+shader_parameter/albedo_tex = ExtResource("2_k3khi")
+shader_parameter/normal_tex = ExtResource("5_72vo3")
+shader_parameter/orm_tex = ExtResource("6_43jmd")
+shader_parameter/mask_tex = ExtResource("4_6u6pi")
+shader_parameter/detail_normal_tex = ExtResource("3_x3vor")
+shader_parameter/normal_strength = null
+shader_parameter/detail_strength = 0.5
+shader_parameter/detail_scale = null
+shader_parameter/rim_strength = 0.15
+shader_parameter/rim_tint = null
+shader_parameter/rim_roughness = 0.6
+shader_parameter/main_ref = null
+shader_parameter/line_ref = null
+shader_parameter/main_c = null
+shader_parameter/line_c = null

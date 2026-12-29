@@ -23,6 +23,7 @@ var hf: Dictionary
 var _hb: Array = [[], []]          # bone index, parent, rest offset, open angle
 var suit: MeshInstance3D
 var collar: Node3D
+var brace: MeshInstance3D
 var helmet: Node3D
 var electric: Node3D
 var stroke: Node3D
@@ -204,12 +205,16 @@ func _skin(n: MeshInstance3D, part: int) -> void:
 	m.set_shader_parameter("main_c", Color("#1868de"))
 	m.set_shader_parameter("light_c", Color("#dcdcd6"))
 	m.set_shader_parameter("line_c", Color("#e8e41e"))
+	_wear(n, m)
+
+## Team colours reach every material in `suits`.
+func _wear(n: MeshInstance3D, m: ShaderMaterial) -> void:
 	n.material_override = m
 	suits.append(m)
 	n.custom_aabb = AABB(Vector3(-1.2, -1, -1.2), Vector3(2.4, 2.4, 2.4))
 
 func _driver() -> void:
-	var src: Node = load("res://assets/driver.glb").instantiate()
+	var src: Node = load("res://assets/models/driver_rigged.glb").instantiate()
 	var take := func(n: String, to: Node3D) -> Node3D:
 		var q: Node3D = src.find_child(n, true, false)
 		q.get_parent().remove_child(q)
@@ -217,8 +222,9 @@ func _driver() -> void:
 		to.add_child(q)
 		return q
 	suit = src.find_child("Suit", true, false)
-	_skin(suit, 0)
-	var parts := {"GloveL": 1, "GloveR": 1, "Helmet": 2, "Collar": 3, "Boot": 4}
+	_wear(suit, load("res://materials/mat_driver_suit.tres").duplicate())
+	brace = src.find_child("NeckBrace", true, false)
+	var parts := {"GloveL": 1, "GloveR": 1, "Helmet": 2, "Collar": 3, "Boot": 4, "NeckBrace": 5}
 	for n in parts:
 		_skin(src.find_child(n, true, false), parts[n])
 		if parts[n] == 1:
@@ -371,6 +377,7 @@ func set_shadows(on: bool) -> void:
 func first_person(on: bool) -> void:
 	helmet.visible = not on
 	collar.visible = not on
+	brace.visible = not on
 
 ## Lets the driver's body follow a kart. One way: nothing goes back.
 func follow(kart: Node3D) -> void:

@@ -1,8 +1,8 @@
 shader_type spatial;
 render_mode cull_disabled;
-// Suit, gloves, helmet, collar and boots. The mesh carries distances to each panel edge, in
+// Gloves, helmet, collar, boots and neck brace; the suit has driver_suit.gdshader. The mesh carries distances to each panel edge, in
 // centimetres, so seams and stripes stay sharp close up without a texture.
-uniform int part = 0;
+uniform int part = 1;
 uniform sampler2D print_t : filter_linear_mipmap, repeat_disable;
 uniform float hand = 1.0;                 // 1 right, -1 left
 uniform sampler2D cloth_n : hint_normal, filter_linear_mipmap, repeat_enable;
@@ -19,18 +19,7 @@ void fragment() {
 	vec3 c = base;
 	float r = 0.82;
 	float m = 0.0;
-	if (part == 0) {
-		c = mix(c, main_c, on(f.x));
-		c = mix(c, line_c, band(f.x + 0.35, 0.22));
-		c = mix(c, light_c, on(f.y));
-		c = mix(c, base, band(f.y, 0.16));
-		c = mix(c, base * 1.6, on(f.z));
-		c = mix(c, line_c, band(f.z, 0.10) * 0.0);
-		c = mix(c, base * 1.7, on(f.w));
-		// Quilting on the dark panels and a double stitch beside each seam.
-		c *= 1.0 - 0.22 * on(-f.w - 0.2) * band(f.x - 0.75, 0.05) * step(0.5, fract(op.y * 90.0));
-		r = 0.74;
-	} else if (part == 1) {
+	if (part == 1) {
 		// Navy back, pale inner cuff, striped web, white piping on the thumb-edge seam, red hem.
 		vec3 navy = vec3(0.016, 0.030, 0.115);
 		vec3 pale = vec3(0.60, 0.60, 0.70);
@@ -67,6 +56,14 @@ void fragment() {
 	} else if (part == 3) {
 		c = base * 1.3;
 		r = 0.93;
+	} else if (part == 5) {
+		// Foam roll in a knit cover: a seam round the outside, stitched, and bound ends.
+		float seam_d = f.z - 0.0;
+		c = base * 1.55 * (0.94 + 0.06 * sin(f.x * 25.0) * sin(f.y * 25.0));
+		c = mix(c, line_c, band(seam_d, 0.13));
+		c = mix(c, light_c * 0.8, band(abs(seam_d) - 0.42, 0.05) * step(0.4, fract(f.x * 1.9)));
+		c = mix(c, main_c, on(1.6 - f.w));
+		r = 0.88;
 	} else {
 		c = base * 1.2;
 		c = mix(c, main_c, on(f.y) * step(-3.0, f.x * -1.0 + 0.0));

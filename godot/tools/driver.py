@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Sculpts the driver. The body is one solid built from muscle and bone volumes, already sitting in
 the driving position, so the skeleton only ever has to move it a little and nothing collapses at
-the shoulders, elbows or hips. Hands are modelled closed round the rim. Output: assets/driver.glb
+the shoulders, elbows or hips. Hands are modelled closed round the rim. Output: tools/source/driver_sculpt.glb,
+which tools/fix_driver_anatomy.py finishes in Blender as assets/models/driver_rigged.glb.
 Body space: x forward, y up, z to the driver's right. Order: node tools/kart.mjs, godot -s tools/rest_pose.gd, python3 tools/driver.py"""
 import json, os, struct
 import numpy as np
 from skimage import measure
 from scipy import ndimage as nd
 A = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'assets') + '/'
+SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'source', 'driver_sculpt.glb')
 fit = json.load(open(A + 'driver_fit.json')); B = {b['name']: b for b in fit['bones']}
 V = lambda *a: np.array(a, np.float64)
 def rot(q):
@@ -234,4 +236,4 @@ for sd, k in ((1, 'R'), (-1, 'L')):
     add('Glove' + k, h_['v'] * m_, h_['n'] * m_, ht if sd > 0 else ht[:, ::-1], h_['F'], 'glove', len(gl['skins']) - 1, root_, h_['W'], {'Tendon': h_['M'] * m_})
 add('Helmet', gv, gn, gt, GF, 'helmet'); add('Collar', cv, cn, ct, np.full((len(cv), 4), -.2), 'collar'); add('Boot', bv, bn, bt, BF, 'boot')
 while len(buf) % 4: buf.append(0)
-gl['buffers'][0]['byteLength'] = len(buf); js = json.dumps(gl).encode(); js += b' ' * (-len(js) % 4); open(A + 'driver.glb', 'wb').write(struct.pack('<III', 0x46546c67, 2, 28 + len(js) + len(buf)) + struct.pack('<II', len(js), 0x4e4f534a) + js + struct.pack('<II', len(buf), 0x4e4942) + bytes(buf)); print('weights, worst sum error %.1e' % abs(ww.sum(1) - 1).max(), 'bytes', len(buf))
+gl['buffers'][0]['byteLength'] = len(buf); js = json.dumps(gl).encode(); js += b' ' * (-len(js) % 4); open(SRC, 'wb').write(struct.pack('<III', 0x46546c67, 2, 28 + len(js) + len(buf)) + struct.pack('<II', len(js), 0x4e4f534a) + js + struct.pack('<II', len(buf), 0x4e4942) + bytes(buf)); print('weights, worst sum error %.1e' % abs(ww.sum(1) - 1).max(), 'bytes', len(buf))

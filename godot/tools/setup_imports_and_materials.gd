@@ -10,6 +10,7 @@ extends EditorScript
 
 const TEXTURES := "res://assets/textures"
 const MATERIALS := "res://materials"
+const SUIT := TEXTURES + "/driver_suit/suit_%s.png"
 const SIZE_LIMITS := {"desktop": 4096, "mobile": 2048, "web": 1024}
 const VRAM_COMPRESSED := 2
 
@@ -102,6 +103,23 @@ func _make_materials() -> void:
 
 	_save(_pbr_material("kart_tire", 1.0, 1.0), "mat_kart_tire")
 	_save(_pbr_material("galvanized_steel", 1.0, 1.0), "mat_galvanized_steel")
+	_save(_suit_material(), "mat_driver_suit")
+
+
+## The driver's suit, from tools/make_suit_textures.py. KartView gives each kart a copy in its colours.
+func _suit_material() -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = load("res://shaders/driver_suit.gdshader")
+	for slot: Array in [["albedo_tex", "albedo"], ["normal_tex", "normal"], ["orm_tex", "orm"], ["mask_tex", "mask"], ["detail_normal_tex", "weave_normal"]]:
+		var path: String = SUIT % slot[1]
+		if not ResourceLoader.exists(path):
+			_fail("%s is not imported, run tools/make_suit_textures.py and godot --import first" % path)
+			return material
+		material.set_shader_parameter(slot[0], load(path))
+	material.set_shader_parameter("rim_strength", 0.15)
+	material.set_shader_parameter("rim_roughness", 0.6)
+	material.set_shader_parameter("detail_strength", 0.5)
+	return material
 
 
 func _texture(material: String, kind: String) -> Texture2D:
