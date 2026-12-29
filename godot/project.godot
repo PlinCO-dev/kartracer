@@ -20,7 +20,20 @@ pointing/emulate_mouse_from_touch=false
 sensors/enable_accelerometer=true
 
 [physics]
-common/max_physics_steps_per_frame=2
+3d/physics_engine="Jolt Physics"
+common/physics_ticks_per_second=240
+common/max_physics_steps_per_frame=12
+common/physics_jitter_fix=0.0
+jolt_physics_3d/simulation/velocity_steps=10
+jolt_physics_3d/simulation/position_steps=4
+jolt_physics_3d/simulation/penetration_slop=0.003
+jolt_physics_3d/simulation/speculative_contact_distance=0.01
+
+[layer_names]
+3d_physics/layer_1="Track surface"
+3d_physics/layer_2="Karts"
+3d_physics/layer_3="Primary barriers"
+3d_physics/layer_4="Secondary obstacles"
 
 [rendering]
 renderer/rendering_method="gl_compatibility"

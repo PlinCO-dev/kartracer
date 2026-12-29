@@ -1,11 +1,16 @@
 extends Node3D
-## Runs a driving session: input, physics, camera, laps, sound and screens.
+## Runs a heat: input, rivals, physics, camera, laps, sound and screens.
 
 enum Cam { EYES, CHASE, TOP }
 var track: TrackData
 var hall := Hall.new()
-var solver := KartPhysicsSolver.new()
-var view := KartView.new()
+var world := BarrierWorld.new()
+var flex := BarrierFlexManager.new()
+var racers: Array[Racer] = []
+var me: Racer                       # the player
+var solver: KartPhysicsSolver       # and their kart
+var view: KartView
+var best_of := [0.0, 0.0, 0.0]
 var input := KartInputProvider.new()
 var audio := KartAudio.new()
 var bot := BotDriver.new()
@@ -20,9 +25,6 @@ var playing := false
 var started := false
 var demo := true
 var kart_i := 0
-var lap := 0.0
-var _prev_i := 0
-var _far := 0
 var _cam_yaw := 0.0
 var _cam_pos := Vector3.ZERO
 var _shake := 0.0
@@ -42,13 +44,18 @@ func _ready() -> void:
 	track = TrackData.load_file("res://assets/home12.json")
 	add_child(hall)
 	hall.build(track)
+	add_child(world)
+	world.build(track, hall)
+	hall.barriers()
+	flex.materials = hall.dents
+	add_child(flex)
 	_light()
 	add_child(input)
 	add_child(audio)
-	solver.setup(KartSpecs.all()[0], track)
+	me = _racer(0)
+	solver = me.body.solver
+	view = me.view
 	_grid()
-	add_child(view)
-	view.build(0)
 	cam.fov = 78
 	cam.near = 0.04
 	cam.far = 160
@@ -79,6 +86,7 @@ func _ready() -> void:
 	if _args.has("play"):
 		menu.opt.kart = int(_args.get("kart", "0"))
 		menu.opt.floor = int(_args.get("floor", "0"))
+		menu.opt.rivals = int(_args.get("rivals", str(menu.opt.rivals)))
 		_go()
 		_count = 0.0
 		if _args.has("cam"):
@@ -171,8 +179,9 @@ func _feel(ds: float, dg: float, dp: float) -> void:
 	for q in FEEL:
 		feel[q] = clampf(feel[q], FEEL[q][0], FEEL[q][1])
 		_feel_l[q].text = "%s %s%%" % [q.capitalize(), String.num(feel[q], 1).trim_suffix(".0")]
-	solver.set_feel(feel.steering, feel.grip)
-	solver.set_power(feel.power)
+	for q in racers:
+		q.body.solver.set_feel(feel.steering, feel.grip)
+		q.body.solver.set_power(feel.power)
 	menu.show_tier(feel)
 	if ds == 0 and dg == 0 and dp == 0:
 		return
@@ -219,10 +228,9 @@ func _apply() -> void:
 
 func _go() -> void:
 	_apply()
-	if not started or menu.opt.kart != kart_i:
+	if not started or menu.opt.kart != kart_i or rivals() != racers.size() - 1:
 		kart_i = menu.opt.kart
-		solver.setup(KartSpecs.all()[kart_i], track)
-		view.set_kind(solver._kind)
+		_field()
 		demo = false
 		_reset()
 		_camera(Cam.EYES if not started else mode)
@@ -234,16 +242,47 @@ func _pause() -> void:
 	playing = false
 	_screens()
 
+func rivals() -> int:
+	return [0, 3, 5, 9][menu.opt.rivals]
+
+func _racer(n: int) -> Racer:
+	var q := Racer.new()
+	add_child(q)
+	q.setup(n, track, kart_i)
+	q.body.barrier_impact.connect(flex.on_barrier_impact)
+	racers.append(q)
+	return q
+
+## Everyone on the same kind of kart, with the same grip and power as the player.
+func _field() -> void:
+	while racers.size() > rivals() + 1:
+		var q: Racer = racers.pop_back()
+		q.queue_free()
+	while racers.size() < rivals() + 1:
+		_racer(racers.size())
+	for q in racers:
+		q.body.setup(KartSpecs.all()[kart_i], track)
+		q.view.set_kind(kart_i)
+		if q.ai:
+			q.ai.field = racers
+	_feel(0, 0, 0)
+
 func _grid() -> void:
-	var i := track.n - 12
-	solver.place(track.x[i], track.y[i], track.heading(i))
-	_prev_i = i
-	_far = 0
+	# The player starts at the back of the front half: someone to chase and someone behind.
+	var slot := racers.size() / 2
+	var n := 0
+	for q in racers:
+		if q == me:
+			continue
+		if n == slot: n += 1
+		q.grid(n)
+		n += 1
+	me.grid(slot)
 
 func _reset() -> void:
 	_grid()
-	lap = 0.0
-	hud.lap_n = 1
+	world.reset()
+	best_of = [0.0, 0.0, 0.0]
 	_count = 3.0
 	demo = false
 	_cam_yaw = solver.yaw
@@ -252,9 +291,7 @@ func _reset() -> void:
 func _rescue() -> void:
 	if _count > 0.0 or not started:
 		return
-	var i := solver.track_i
-	solver.place(track.line_x(i), track.line_y(i), track.heading(i))
-	_far = -track.n
+	me.rescue()
 	_cam_yaw = solver.yaw
 
 func _camera(m: int) -> void:
@@ -271,15 +308,34 @@ func _look() -> float:
 	var a := atan2(track.line_y(j) - solver.py, track.line_x(j) - solver.px) - solver.yaw
 	return clampf(wrapf(a, -PI, PI), -0.9, 0.9)
 
+## Rivals think sixty times a second, on the physics clock, so a slow screen does not slow their wits.
+func _physics_process(_dt: float) -> void:
+	if Engine.get_physics_frames() % 4:
+		return
+	var h := 4.0 / KartPhysicsSolver.HZ
+	var go := _count <= 0.0
+	if demo or not started:
+		bot.drive(solver, track)
+		solver.steer = bot.steer
+		solver.throttle = bot.throttle
+		solver.brake = bot.brake
+	for q in racers:
+		q.body.hold = not go and started and not demo
+		if q.ai and go:
+			q.ai.think(h)
+			q.body.solver.steer = q.ai.steer
+			q.body.solver.throttle = q.ai.throttle
+			q.body.solver.brake = q.ai.brake
+		if go or demo:
+			q.tick(h, best_of)
+
 func _process(dt: float) -> void:
 	_clock += dt
-	if playing or not started:
-		if demo or not started:
-			bot.drive(solver, track)
-			solver.steer = bot.steer
-			solver.throttle = bot.throttle
-			solver.brake = bot.brake
-		else:
+	var run := playing or not started
+	PhysicsServer3D.set_active(run)
+	set_physics_process(run)
+	if run:
+		if not demo and started:
 			input.update(dt, solver)
 			solver.steer = input.steer
 			solver.throttle = input.throttle
@@ -294,38 +350,20 @@ func _process(dt: float) -> void:
 			solver.throttle = 0.0 if solver._kind == KartSpecs.ELECTRIC else input.throttle * 0.2
 		else:
 			hud.note = ""
-		solver.advance(dt)
-		_laps(dt)
-	view.pose(solver, dt, _look())
+	for q in racers:
+		q.pose(dt, cam.position, _look() if q == me else 0.0)
 	audio.update(solver, playing)
 	_shake = maxf(_shake * exp(-dt * 7.0), clampf(solver.hit / 6.0, 0.0, 1.0))
 	solver.hit = 0.0
 	hud.demo = demo and playing
-	hud.lap = lap
-	view.set_dash(int(round(solver.speed() * 3.6)), Hud.time_text(lap), int(solver.rpm()))
+	hud.lap = me.lap
+	hud.last = me.last
+	hud.best = me.best
+	hud.lap_n = maxi(1, me.laps + 1)
+	view.set_dash(int(round(solver.speed() * 3.6)), Hud.time_text(me.lap), int(solver.rpm()))
 	_move_camera(dt)
 	if _args.has("probe") and OS.has_feature("web"):
-		JavaScriptBridge.get_interface("window").set("kartJson", JSON.stringify({"v": solver.u, "steer": solver.steer, "wheel": rad_to_deg(solver.wheel_a), "thr": solver.throttle, "brk": solver.brake, "load": Array(solver.load), "slip": Array(solver.slip_raw), "src": input.source, "touch": input.touch_ui, "playing": playing, "steering": solver.steering_pct, "grip": solver.grip_pct, "power": solver.power_pct, "count": _count, "fps": Engine.get_frames_per_second(), "cpu": Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, "rpm": solver.rpm(), "regrips": view.rig.regrips}))
-
-func _laps(dt: float) -> void:
-	if _count > 0.0 and not demo:
-		return
-	lap += minf(dt, 0.05)
-	var i := solver.track_i
-	var d := i - _prev_i
-	if d < -track.n / 2: d += track.n
-	if d > track.n / 2: d -= track.n
-	_far += d
-	# Crossing the line forwards after covering the whole lap.
-	if _prev_i > track.n * 0.8 and i < track.n * 0.2:
-		if _far >= track.n * 0.95:
-			hud.last = lap
-			if hud.best == 0.0 or lap < hud.best:
-				hud.best = lap
-			hud.lap_n += 1
-		lap = 0.0
-		_far = 0
-	_prev_i = i
+		JavaScriptBridge.get_interface("window").set("kartJson", JSON.stringify({"v": solver.u, "steer": solver.steer, "wheel": rad_to_deg(solver.wheel_a), "thr": solver.throttle, "brk": solver.brake, "load": Array(solver.load), "slip": Array(solver.slip_raw), "src": input.source, "touch": input.touch_ui, "playing": playing, "steering": solver.steering_pct, "grip": solver.grip_pct, "power": solver.power_pct, "count": _count, "fps": Engine.get_frames_per_second(), "cpu": Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, "phys": Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, "karts": racers.size(), "at": racers.map(func(q): return snappedf(q.progress(), 0.1)), "rpm": solver.rpm(), "regrips": view.rig.regrips}))
 
 func _move_camera(dt: float) -> void:
 	var p := view.position

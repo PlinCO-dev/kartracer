@@ -119,12 +119,12 @@ poly, line, text = reg(0, 1024, 2048, 512); poly([(0, 0), (1, 0), (1, 1), (0, 1)
 text('KARTRACER', (.5, .30), 88, WH, 180, False); d.rectangle([0, 1024, 2048, 1024 + 60], fill=BK)
 # pod face: u from the back to the front, v from the bottom up
 poly, line, text = reg(1024, 0, 1024, 512); poly([(0, 0), (1, 0), (1, 1), (0, 1)], BK); poly([(0, .05), (.34, .05), (.27, .66), (0, .74)], BL); poly([(.42, .1), (.95, .1), (.95, .45), (.5, .55)], 'carbon'); line([(0, .80), (.30, .70), (.38, .02)], YE, 11); line([(.30, .70), (.96, .60)], YE, 9); line([(.42, .12), (.98, .10)], YE, 8); poly([(.0, .86), (.6, .80), (.98, .84), (.98, .88), (0, .95)], YE)
-text('51', (.17, .38), 210, WH, 180, True); text('KARTRACER', (.68, .32), 84, WH, 180, True)
+text('KARTRACER', (.68, .32), 84, WH, 180, True)
 # the other side, so that lettering reads properly on both: u from the back to the front, v from the bottom up
 poly, line, text = reg(1024, 1536, 1024, 512); poly([(0, 0), (1, 0), (1, 1), (0, 1)], BK); poly([(0, .05), (.34, .05), (.27, .66), (0, .74)], BL); poly([(.42, .1), (.95, .1), (.95, .45), (.5, .55)], 'carbon'); line([(0, .80), (.30, .70), (.38, .02)], YE, 11); line([(.30, .70), (.96, .60)], YE, 9); line([(.42, .12), (.98, .10)], YE, 8); poly([(.0, .86), (.6, .80), (.98, .84), (.98, .88), (0, .95)], YE)
-text('51', (.17, .38), 210, WH, 180); text('KARTRACER', (.68, .32), 84, WH, 180)
+text('KARTRACER', (.68, .32), 84, WH, 180)
 # rear plate, battery lid, plain swatch
-poly, line, text = reg(1024, 512, 512, 512); poly([(0, 0), (1, 0), (1, 1), (0, 1)], BL); poly([(0, .84), (1, .84), (1, 1), (0, 1)], YE); text('51', (.5, .46), 250, WH, 180)
+poly, line, text = reg(1024, 512, 512, 512); poly([(0, 0), (1, 0), (1, 1), (0, 1)], BL); poly([(0, .84), (1, .84), (1, 1), (0, 1)], YE)
 poly, line, text = reg(1536, 512, 512, 512); poly([(0, 0), (1, 0), (1, 1), (0, 1)], BK); poly([(0, .78), (1, .78), (1, 1), (0, 1)], BL); line([(.05, .7), (.3, .62), (.95, .72)], YE, 8); text('SWITCH OFF', (.5, .30), 62, WH, 0); text('BEFORE SWAP', (.5, .42), 54, YE, 0)
 poly, line, text = reg(900, 1900, 124, 148); poly([(0, 0), (1, 0), (1, 1), (0, 1)], (235, 235, 230)); lv.save(A + 'livery.png')
 # Glove prints: race number for the back of the hand, monogram for the cuff. White on black, used as a mask.

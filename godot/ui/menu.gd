@@ -4,7 +4,7 @@ extends Control
 
 signal go
 signal tier(name: String)
-var opt := {"kart": 0, "floor": 0, "wheel": 0, "help": true, "line": false, "tilt": false, "sound": true}
+var opt := {"kart": 0, "floor": 0, "wheel": 0, "rivals": 2, "help": true, "line": false, "tilt": false, "sound": true}
 var _panel: PanelContainer
 var _btns := {}
 var _go: Button
@@ -62,6 +62,8 @@ func _choice(box: VBoxContainer, key: String, labels: Array) -> void:
 		_btns[key].append(b)
 
 func _ready() -> void:
+	if DisplayServer.is_touchscreen_available():
+		opt.rivals = 1                     # a lighter field for phones; more can be picked
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var shade := ColorRect.new()
 	shade.color = Color(0.03, 0.03, 0.04, 0.35)
@@ -84,6 +86,7 @@ func _ready() -> void:
 	_note = _label("", 18, Color(1, 1, 1, 0.75))
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_note)
+	_choice(v, "rivals", ["Alone", "3 rivals", "5 rivals", "9 rivals"])
 	_choice(v, "floor", ["Sealed concrete", "Grippy asphalt"])
 	_choice(v, "wheel", ["Round-top wheel", "Flat-top wheel"])
 	var h := GridContainer.new()
@@ -129,7 +132,7 @@ func show_tier(feel: Dictionary) -> void:
 		_paint(_tiers[n], on)
 
 func refresh() -> void:
-	for k in ["kart", "floor", "wheel"]:
+	for k in ["kart", "rivals", "floor", "wheel"]:
 		for i in _btns[k].size():
 			_paint(_btns[k][i], opt[k] == i)
 	for k in ["help", "line", "tilt", "sound"]:

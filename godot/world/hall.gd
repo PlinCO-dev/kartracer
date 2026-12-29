@@ -9,6 +9,8 @@ var track: TrackData
 var info: Dictionary
 var floor_mat: ShaderMaterial
 var line_mesh: MeshInstance3D
+var dents: Array[ShaderMaterial] = []   # materials that show dents
+var loose := {}                 # blocks that are bodies of their own
 var roof := Node3D.new()        # hidden from the top-down camera
 var _rect := Vector4()
 
@@ -19,7 +21,6 @@ func build(t: TrackData) -> void:
 	_rect = Vector4(r[0], r[1], r[2], r[3])
 	add_child(roof)
 	_floor()
-	_barriers()
 	_kerbs()
 	_shell()
 	_start()
@@ -98,10 +99,13 @@ func _floor() -> void:
 	p.size = Vector2(_rect.z, _rect.w)
 	_mesh(p, floor_mat, Vector3(_rect.x + _rect.z / 2, 0, _rect.y + _rect.w / 2))
 
-func _barriers() -> void:
+## Drawn after BarrierWorld has taken out the blocks that move.
+func barriers() -> void:
 	var lists: Array = [[], [], [], []]
 	var n := 0
 	for b in info.blocks:
+		if loose.has(b):
+			continue
 		var bs := Basis(Vector3.UP, -b[2]).scaled_local(Vector3(b[3], 1, 1))
 		var k := int(b[4])
 		n += 1
@@ -112,7 +116,7 @@ func _barriers() -> void:
 	for k in 4:
 		var a: Array[Transform3D] = []
 		a.assign(lists[k])
-		_many(unit, block_mat(k), a)
+		_many(unit, block_mat(k, true), a)
 	# Worn kart slicks stand behind the blocks; tractor tyres lie round the columns.
 	var ty: Array[Transform3D] = []
 	for q in info.tyres:
@@ -127,11 +131,16 @@ static var _block: ArrayMesh
 var _block_mats := {}
 
 ## 0 yellow, 1 black, 2 red, 3 yellow with a dark panel.
-func block_mat(k: int) -> ShaderMaterial:
-	if not _block_mats.has(k):
+## flex: the version whose vertices dent.
+func block_mat(k: int, flex := false) -> ShaderMaterial:
+	var key := k + (10 if flex else 0)
+	if not _block_mats.has(key):
 		var tex: Texture2D = load("res://assets/barrier-%s.jpg" % ["yellow", "black", "yellow", "panel"][k])
-		_block_mats[k] = solid(Color(1, 0.16, 0.12) if k == 2 else Color.WHITE, tex, 0.8 if k == 1 else 0.65)
-	return _block_mats[k]
+		_block_mats[key] = solid(Color(1, 0.16, 0.12) if k == 2 else Color.WHITE, tex, 0.8 if k == 1 else 0.65)
+		if flex:
+			_block_mats[key].shader = load("res://shaders/barrier_flex.gdshader")
+			dents.append(_block_mats[key])
+	return _block_mats[key]
 
 ## One moulded HDPE unit, a metre long: sides that lean in, a softened lip, and a top whose rounded tongue
 ## laps over the next block. A raised badge with a hand hole sits in the middle.

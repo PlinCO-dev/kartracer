@@ -12,8 +12,9 @@ func drive(k: KartPhysicsSolver, t: TrackData) -> void:
 	var sp := maxf(k.u, 0.5)
 	var look := i + int((1.7 + sp * 0.20) / t.ds)
 	look %= t.n
-	var dx := t.line_x(look) - k.px
-	var dy := t.line_y(look) - k.py
+	var o := _off(t, look)
+	var dx := t.x[look] - t.ty[look] * o - k.px
+	var dy := t.y[look] + t.tx[look] * o - k.py
 	var c := cos(k.yaw)
 	var s := sin(k.yaw)
 	var f := dx * c + dy * s
@@ -38,3 +39,7 @@ func drive(k: KartPhysicsSolver, t: TrackData) -> void:
 	throttle *= clampf(1.35 - absf(k.slip[2] + k.slip[3]) * 0.22, 0.25, 1.0)
 	if k.locked:
 		brake *= 0.4
+
+## Where to aim, metres right of the centreline.
+func _off(t: TrackData, i: int) -> float:
+	return t.line_o[i]

@@ -39,6 +39,11 @@ var _phase := 0.0
 var _t := 0.0
 
 static var _mats := {}
+var paint := ShaderMaterial.new()
+var suits: Array[ShaderMaterial] = []
+var plates: Array[Label3D] = []
+var ghost := false
+static var _ghost_mat: ShaderMaterial
 
 static func mat(n: String) -> StandardMaterial3D:
 	if _mats.has(n):
@@ -72,13 +77,15 @@ func _dress(n: Node) -> void:
 	if n is MeshInstance3D:
 		for i in n.mesh.get_surface_count():
 			var o: Material = n.mesh.surface_get_material(i)
-			n.set_surface_override_material(i, mat(o.resource_name))
+			n.set_surface_override_material(i, paint if o.resource_name == "paint" else mat(o.resource_name))
 	for c in n.get_children():
 		_dress(c)
 
 func build(kind: int) -> void:
 	fit = JSON.parse_string(FileAccess.get_file_as_string("res://assets/driver_fit.json"))
 	eye = DriverRig._v(fit.eye)
+	paint.shader = load("res://shaders/paint.gdshader")
+	paint.set_shader_parameter("livery", load("res://assets/livery.png"))
 	add_child(body)
 	var seat := Node3D.new()
 	seat.name = "SeatMountPoint"
@@ -156,6 +163,19 @@ func build(kind: int) -> void:
 		wheels.append(w)
 	_driver()
 	src.queue_free()
+	# Race number on both pods and the rear plate.
+	for q in [[Vector3(-0.21, 0.165, 0.667), 0.0, 230], [Vector3(-0.21, 0.165, -0.667), PI, 230], [Vector3(-0.906, 0.155, 0.0), -PI / 2, 250]]:
+		var l := Label3D.new()
+		l.font = load("res://assets/saira-condensed-latin-900-normal.woff2")
+		l.font_size = q[2]
+		l.pixel_size = 0.00056
+		l.outline_size = 0
+		l.modulate = Color(0.86, 0.86, 0.84)
+		l.position = q[0]
+		l.rotation.y = q[1]
+		body.add_child(l)
+		plates.append(l)
+	set_team(Color(0.094, 0.408, 0.871), Color(0.91, 0.894, 0.118), 51)
 	var sh := PlaneMesh.new()
 	sh.size = Vector2(2.4 * 256 / 192.0 * 1.0, 2.4)
 	var s := MeshInstance3D.new()
@@ -183,6 +203,7 @@ func _skin(n: MeshInstance3D, part: int) -> void:
 	m.set_shader_parameter("light_c", Color("#dcdcd6"))
 	m.set_shader_parameter("line_c", Color("#e8e41e"))
 	n.material_override = m
+	suits.append(m)
 	n.custom_aabb = AABB(Vector3(-1.2, -1, -1.2), Vector3(2.4, 2.4, 2.4))
 
 func _driver() -> void:
@@ -283,6 +304,46 @@ func _fingers(k: int) -> void:
 func set_kind(kind: int) -> void:
 	electric.visible = kind == KartSpecs.ELECTRIC
 	stroke.visible = kind == KartSpecs.TWO_STROKE
+
+func set_team(main: Color, line: Color, number: int) -> void:
+	paint.set_shader_parameter("main_c", main)
+	paint.set_shader_parameter("line_c", line)
+	for m in suits:
+		m.set_shader_parameter("main_c", main)
+		m.set_shader_parameter("line_c", line)
+	for l in plates:
+		l.text = str(number)
+
+## See-through with a cyan edge while the race director has taken the kart out of contact.
+func set_ghost(on: bool) -> void:
+	if on == ghost:
+		return
+	ghost = on
+	if _ghost_mat == null:
+		_ghost_mat = ShaderMaterial.new()
+		_ghost_mat.shader = load("res://shaders/ghost.gdshader")
+	for m: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		if on:
+			m.set_meta("solid", m.material_override)
+			m.material_override = _ghost_mat
+		elif m.has_meta("solid"):
+			m.material_override = m.get_meta("solid")
+			m.remove_meta("solid")
+	for l in plates:
+		l.visible = not on
+
+## Cheap version for karts well away from the camera: body and wheels, driver as last posed.
+func pose_far(k: KartPhysicsSolver) -> void:
+	var a := k.alpha
+	position = Vector3(lerpf(k.o_px, k.px, a), 0, lerpf(k.o_py, k.py, a))
+	rotation.y = -lerp_angle(k.o_yaw, k.yaw, a)
+	body.rotation = Vector3(k.roll_f * 0.36 + k.roll_r * 0.64, 0, -k.pitch)
+	for i in 4:
+		if i < 2:
+			hubs[i].rotation.y = -k.angle[i]
+		wheels[i].rotation.z = -k.spin[i]
+	_linkage(k.wheel_a)
+	spin.rotation.z = -k.wheel_a
 
 func set_shadows(on: bool) -> void:
 	for m in find_children("*", "MeshInstance3D", true, false):

@@ -158,6 +158,7 @@ var track: TrackData
 var use_flex := true     # switches used by the tests
 var use_jacking := true
 var use_heat := true
+var own_walls := true    # false when the engine's physics handles contact (KartContactSolver)
 
 # Constants copied out of the spec so that stepping never touches a Dictionary.
 var _m := 0.0
@@ -649,6 +650,8 @@ func _drive(rear_x: float, rear_k: float) -> void:
 func _barriers() -> void:
 	track_i = track.follow(px, py, track_i)
 	track_n = track.offset(px, py, track_i)
+	if not own_walls:
+		return
 	rub = 0.0
 	if absf(track_n) < track.wall - 1.3:
 		return
@@ -701,6 +704,21 @@ func _barriers() -> void:
 		if absf(off) < 1.25 and off * track_n > 0.0:
 			r -= off * 70.0 * H * maxf(clampf(u / 6.0, 0.0, 1.0), 0.3 * maxf(throttle, 0.0))
 		_jolt = clampf(_jolt + iz * 0.4, -14.0, 14.0)
+
+## Contact settled by the engine. closing and slide in m/s, spin is the yaw rate the blow added.
+## Along a wall the long smooth bumper soaks up swing and lays a glancing kart parallel to it.
+func struck(closing: float, slide: float, spin: float, wall: bool) -> void:
+	_touch = 0.12
+	hit = maxf(hit, closing)
+	_jolt = clampf(_jolt + spin * _izz * 0.4, -14.0, 14.0)
+	if not wall:
+		return
+	rub = maxf(rub, slide)
+	r -= r * minf(1.0, 16.0 * H)
+	if track:
+		var off := wrapf(yaw - track.heading(track_i), -PI, PI)
+		if absf(off) < 1.25 and off * track_n > 0.0:
+			r -= off * 70.0 * H * maxf(clampf(u / 6.0, 0.0, 1.0), 0.3 * maxf(throttle, 0.0))
 
 ## Total kinetic energy, for the tests.
 func energy() -> float:
