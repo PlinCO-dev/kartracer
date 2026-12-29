@@ -16,8 +16,7 @@ var native: NativeKartAudio
 func _ready() -> void:
 	data.resize(SIZE)
 	if OS.has_feature("web"):
-		JavaScriptBridge.eval(FileAccess.get_file_as_string("res://audio/graph.js"), true)
-		web = JavaScriptBridge.get_interface("KartAudio")
+		web = JavaScriptBridge.get_interface("KartAudio")   # graph.js, loaded by the page
 	else:
 		native = NativeKartAudio.new()
 		add_child(native)

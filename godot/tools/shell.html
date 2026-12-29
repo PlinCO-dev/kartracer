@@ -11,7 +11,7 @@ html,body{margin:0;height:100%;background:#101114;color:#f2f2ee;overflow:hidden;
 </style></head><body>
 <canvas id="canvas" tabindex="0"></canvas><div id="turn">Turn your phone sideways to drive</div>
 <div id="load"><b>Kartracer</b><div id="bar"><i></i></div><span id="msg">Loading</span></div>
-<script src="index.js"></script>
+<script src="graph.js"></script><script src="index.js"></script>
 <script>{
 // The engine is one 35 MB file, shipped in parts. Hand them to the engine as a single stream.
 const parts = $PARTS, total = $TOTAL, real = window.fetch.bind(window), bar = document.querySelector('#bar i'), msg = document.getElementById('msg'), box = document.getElementById('load'), canvas = document.getElementById('canvas');

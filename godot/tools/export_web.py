@@ -8,6 +8,7 @@ if bad: print('\n'.join(bad[:10]))
 P = lambda f: os.path.join(W, f)
 for f in os.listdir(W):
     if f not in ('index.js', 'index.wasm', 'index.pck', 'index.audio.worklet.js', 'index.audio.position.worklet.js'): os.remove(P(f))
+shutil.copy(os.path.join(R, 'audio', 'graph.js'), W)
 MAX, parts, total = 16 << 20, {}, 0
 for f in ('index.wasm', 'index.pck'):
     d = open(P(f), 'rb').read(); total += len(d); names = []

@@ -218,7 +218,7 @@ func _process(dt: float) -> void:
 	view.set_dash(int(round(solver.speed() * 3.6)), Hud.time_text(lap))
 	_move_camera(dt)
 	if _args.has("probe") and OS.has_feature("web"):
-		JavaScriptBridge.eval("window.kart=%s" % JSON.stringify({"v": solver.u, "steer": solver.steer, "wheel": rad_to_deg(solver.wheel_a), "thr": solver.throttle, "brk": solver.brake, "load": Array(solver.load), "slip": Array(solver.slip_raw), "src": input.source, "touch": input.touch_ui, "playing": playing, "count": _count, "fps": Engine.get_frames_per_second(), "cpu": Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, "rpm": solver.rpm(), "regrips": view.rig.regrips}))
+		JavaScriptBridge.get_interface("window").set("kartJson", JSON.stringify({"v": solver.u, "steer": solver.steer, "wheel": rad_to_deg(solver.wheel_a), "thr": solver.throttle, "brk": solver.brake, "load": Array(solver.load), "slip": Array(solver.slip_raw), "src": input.source, "touch": input.touch_ui, "playing": playing, "count": _count, "fps": Engine.get_frames_per_second(), "cpu": Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, "rpm": solver.rpm(), "regrips": view.rig.regrips}))
 
 func _laps(dt: float) -> void:
 	if _count > 0.0 and not demo:
