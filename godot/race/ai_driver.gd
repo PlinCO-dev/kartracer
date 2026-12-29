@@ -22,6 +22,10 @@ var nerve := 0.5
 var shift := 0.0                # metres off the racing line, to the right
 var boxed := false              # held up by someone
 var yellow := false             # inside a local yellow: 70 % throttle, no passing
+var let_by: Racer = null        # shown the passing flag for this one: hold the line, lift, and don't race it
+var stop_now := false           # red flag
+var pull_over := false          # black or mechanical flag
+var cool_down := false          # past the chequered flag
 var starting := false           # still in the grid lane
 var recovery: AiWallRecovery
 var _lane := 0.0
@@ -31,6 +35,8 @@ var _side := 0.0                # passing on this side, 0 when not passing
 var _mark: Racer = null         # the one being passed
 var _hold := 0.0                # seconds before it may try again
 var _react := 0.0
+var _edge := 0.0                # side it pulls over to
+var _over := 0.0                # seconds spent pulling over
 var _stuck := 0.0               # seconds spent on this pass
 var _clock := 0.0
 var _slip := 0.0                # seconds left of a mistake: off the power, others may come by
@@ -42,8 +48,15 @@ func know(title: String) -> void:
 	skill = d[1]
 	nerve = d[2]
 
+func free_to_race() -> void:
+	let_by = null
+	stop_now = false
+	pull_over = false
+	cool_down = false
+
 ## Called on the grid. The lane is kept until turn 1.
 func line_up(offset: float) -> void:
+	free_to_race()
 	starting = true
 	_lane = offset
 	_join = 0.0
@@ -109,6 +122,11 @@ func think(dt: float) -> void:
 		# A quicker rival has pulled out to pass, or I have just made a mistake: lift and let it go.
 		if o.ai and o.ai._mark == me and absf(side) > 1.0 and gap < 1.6 and gap > -8.0 and open > (8.0 if gap < -LONG else 2.0) and (_slip > 0.0 or o.ai.pace > pace + lerpf(0.0, 0.02, nerve)):
 			cap = minf(cap, maxf(t.line_v[i] * 0.72, ok.u - lerpf(2.2, 1.6, nerve)))
+		if o == let_by and gap < 1.6:
+			if gap > -LONG - 0.8 and absf(side) > 1.0 or open > 5.0:
+				cap = minf(cap, maxf(t.line_v[i] * 0.55, ok.u - 3.2))        # there is room, or it is beside me
+			else:
+				cap = minf(cap, t.line_v[i] * 0.86)                         # keep it close for the next straight
 		var space := WIDE + (0.30 if o.ai == null else 0.0) + lerpf(0.30, 0.12, nerve)
 		# Next to me, or about to be: that side is theirs.
 		if gap < LONG + 0.3 + maxf(0.0, closing) * 0.5 and gap > -LONG - 0.3 + minf(0.0, closing) * 0.5 and absf(side) > 0.75:
@@ -139,17 +157,21 @@ func think(dt: float) -> void:
 			if absf(side) < WIDE and gap < front_gap:
 				front = o
 				front_gap = gap
+	if cool_down:
+		cap = minf(cap, maxf(4.0, t.line_v[i] * 0.62))
 	if _slip > 0.0:
 		cap = minf(cap, maxf(5.0, t.line_v[i] * 0.72))
 	# --- passing
 	var want := 0.0
-	if _side == 0.0 and front and not starting and _join >= 1.0:
+	var free := not (let_by or stop_now or pull_over or cool_down)
+	if _side == 0.0 and front and free and not starting and _join >= 1.0:
 		var ok := front.body.solver
 		boxed = boxed or cap < k.u + 0.5
 		var edge := t.line_v[i] * pace_now - ok.u
-		if _stranded(front) or front.ai and front.ai._slip > 0.0 and open > 5.0 and not yellow or _hold <= 0.0 and not yellow and front_gap < lerpf(4.5, 7.5, nerve) and edge > lerpf(1.1, -0.3, nerve) and open > lerpf(20.0, 11.0, nerve):
+		if _stranded(front) or front.ai and (front.ai._slip > 0.0 or front.ai.let_by == me or front.ai.cool_down) and open > 5.0 and not yellow or _hold <= 0.0 and not yellow and front_gap < lerpf(4.5, 7.5, nerve) and edge > lerpf(1.1, -0.3, nerve) and open > lerpf(20.0, 11.0, nerve):
 			_side = _way_by(t, i, ok.track_n, front, room)
 			_mark = front if _side != 0.0 else null
+	if not free: _side = 0.0
 	if _side != 0.0:
 		var ok := _mark.body.solver
 		var gap := wrapf(t.distance(ok.px, ok.py, ok.track_i) - here, -lap / 2.0, lap / 2.0)
@@ -157,7 +179,7 @@ func think(dt: float) -> void:
 		_stuck += dt
 		if gap < -LONG - 0.6 or gap > 12.0 or _mark.body.ghost:
 			_side = 0.0                    # by, or it got away
-		elif not _stranded(_mark) and (yellow or open <= 0.0 or _stuck > lerpf(4.0, 8.0, nerve)) or absf(want + t.line_o[i]) > room + 0.1:
+		elif not _stranded(_mark) and not (_mark.ai and _mark.ai.let_by == me and gap < LONG + 1.0) and (yellow or open <= 0.0 or _stuck > lerpf(4.0, 8.0, nerve)) or absf(want + t.line_o[i]) > room + 0.1:
 			_side = 0.0
 			_hold = lerpf(4.0, 1.2, nerve)
 		if _side == 0.0:
@@ -165,7 +187,11 @@ func think(dt: float) -> void:
 			_mark = null
 	if _side == 0.0:
 		_stuck = 0.0
-		if _slip > 0.0 and open > 0.0:
+		_mark = null
+		if pull_over:
+			if _edge == 0.0: _edge = 1.0 if k.track_n > 0.0 else -1.0
+			want = _edge * room - t.line_o[i]
+		elif _slip > 0.0 and open > 0.0:
 			# Runs wide while it sorts itself out, on the side it is on already.
 			want = signf(t.line_o[i]) * (room - 0.15) - t.line_o[i]
 	shift = move_toward(shift, want, dt * lerpf(1.3, 2.1, nerve) * (1.0 - 0.4 * corner))
@@ -173,7 +199,13 @@ func think(dt: float) -> void:
 	var raw := _raw(t, ahead)
 	var there := (lo + hi) / 2.0 if lo > hi else clampf(raw, lo, hi)
 	_give = move_toward(_give, there - raw, dt * 4.5)
+	_over = _over + dt if pull_over else 0.0
+	if not pull_over: _edge = 0.0
 	# --- drive
+	if stop_now or pull_over and (k.track_n * _edge > room - 0.35 or _over > 6.0):
+		cap = minf(cap, maxf(0.0, k.u - 1.6))
+	elif pull_over:
+		cap = minf(cap, maxf(3.0, k.u - 1.0))
 	var full := pace
 	# Off the line the bends are tighter than the line speed allows for.
 	pace = pace_now * (1.0 - 0.08 * minf(2.5, maxf(absf(k.track_n - t.line_o[i]) - 0.3, absf(_off(t, ahead) - t.line_o[ahead]))) * corner)
@@ -183,11 +215,17 @@ func think(dt: float) -> void:
 		throttle = 0.0
 	if yellow:
 		throttle = minf(throttle, 0.70)
-	if recovery:
+	if cap <= 0.0:
+		throttle = 0.0
+		brake = maxf(brake, 0.25)
+	elif recovery:
 		recovery.adjust(self, dt)
 
 ## Whoever is behind yields. Dead level, the one with less nerve does.
 func _yields(o: Racer, gap: float) -> bool:
+	# Shown the passing flag, it is always the slower one.
+	if o == let_by: return true
+	if o.ai and o.ai.let_by == me and gap < LONG: return false
 	if o.ai == null:
 		return gap > -0.6
 	if absf(gap) > 0.5:

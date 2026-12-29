@@ -7,7 +7,8 @@ signal tier(name: String)
 signal helmet(kind: int)
 signal barrier(kg: float)
 const TRACKS := [["Indoor 350", "indoor350", "Indoor, 350 m"], ["Home Twelve", "home12", "Indoor, 313 m"]]   # name, data file, note
-var opt := {"track": 0, "kart": 0, "helmet": 0, "floor": 0, "wheel": 0, "rivals": 2, "help": true, "line": false, "tilt": false, "sound": true}
+const LAPS := [5, 10, 20, 0]
+var opt := {"track": 0, "kart": 0, "helmet": 0, "floor": 0, "wheel": 0, "rivals": 2, "laps": 1, "help": true, "line": false, "tilt": false, "sound": true}
 var _panel: PanelContainer
 var _btns := {}
 var _go: Button
@@ -110,6 +111,7 @@ func _ready() -> void:
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_note)
 	_choice(v, "rivals", ["Alone", "3 rivals", "5 rivals", "9 rivals"])
+	_choice(v, "laps", ["5 laps", "10 laps", "20 laps", "No limit"])
 	_choice(v, "floor", ["Sealed concrete", "Grippy asphalt"])
 	_choice(v, "wheel", ["Round-top wheel", "Flat-top wheel"])
 	var hr := HBoxContainer.new()
@@ -174,10 +176,10 @@ func _unhandled_input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		go.emit()
 
-func set_mode(paused: bool, touch: bool) -> void:
+func set_mode(paused: bool, touch: bool, over := false) -> void:
 	_paused = paused
-	_title.text = "Paused" if paused else "Kartracer"
-	_go.text = "Carry on" if paused else "Drive"
+	_title.text = "Race over" if over else "Paused" if paused else "Kartracer"
+	_go.text = "Race again" if over else "Carry on" if paused else "Drive"
 	_hint.text = "Left thumb steers. Slide up a pedal for more. Hold Brake when stopped to reverse" if touch else "Arrows or WASD drive. C camera, M map, L order, T tyre data, R back on track, Esc pause. Hold brake to reverse. Keys 1 2 steering, 3 4 grip, 5 6 power, 7 8 barrier weight"
 	_btns.tilt.visible = touch
 
@@ -238,7 +240,7 @@ func show_weight(kg: float) -> void:
 func refresh() -> void:
 	_where.text = TRACKS[opt.track][2]
 	_helmet.text = "Helmet: " + KartView.HELMETS[opt.helmet][0]
-	for k in ["track", "kart", "rivals", "floor", "wheel"]:
+	for k in ["track", "kart", "rivals", "laps", "floor", "wheel"]:
 		for i in _btns[k].size():
 			_paint(_btns[k][i], opt[k] == i)
 	for k in ["help", "line", "tilt", "sound"]:

@@ -22,6 +22,7 @@ var ui := CanvasLayer.new()
 var hud := Hud.new()
 var bar: Control
 var director := RaceDirector.new()
+var flags := FlagControl.new()
 var tower := TimingTower.new()
 var strip := DashStrip.new()
 var banner := MarshalBanner.new()
@@ -56,6 +57,8 @@ func _ready() -> void:
 	_light()
 	add_child(input)
 	add_child(audio)
+	add_child(flags)
+	flags.director = director
 	_open(menu.opt.track)
 	cam.fov = 78
 	cam.near = 0.04
@@ -68,6 +71,8 @@ func _ready() -> void:
 	tower.director = director
 	banner.director = director
 	banner.audio = audio
+	banner.flags = flags
+	marshal.flags = flags
 	director.alert.connect(banner.on_alert)
 	tower.field = racers
 	_wire()
@@ -144,6 +149,7 @@ func _open(i: int) -> void:
 	world.weight = barrier_kg
 	world.build(track, hall)
 	hall.barriers()
+	flags.place(track, hall)
 	var own := hall.environment()
 	env_node.environment = own if own else baked_env
 	sun.light_energy = hall.sun_energy()
@@ -298,7 +304,7 @@ func _screens() -> void:
 	if not playing: marshal.visible = false
 	touch.visible = playing and input.touch_ui
 	ui.get_node("Bar").visible = playing
-	menu.set_mode(started, input.touch_ui)
+	menu.set_mode(started, input.touch_ui, director.finished.has(me))
 
 func _apply() -> void:
 	input.help = menu.opt.help
@@ -316,7 +322,8 @@ func _go() -> void:
 		_open(menu.opt.track)
 		_wire()
 	_apply()
-	if moved or not started or menu.opt.kart != kart_i or rivals() != racers.size() - 1:
+	director.laps = GameMenu.LAPS[menu.opt.laps]
+	if moved or not started or director.finished.has(me) or menu.opt.kart != kart_i or rivals() != racers.size() - 1:
 		kart_i = menu.opt.kart
 		_field()
 		demo = false
@@ -379,6 +386,7 @@ func _reset() -> void:
 	world.reset()
 	hall.reset()
 	director.reset()
+	flags.reset()
 	banner.clear()
 	best_of = [0.0, 0.0, 0.0]
 	_count = 3.0
@@ -429,8 +437,9 @@ func _physics_process(_dt: float) -> void:
 			q.tick(h, best_of)
 			if q == me or Vector2(q.body.solver.px - solver.px, q.body.solver.py - solver.py).length() < 12.0:
 				hall.skid(q.body.solver)
-	if go and started and not (demo and not playing):
-		director.tick(h)
+	if started and not (demo and not playing):
+		if go: director.tick(h)
+		flags.tick(h, go)
 
 func _process(dt: float) -> void:
 	_clock += dt
@@ -455,6 +464,7 @@ func _process(dt: float) -> void:
 			hud.note = ""
 	for q in racers:
 		q.pose(dt, cam.position, _look() if q == me else 0.0)
+	flags.show_frame(dt if run else 0.0, cam.position)
 	audio.update(solver, playing)
 	audio.rivals(racers, me, cam, playing)
 	for q in racers:
