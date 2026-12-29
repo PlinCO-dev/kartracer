@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Sealed concrete and moulded barrier faces, drawn at high resolution to match photographs of a real
-indoor kart hall: pale grey-beige slab, soft clouds, trowel sweeps, fine sand, stains and pores; HDPE as new,
+indoor kart hall: warm beige slab, cloudy sealer, trowel scuffs, exposed grain and pores; HDPE as new,
 since the marks come from the karts (world/barrier_wear.gd). Everything here is generated, no photo pixels. Run: python3 godot/tools/concrete.py"""
 import os
 import numpy as np
@@ -36,17 +36,15 @@ def normal(h, k):
 
 # ---- the slab: 2048 px over 4 m, 2 mm to the pixel
 n = 2048; big = cloud(n, 160, 1400, 1.3); mid = cloud(n, 24, 220, 1.1); fine = cloud(n, 2, 7, .3); grain = cloud(n, 2, 4, 0)
-base = np.array([178., 171., 161.]); warm = np.array([2.6, .6, -2.4]); L = 1 + .020 * big + .016 * mid + .030 * fine + .018 * grain
+base = np.array([171., 159., 140.]); warm = np.array([10., 2., -9.]); L = 1 + .030 * big + .020 * mid + .040 * fine
 # Sealer worn through in patches: darker, browner, with a fairly crisp edge.
-worn = sm(.6, 1.7, big + .35 * mid + .10 * fine) * .55; pale = sm(.9, 1.7, -big + .5 * cloud(n, 40, 300, 1))
+worn = sm(.75, 1.15, big + .35 * mid + .06 * fine) * .55; pale = sm(.9, 1.7, -big + .5 * cloud(n, 40, 300, 1))
 grit = sm(.7, 1.9, grain + .45 * cloud(n, 60, 420, 1))                                                     # exposed sand, in drifts
 sc = nd.gaussian_filter(strokes(n, 5200, 34, 1), .5, mode='wrap') * sm(-.4, 1.2, cloud(n, 80, 500, 1)); sw = nd.gaussian_filter(strokes(n, 130, 520, 9, .3), 5, mode='wrap')
-pore = dots(n, 900, .6, 1.8) + dots(n, 26, 2, 5) * .8; fleck = dots(n, 900, .5, 1.6)
-# Spills and drips that soaked in, and long shallow sweeps of the power trowel.
-stain = nd.gaussian_filter(dots(n, 34, 8, 46), 6, mode='wrap') * sm(-.6, .9, cloud(n, 6, 60, .8)); sweep = nd.gaussian_filter(strokes(n, 260, 900, 5, .12), 2.2, mode='wrap') * sm(-.5, 1.3, cloud(n, 60, 400, 1))
+pore = dots(n, 900, .6, 1.8) + dots(n, 26, 2, 5) * .8; fleck = dots(n, 420, .7, 2.2)
 c = base[None, None] * L[..., None] + warm * (.10 * mid + .12 * big)[..., None]
-c = c * (1 - .085 * worn[..., None] * np.array([.95, 1.0, 1.06])) + pale[..., None] * 6; c *= (1 - .12 * stain - .045 * sweep)[..., None]
-c *= (1 - .15 * grit)[..., None]; c += (sc * 14)[..., None] + (sw * 5)[..., None] + (fleck * 20)[..., None]; c *= (1 - .62 * np.clip(pore, 0, 1))[..., None]
+c = c * (1 - .11 * worn[..., None] * np.array([.85, 1.0, 1.22])) + pale[..., None] * np.array([7, 8, 9])
+c *= (1 - .20 * grit)[..., None]; c += (sc * 26)[..., None] + (sw * 5)[..., None] + (fleck * 20)[..., None]; c *= (1 - .62 * np.clip(pore, 0, 1))[..., None]
 Image.fromarray(c.clip(0, 255).astype(np.uint8)).save(A + 'concrete.jpg', quality=90, subsampling=0)
 Image.fromarray(normal(nd.gaussian_filter(.30 * fine + .35 * grain - 2.2 * np.clip(pore, 0, 1) + .5 * sc + .5 * mid, .6, mode='wrap'), .16)).save(A + 'concrete-n.jpg', quality=88)
 # ---- close-up grain, 1024 px over 0.7 m, multiplied in near the camera

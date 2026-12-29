@@ -57,7 +57,7 @@ func _slab() -> void:
 	for v in [Vector2(x0, z0), Vector2(x1, z0), Vector2(x1, z1), Vector2(x0, z0), Vector2(x1, z1), Vector2(x0, z1)]:
 		s.add_vertex(Vector3(v.x, -0.012, v.y))
 	var m: ShaderMaterial = floor_mat.duplicate()
-	m.set_shader_parameter("tint", Color(0.41, 0.41, 0.41))
+	m.set_shader_parameter("tint", Color(0.306, 0.296, 0.265))
 	m.set_shader_parameter("rough_clean", 0.6)
 	_mesh(s.commit(), m)
 
@@ -102,7 +102,7 @@ func tyres_by(_at: Vector3, _reach: float) -> PackedInt32Array:
 
 func set_floor(asphalt: bool) -> void:
 	# Asphalt is the same slab, darker and matt.
-	floor_mat.set_shader_parameter("tint", Color(0.30, 0.30, 0.315) if asphalt else Color(0.47, 0.47, 0.47))
+	floor_mat.set_shader_parameter("tint", Color(0.30, 0.30, 0.315) if asphalt else Color(0.35, 0.338, 0.303))
 	floor_mat.set_shader_parameter("slabs", 0.0 if asphalt else 1.0)
 	floor_mat.set_shader_parameter("rough_clean", 0.7 if asphalt else 0.26)
 	track.set_floor(1 if asphalt else 0)

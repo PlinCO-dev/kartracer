@@ -19,15 +19,14 @@ void fragment() {
 	float dist = length(wp - CAMERA_POSITION_WORLD);
 	// Two turned copies, swapped by a slow cloud, hide the repeat of the tile.
 	vec2 q = wp.xz / tile;
-	vec3 a = texture(albedo_tex, q).rgb;
-	vec3 a2 = texture(albedo_tex, vec2(q.y, -q.x) * 0.83 + 0.37).rgb;
+	vec3 a = texture(albedo_tex, q, CRISP).rgb;
+	vec3 a2 = texture(albedo_tex, vec2(q.y, -q.x) * 0.83 + 0.37, CRISP).rgb;
 	float cloud = texture(albedo_tex, q * 0.113 + 0.21).g;
 	a = mix(a, a2, smoothstep(0.50, 0.64, cloud) * gloss) * tint;
 	a *= 0.80 + 0.36 * texture(albedo_tex, q * 0.17).g;
-	a *= mix(vec3(1.0), slab_shade(wp.xz), gloss);
 	// Grain you only see close up.
 	float near = smoothstep(6.0, 1.2, dist) * gloss;
-	a *= mix(1.0, pow(texture(detail_tex, wp.xz / 0.7).r * 2.0, 1.25), near);
+	a *= mix(1.0, pow(texture(detail_tex, wp.xz / 0.7, CRISP).r * 2.0, 1.25), near);
 	// Saw-cut joints, filled with pale mortar that has crumbled in places.
 	float crumb = texture(detail_tex, wp.xz * 0.9).r;
 	float joint = slab_joint(wp.xz) * gloss;

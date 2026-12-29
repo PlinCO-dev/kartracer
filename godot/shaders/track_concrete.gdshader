@@ -67,8 +67,8 @@ void stochastic(vec2 uv, vec2 dx, vec2 dy, float w, inout vec3 albedo, inout vec
 void fragment() {
 	vec3 n = normalize(world_normal);
 	vec3 p = world_pos / tile_metres;
-	vec3 dx = dFdx(p);
-	vec3 dy = dFdy(p);
+	vec3 dx = dFdx(p) * exp2(CRISP);
+	vec3 dy = dFdy(p) * exp2(CRISP);
 	vec3 w = pow(abs(n), vec3(6.0));
 	w /= w.x + w.y + w.z;
 
@@ -102,7 +102,7 @@ void fragment() {
 	// Large soft clouds, the slabs, and the joints between them, filled with mortar that has crumbled in places.
 	float grain = texture(detail_tex, world_pos.xz * 0.9).r;
 	albedo *= 0.86 + 0.28 * smoothstep(0.30, 0.50, texture(albedo_tex, world_pos.xz * 0.043).g);
-	albedo *= mix(vec3(1.0), slab_shade(world_pos.xz), slabs) * mix(1.0, pow(grain * 2.0, 1.2), smoothstep(6.0, 1.2, length(world_pos - CAMERA_POSITION_WORLD)));
+	albedo *= mix(1.0, pow(grain * 2.0, 1.2), smoothstep(6.0, 1.2, length(world_pos - CAMERA_POSITION_WORLD)));
 	float joint = slab_joint(world_pos.xz) * slabs;
 	albedo = mix(albedo, albedo * mix(0.30, 0.80, smoothstep(0.36, 0.52, grain)), joint * 0.8);
 
