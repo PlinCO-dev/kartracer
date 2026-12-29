@@ -1,0 +1,47 @@
+class_name KartSpecs
+## Karts and their numbers. SI units throughout. Force from torque curves, never from a speed table.
+
+const ELECTRIC := 0
+const TWO_STROKE := 1
+
+## Crank torque of a 125 cc water-cooled two-stroke, N·m at 1000 rpm steps from 0 to 15000.
+const TORQUE_125: PackedFloat32Array = [0.0, 6.0, 8.5, 9.5, 10.5, 11.8, 13.4, 15.6, 17.8, 19.4, 20.4, 20.0, 18.2, 15.0, 10.5, 5.0]
+
+static func all() -> Array[Dictionary]:
+	return [electric(), two_stroke()]
+
+static func _chassis() -> Dictionary:
+	return {
+		"mass_kart": 82.0, "mass_driver": 74.0, "mass_torso": 38.0,
+		"wheelbase": 1.05, "front_share": 0.42, "track_f": 1.06, "track_r": 1.18,
+		"cg_h": 0.31, "torso_h": 0.44,
+		"izz": 21.0, "ixx_f": 4.2, "ixx_r": 7.6, "iyy": 17.0,
+		"tyre_k": 92000.0, "tyre_c": 1150.0,      # vertical stiffness and damping of a 1 bar slick
+		"frame_k": 9800.0, "frame_c": 46.0,       # torsion between front and rear frame, N·m/rad
+		"caster": 0.33, "scrub": 0.155, "kpi": 0.19,
+		"steer_max": 0.47, "ackermann": 0.32,
+		"r_f": 0.131, "r_r": 0.140,
+		"mu": 1.84, "front_grip": 0.8, "alpha_p_f": 0.15, "load_sens": 0.04, "alpha_p": 0.11, "kappa_p": 0.105,
+		"axle_i": 0.135, "brake_max": 330.0, "cda": 0.72, "roll_res": 0.017,
+		"half_w": 0.66, "nose": 1.05, "tail": 0.42,
+	}
+
+static func electric() -> Dictionary:
+	var s := _chassis()
+	s.merge({
+		"id": "volt", "name": "Volt 15", "kind": ELECTRIC, "note": "15 kW electric, instant torque",
+		"mass_kart": 96.0,
+		"motor_torque": 33.0, "motor_power": 15000.0, "motor_rpm": 8000.0, "motor_j": 0.0042,
+		"ratio": 4.6, "regen": 5.0, "eff": 0.95,
+	}, true)
+	return s
+
+static func two_stroke() -> Dictionary:
+	var s := _chassis()
+	s.merge({
+		"id": "stroker", "name": "Stroker 125", "kind": TWO_STROKE, "note": "125 cc two-stroke with a centrifugal clutch",
+		"mass_kart": 88.0,
+		"engine_j": 0.0031, "idle": 2600.0, "limit": 14200.0, "clutch_on": 4200.0, "clutch_max": 34.0,
+		"drag0": 1.1, "drag1": 0.0026, "ratio": 8.1, "eff": 0.94,
+	}, true)
+	return s

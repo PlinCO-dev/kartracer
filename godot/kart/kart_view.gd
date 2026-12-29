@@ -1,0 +1,284 @@
+class_name KartView
+extends Node3D
+## Draws one kart and driver from the solver's state. Kart space: x forward, y up, z right.
+
+const TILT := 0.46
+const RF := 0.131
+const RR := 0.140
+var rig := DriverRig.new()
+var body := Node3D.new()
+var spin := Node3D.new()
+var column := Node3D.new()
+var wheels: Array[Node3D] = []
+var hubs: Array[Node3D] = []
+var pedals: Array[Node3D] = []
+var hands: Array[Node3D] = []
+var hand_sk: Array[Skeleton3D] = []
+var hand_mesh: Array[MeshInstance3D] = []
+var ik: Array[Node3D] = []
+var hf: Dictionary
+var _hb: Array = [[], []]          # bone index, parent, rest offset, open angle
+var suit: MeshInstance3D
+var collar: Node3D
+var helmet: Node3D
+var electric: Node3D
+var stroke: Node3D
+var dash: Label3D
+var dash2: Label3D
+var fit: Dictionary
+var eye := Vector3.ZERO
+var _bank := 0.0
+var _phase := 0.0
+var _t := 0.0
+
+static var _mats := {}
+
+static func mat(n: String) -> StandardMaterial3D:
+	if _mats.has(n):
+		return _mats[n]
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	var p: Array = {"paint": [0.22, 0.0], "paintv": [0.2, 0.0], "plastic": [0.5, 0.0], "frame": [0.3, 0.55], "metal": [0.3, 0.85], "seat": [0.36, 0.72], "rubber": [0.82, 0.0], "grip": [0.7, 0.0], "alloy": [0.36, 0.75], "cloth": [0.92, 0.0], "visor": [0.06, 0.8]}[n]
+	m.roughness = p[0]
+	m.metallic = p[1]
+	match n:
+		"paint":
+			m.albedo_texture = load("res://assets/livery.png")
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		"seat":
+			m.albedo_color = Color(0.62, 0.63, 0.65)
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			m.normal_enabled = true
+			m.normal_texture = load("res://assets/seat_n.png")
+			m.normal_scale = 0.5
+			m.uv1_scale = Vector3(1.1, 0.9, 1)
+		"cloth":
+			m.normal_enabled = true
+			m.normal_texture = load("res://assets/cloth-n.jpg")
+			m.normal_scale = 0.8
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.vertex_color_is_srgb = true
+	_mats[n] = m
+	return m
+
+func _dress(n: Node) -> void:
+	if n is MeshInstance3D:
+		for i in n.mesh.get_surface_count():
+			var o: Material = n.mesh.surface_get_material(i)
+			n.set_surface_override_material(i, mat(o.resource_name))
+	for c in n.get_children():
+		_dress(c)
+
+func build(kind: int) -> void:
+	fit = JSON.parse_string(FileAccess.get_file_as_string("res://assets/driver_fit.json"))
+	eye = DriverRig._v(fit.eye)
+	add_child(body)
+	var src: Node = load("res://assets/kart.glb").instantiate()
+	_dress(src)
+	var take := func(n: String, to: Node3D) -> Node3D:
+		var q: Node3D = src.find_child(n, true, false)
+		q.get_parent().remove_child(q)
+		q.owner = null
+		to.add_child(q)
+		return q
+	take.call("Body", body)
+	electric = take.call("Electric", body)
+	stroke = take.call("TwoStroke", body)
+	set_kind(kind)
+	column.position = DriverRig._v(fit.wheel)
+	column.basis = Basis(Vector3(0, 0, 1), Vector3(sin(TILT), cos(TILT), 0), Vector3(-cos(TILT), sin(TILT), 0))
+	body.add_child(column)
+	column.add_child(spin)
+	take.call("SteeringWheel", spin)
+	for k in 2:
+		var p := Node3D.new()
+		p.position = Vector3(fit.pedal[0], fit.pedal[1], fit.heel[2] * (1 if k else -1))
+		body.add_child(p)
+		take.call("PedalR" if k else "PedalL", p)
+		pedals.append(p)
+		# Targets ride on the wheel itself, so chassis motion can never separate hand and rim.
+		var t := Node3D.new()
+		t.name = "RightHandIKTarget" if k else "LeftHandIKTarget"
+		t.transform = Rim.frame(0.0 if k else PI, k == 1)
+		spin.add_child(t)
+		ik.append(t)
+	# Dash readout.
+	for q in 2:
+		var l := Label3D.new()
+		l.font = load("res://assets/saira-condensed-latin-700-normal.woff2")
+		l.font_size = 96 if q == 0 else 44
+		l.pixel_size = 0.00036
+		l.outline_size = 0
+		l.modulate = Color("#d6f5df") if q == 0 else Color("#f0d312")
+		l.position = Vector3(0, 0.074 if q == 0 else 0.046, 0.0175)
+		spin.add_child(l)
+		if q == 0: dash = l
+		else: dash2 = l
+	# Wheels sit in kart space, not on the tilting body: only the solver may lift them.
+	for i in 4:
+		var hub := Node3D.new()
+		var z := (0.53 if i < 2 else 0.59) * (1 if i % 2 else -1)
+		hub.position = Vector3(0.6 if i < 2 else -0.46, RF if i < 2 else RR, z)
+		add_child(hub)
+		hubs.append(hub)
+		var w := Node3D.new()
+		hub.add_child(w)
+		var m: Node3D = src.find_child("WheelF" if i < 2 else "WheelR", true, false).duplicate()
+		w.add_child(m)
+		wheels.append(w)
+	_driver()
+	src.queue_free()
+	var sh := PlaneMesh.new()
+	sh.size = Vector2(2.4 * 256 / 192.0 * 1.0, 2.4)
+	var s := MeshInstance3D.new()
+	s.mesh = sh
+	var sm := StandardMaterial3D.new()
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.albedo_texture = load("res://assets/kart_shadow.png")
+	sm.albedo_color = Color(1, 1, 1, 0.92)
+	sm.render_priority = 1
+	s.material_override = sm
+	s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	s.position = Vector3(0.07, 0.026, 0)
+	# Picture is x right, y back; kart is x forward.
+	sh.size = Vector2(2.4, 3.2)
+	s.rotation.y = -PI / 2
+	add_child(s)
+
+func _skin(n: MeshInstance3D, part: int) -> void:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/driver.gdshader")
+	m.set_shader_parameter("part", part)
+	m.set_shader_parameter("base", Color("#1d1f24"))
+	m.set_shader_parameter("main_c", Color("#1868de"))
+	m.set_shader_parameter("light_c", Color("#dcdcd6"))
+	m.set_shader_parameter("line_c", Color("#e8e41e"))
+	n.material_override = m
+	n.custom_aabb = AABB(Vector3(-1.2, -1, -1.2), Vector3(2.4, 2.4, 2.4))
+
+func _driver() -> void:
+	var src: Node = load("res://assets/driver.glb").instantiate()
+	var take := func(n: String, to: Node3D) -> Node3D:
+		var q: Node3D = src.find_child(n, true, false)
+		q.get_parent().remove_child(q)
+		q.owner = null
+		to.add_child(q)
+		return q
+	suit = src.find_child("Suit", true, false)
+	_skin(suit, 0)
+	var parts := {"GloveL": 1, "GloveR": 1, "Helmet": 2, "Collar": 3, "Boot": 4}
+	for n in parts:
+		_skin(src.find_child(n, true, false), parts[n])
+	var sk: Skeleton3D = suit.get_parent()
+	var d: Node3D = take.call("Driver", body)
+	d.name = "DriverBody"
+	hf = JSON.parse_string(FileAccess.get_file_as_string("res://assets/hand_fit.json"))
+	for k in 2:
+		var s := "R" if k else "L"
+		var root: Node3D = take.call("HandRig" + s, body)
+		hands.append(root)
+		var g: MeshInstance3D = root.find_child("Glove" + s, true, false)
+		hand_mesh.append(g)
+		var hs: Skeleton3D = g.get_parent()
+		hand_sk.append(hs)
+		for i in hf.names.size():
+			var at := DriverRig._v(hf.at[i])
+			var pa := int(hf.parents[i])
+			var off := at - (DriverRig._v(hf.at[pa]) if pa >= 0 else Vector3.ZERO)
+			if k == 0:
+				off.x = -off.x
+			var op := 0.0
+			for q in hf.open:
+				if hf.names[i].ends_with(q):
+					op = deg_to_rad(hf.open[q])
+			_hb[k].append([hs.find_bone(hf.names[i] + s), pa, off, op * (1 if k else -1)])
+	var att := func(bn: String, what: Node3D) -> void:
+		var b := BoneAttachment3D.new()
+		b.bone_name = bn
+		sk.add_child(b)
+		if what.get_parent():
+			what.get_parent().remove_child(what)
+		what.owner = null
+		b.add_child(what)
+	var boot: Node3D = src.find_child("Boot", true, false)
+	helmet = src.find_child("Helmet", true, false)
+	collar = src.find_child("Collar", true, false)
+	att.call("Head", helmet)
+	att.call("Neck", collar)
+	att.call("FootL", boot.duplicate())
+	att.call("FootR", boot.duplicate())
+	rig.setup(fit, sk, Quaternion(column.basis))
+	src.queue_free()
+
+## Fingers. Closed on the rim they breathe with the load; in the air they open.
+func _fingers(k: int) -> void:
+	var hs := hand_sk[k]
+	var o: float = maxf(rig.open[k], rig.ease[k] + 0.05 * (1.0 - rig.tension))
+	var sd := 1.0 if k else -1.0
+	# The wrist bone carries the cuff and follows the forearm; the palm stays on the rim.
+	var back := DriverRig._v(hf.back)
+	back.x *= sd
+	var wq := Quaternion(back.normalized(), -rig.fore[k])
+	var inv := wq.inverse()
+	for i in _hb[k].size():
+		var b: Array = _hb[k][i]
+		if i == 0:
+			hs.set_bone_pose_rotation(b[0], wq)
+		elif b[1] == 0:
+			hs.set_bone_pose_rotation(b[0], inv * Quaternion(Vector3.UP, b[3] * o))
+			hs.set_bone_pose_position(b[0], inv * b[2])
+		elif b[3] != 0.0:
+			hs.set_bone_pose_rotation(b[0], Quaternion(Vector3.UP, b[3] * o))
+	hand_mesh[k].set_blend_shape_value(0, rig.tension)
+	suit.set_blend_shape_value(k, rig.tension)
+
+func set_kind(kind: int) -> void:
+	electric.visible = kind == KartSpecs.ELECTRIC
+	stroke.visible = kind == KartSpecs.TWO_STROKE
+
+func set_shadows(on: bool) -> void:
+	for m in find_children("*", "MeshInstance3D", true, false):
+		if m.material_override == null:
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func first_person(on: bool) -> void:
+	helmet.visible = not on
+	collar.visible = not on
+
+func pose(k: KartPhysicsSolver, dt: float, look: float) -> void:
+	var a := k.alpha
+	position = Vector3(lerpf(k.o_px, k.px, a), 0, lerpf(k.o_py, k.py, a))
+	rotation.y = -lerp_angle(k.o_yaw, k.yaw, a)
+	# Floor texture felt through the frame, stronger on kerbs.
+	var kerb := 0
+	for i in 4:
+		if k.surface[i] == SurfaceAudioProfile.KERB and k.load[i] > 0.0:
+			kerb += 1
+	_phase += dt * absf(k.u)
+	var rough := (0.10 + 0.55 * kerb / 4.0) * clampf(absf(k.u) / 8.0, 0.0, 1.2)
+	body.position.y = k.heave + 0.0045 * rough * sin(_phase * 21.0)
+	body.rotation = Vector3(k.roll_f * 0.36 + k.roll_r * 0.64 + rough * 0.004 * sin(_phase * 13.0), 0, -k.pitch + rough * 0.003 * sin(_phase * 17.0))
+	for i in 4:
+		hubs[i].position.y = (RF if i < 2 else RR) + k.gap[i]
+		if i < 2:
+			hubs[i].rotation.y = -k.angle[i]
+		wheels[i].rotation.z = -k.spin[i]
+	var wa := lerpf(k.o_wheel, k.wheel_a, a)
+	spin.rotation.z = -wa
+	rig.update(minf(dt, 0.1), Quaternion(column.basis) * Quaternion(Vector3.BACK, -wa), wa, k.steer_torque, k.throttle, k.brake, k.ay, k.ax, look, rough * sin(_phase * 19.0))
+	k.lean_y = rig.lean.x
+	k.lean_x = rig.lean.y
+	for q in 2:
+		var b := rig.ball[q]
+		pedals[q].rotation.z = atan2(b.y - pedals[q].position.y, b.x + 0.012 - pedals[q].position.x)
+
+	k.arm_grip = 0.55 if rig.moving >= 0 else 1.0
+	for q in 2:
+		hands[q].transform = rig.hand_tf[q]
+		ik[q].transform = Rim.frame(rig.hold[q], q == 1)
+		_fingers(q)
+
+func set_dash(speed: int, lap: String) -> void:
+	dash.text = str(speed)
+	dash2.text = lap

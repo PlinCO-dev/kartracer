@@ -1,5 +1,7 @@
 # Kartracer
 
+> A Godot rebuild with full kart physics is under way in [`godot/`](godot/README.md). It replaces this version once it has the same features.
+
 An indoor electric go-kart simulator that runs in any modern browser on phones, tablets and desktops. There are outdoor circuits with asphalt, kerbs and grass, and an indoor concrete venue. The indoor venue, the red number 51 kart and the 12-turn Home Twelve layout are modelled on reference photos and video.
 
 ## Run it

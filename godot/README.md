@@ -1,0 +1,29 @@
+# Kartracer, Godot build
+
+Indoor kart simulation in Godot 4.7 (Compatibility renderer, one codebase for web, mobile and desktop). First milestone: driving feel on one track, Home Twelve.
+
+Open `project.godot` in Godot 4.7 and press F5, or build the web version:
+
+    GODOT=/path/to/godot python3 godot/tools/export_web.py     # writes godot/build/web
+
+It needs the 4.7 export templates. Serve the folder over http.
+
+| Keys | |
+|---|---|
+| Arrows or WASD, Space | steer, throttle, brake |
+| C, T, R, Esc | camera, tyre data, reset, menu |
+
+Gamepads, racing wheels and touch work without set-up. Tilt steering needs a build outside a sandboxed web frame.
+
+## Where things are
+
+- `core/kart_physics_solver.gd` 240 Hz physics, no engine bodies, nothing allocated while stepping: twisting frame, unilateral tyre contacts, solid rear axle, Magic Formula tyres with heat, electric motor or two-stroke with clutch, rear brake, steering column with self-aligning torque and kerb kickback, HDPE barriers.
+- `core/kart_specs.gd` every number for each kart. `core/kart_input_provider.gd` all input devices.
+- `kart/driver_rig.gd` seat, spine, arms, wrists, re-gripping, feet and gaze. `kart/kart_view.gd` draws it.
+- `audio/surface_audio_profile.gd` one row per floor material. `tyre_audio_model.gd` turns slip, load, wheel speed and surface into sound for each wheel. `graph.js` plays it with Web Audio, `native_kart_audio.gd` with the engine mixer.
+- `world/hall.gd`, `shaders/` the arena, with baked light and exact reflections of the light grid.
+- `tools/build_assets.sh` regenerates the track data, kart, light bake and sculpted driver (needs Node, and Python with numpy, scipy, Pillow and scikit-image).
+
+## Tests
+
+    for t in run rig audio; do godot --headless --path godot -s test/$t.gd; done

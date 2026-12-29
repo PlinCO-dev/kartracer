@@ -1,0 +1,279 @@
+extends Node3D
+## Runs a driving session: input, physics, camera, laps, sound and screens.
+
+enum Cam { EYES, CHASE, TOP }
+var track: TrackData
+var hall := Hall.new()
+var solver := KartPhysicsSolver.new()
+var view := KartView.new()
+var input := KartInputProvider.new()
+var audio := KartAudio.new()
+var bot := BotDriver.new()
+var cam := Camera3D.new()
+var sun := DirectionalLight3D.new()
+var ui := CanvasLayer.new()
+var hud := Hud.new()
+var touch := TouchControls.new()
+var menu := GameMenu.new()
+var mode := Cam.EYES
+var playing := false
+var started := false
+var demo := true
+var kart_i := 0
+var lap := 0.0
+var _prev_i := 0
+var _far := 0
+var _cam_yaw := 0.0
+var _cam_pos := Vector3.ZERO
+var _shake := 0.0
+var _clock := 0.0
+var _slow := 0.0
+var _count := 0.0
+var _args := {}
+
+func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		var p := a.split("=")
+		_args[p[0]] = p[1] if p.size() > 1 else "1"
+	track = TrackData.load_file("res://assets/home12.json")
+	add_child(hall)
+	hall.build(track)
+	_light()
+	add_child(input)
+	add_child(audio)
+	solver.setup(KartSpecs.all()[0], track)
+	_grid()
+	add_child(view)
+	view.build(0)
+	cam.fov = 78
+	cam.near = 0.04
+	cam.far = 160
+	add_child(cam)
+	add_child(ui)
+	hud.solver = solver
+	ui.add_child(hud)
+	touch.input = input
+	ui.add_child(touch)
+	ui.add_child(menu)
+	menu.go.connect(_go)
+	input.pause_pressed.connect(func() -> void: _pause() if playing else _go())
+	input.camera_pressed.connect(func() -> void: _camera((mode + 1) % 3))
+	input.reset_pressed.connect(_reset)
+	input.telemetry_pressed.connect(func() -> void: hud.telemetry = not hud.telemetry)
+	input.touch_mode.connect(func(_on: bool) -> void: _screens())
+	_buttons()
+	get_window().focus_exited.connect(func() -> void:
+		if playing and not demo: _pause())
+	_apply()
+	_camera(Cam.CHASE)
+	_screens()
+	if _args.has("cam"):
+		_camera(int(_args.cam))
+	if _args.has("play"):
+		menu.opt.kart = int(_args.get("kart", "0"))
+		menu.opt.floor = int(_args.get("floor", "0"))
+		_go()
+		_count = 0.0
+		if _args.has("cam"):
+			_camera(int(_args.cam))
+		demo = _args.has("bot")
+		hud.telemetry = _args.has("tel")
+
+func _light() -> void:
+	var env := Environment.new()
+	var sky := Sky.new()
+	var pm := PanoramaSkyMaterial.new()
+	pm.panorama = load("res://assets/hall_env.hdr")
+	sky.sky_material = pm
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
+	env.sky = sky
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("#0c0c10")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 2.4
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.1
+	env.tonemap_white = 5.0
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	sun.rotation = Vector3(deg_to_rad(-74), deg_to_rad(28), 0)
+	sun.light_energy = 1.5
+	sun.light_color = Color(1, 0.985, 0.95)
+	sun.shadow_enabled = not DisplayServer.is_touchscreen_available()
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 9.0
+	sun.shadow_blur = 1.6
+	sun.shadow_bias = 0.03
+	sun.shadow_normal_bias = 0.6
+	add_child(sun)
+
+func _buttons() -> void:
+	var h := HBoxContainer.new()
+	h.name = "Bar"
+	h.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	h.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	h.position = Vector2(-18, 18)
+	h.add_theme_constant_override("separation", 8)
+	for q in [["Tyres", func() -> void: hud.telemetry = not hud.telemetry], ["Camera", func() -> void: _camera((mode + 1) % 3)], ["Reset", _reset], ["Menu", _pause]]:
+		var b := menu._btn(q[0])
+		b.pressed.connect(q[1])
+		menu._paint(b, false)
+		b.modulate.a = 0.88
+		h.add_child(b)
+	ui.add_child(h)
+	ui.move_child(h, 2)
+
+func _screens() -> void:
+	menu.visible = not playing
+	hud.visible = playing
+	hud.touch = input.touch_ui
+	touch.visible = playing and input.touch_ui
+	ui.get_node("Bar").visible = playing
+	menu.set_mode(started, input.touch_ui)
+
+func _apply() -> void:
+	input.help = menu.opt.help
+	input.tilt = menu.opt.tilt
+	audio.on = menu.opt.sound
+	hall.line_mesh.visible = menu.opt.line
+	hall.set_floor(menu.opt.floor == 1)
+
+func _go() -> void:
+	_apply()
+	if not started or menu.opt.kart != kart_i:
+		kart_i = menu.opt.kart
+		solver.setup(KartSpecs.all()[kart_i], track)
+		view.set_kind(solver._kind)
+		demo = false
+		_reset()
+		_camera(Cam.EYES if not started else mode)
+		started = true
+	playing = true
+	_screens()
+
+func _pause() -> void:
+	playing = false
+	_screens()
+
+func _grid() -> void:
+	var i := track.n - 12
+	solver.place(track.x[i], track.y[i], track.heading(i))
+	_prev_i = i
+	_far = 0
+
+func _reset() -> void:
+	_grid()
+	lap = 0.0
+	hud.lap_n = 1
+	_count = 3.0
+	demo = false
+	_cam_yaw = solver.yaw
+
+func _camera(m: int) -> void:
+	mode = m as Cam
+	view.first_person(mode == Cam.EYES)
+	hall.roof.visible = mode != Cam.TOP
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL if mode == Cam.TOP else Camera3D.PROJECTION_PERSPECTIVE
+	cam.near = 0.5 if mode == Cam.TOP else 0.04
+	cam.size = 24.0
+
+func _look() -> float:
+	var j := (track.follow(solver.px, solver.py, solver.track_i) + int((3.0 + absf(solver.u) * 0.55) / track.ds)) % track.n
+	var a := atan2(track.line_y(j) - solver.py, track.line_x(j) - solver.px) - solver.yaw
+	return clampf(wrapf(a, -PI, PI), -0.9, 0.9)
+
+func _process(dt: float) -> void:
+	_clock += dt
+	if playing or not started:
+		if demo or not started:
+			bot.drive(solver, track)
+			solver.steer = bot.steer
+			solver.throttle = bot.throttle
+			solver.brake = bot.brake
+		else:
+			input.update(dt, solver)
+			solver.steer = input.steer
+			solver.throttle = input.throttle
+			solver.brake = input.brake
+		if _count > 0.0 and started and not demo:
+			var b := ceili(_count)
+			_count -= dt
+			if ceili(_count) != b:
+				audio.beep(_count <= 0.0)
+			hud.note = str(ceili(_count)) if _count > 0.0 else ""
+			solver.brake = 1.0
+			solver.throttle = 0.0 if solver._kind == KartSpecs.ELECTRIC else input.throttle * 0.2
+		else:
+			hud.note = ""
+		solver.advance(dt)
+		_laps(dt)
+	view.pose(solver, dt, _look())
+	audio.update(solver, playing)
+	_shake = maxf(_shake * exp(-dt * 7.0), clampf(solver.hit / 6.0, 0.0, 1.0))
+	solver.hit = 0.0
+	hud.demo = demo and playing
+	hud.lap = lap
+	view.set_dash(int(round(solver.speed() * 3.6)), Hud.time_text(lap))
+	_move_camera(dt)
+	if _args.has("probe") and OS.has_feature("web"):
+		JavaScriptBridge.eval("window.kart=%s" % JSON.stringify({"v": solver.u, "steer": solver.steer, "wheel": rad_to_deg(solver.wheel_a), "thr": solver.throttle, "brk": solver.brake, "load": Array(solver.load), "slip": Array(solver.slip_raw), "src": input.source, "touch": input.touch_ui, "playing": playing, "count": _count, "fps": Engine.get_frames_per_second(), "cpu": Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, "rpm": solver.rpm(), "regrips": view.rig.regrips}))
+
+func _laps(dt: float) -> void:
+	if _count > 0.0 and not demo:
+		return
+	lap += minf(dt, 0.05)
+	var i := solver.track_i
+	var d := i - _prev_i
+	if d < -track.n / 2: d += track.n
+	if d > track.n / 2: d -= track.n
+	_far += d
+	# Crossing the line forwards after covering the whole lap.
+	if _prev_i > track.n * 0.8 and i < track.n * 0.2:
+		if _far >= track.n * 0.95:
+			hud.last = lap
+			if hud.best == 0.0 or lap < hud.best:
+				hud.best = lap
+			hud.lap_n += 1
+		lap = 0.0
+		_far = 0
+	_prev_i = i
+
+func _move_camera(dt: float) -> void:
+	var p := view.position
+	var yaw := -view.rotation.y
+	var f := Vector3(cos(yaw), 0, sin(yaw))
+	var r := Vector3(-sin(yaw), 0, cos(yaw))
+	if mode != Cam.CHASE:
+		cam.h_offset = 0.0
+	match mode:
+		Cam.EYES:
+			# The head rides on the driver's neck springs and turns towards the apex.
+			var rig := view.rig
+			var e := view.eye + (rig.head - Vector3(-0.4, 0.72, 0)) * Vector3(0.35, 0.0, 0.55)
+			cam.position = view.body.to_global(Vector3(view.eye.x + rig.lean.y * 0.3, view.eye.y, rig.lean.x * 0.5))
+			var y := yaw + rig.view_yaw * 0.42
+			var d := Vector3(cos(y), -0.20 + rig.view_pitch * 0.25, sin(y))
+			cam.look_at(cam.position + d, Vector3.UP.rotated(f, rig.view_roll * 0.22 + view.body.rotation.x))
+			cam.fov = lerpf(cam.fov, 76.0 + 9.0 * clampf(solver.speed() / 24.0, 0, 1), minf(1.0, dt * 4.0))
+		Cam.CHASE:
+			var side := 0.0
+			if not started:
+				side = 0.55 + 0.35 * sin(_clock * 0.22)
+			_cam_yaw = lerp_angle(_cam_yaw, yaw, 1.0 - exp(-dt * 6.0))
+			var cy := _cam_yaw + side
+			var back := Vector3(cos(cy), 0, sin(cy))
+			cam.position = p - back * 2.75 + Vector3(0, 1.32, 0)
+			cam.look_at(p + f * 0.6 + Vector3(0, 0.42, 0))
+			cam.fov = 62.0
+			if not started and get_viewport().get_visible_rect().size.x >= 900:
+				cam.h_offset = -0.75
+			else:
+				cam.h_offset = 0.0
+		Cam.TOP:
+			_cam_pos = _cam_pos.lerp(p + f * solver.u * 0.35, 1.0 - exp(-dt * 5.0))
+			cam.position = _cam_pos + Vector3(0, 30, 0)
+			cam.rotation = Vector3(-PI / 2, 0, 0)
+	if _shake > 0.01:
+		cam.position += Vector3(sin(_clock * 83.0), sin(_clock * 97.0 + 1.0), sin(_clock * 71.0)) * 0.03 * _shake

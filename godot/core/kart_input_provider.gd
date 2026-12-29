@@ -1,0 +1,183 @@
+class_name KartInputProvider
+extends Node
+## One place for every way of driving. Reads touch pedals and virtual wheel, tilt, keyboard,
+## gamepad and racing wheel, and answers with steer, throttle and brake. Whatever was used last
+## steers; pedals from any source always count, so a second idle device can never block the drive.
+
+signal pause_pressed
+signal camera_pressed
+signal reset_pressed
+signal telemetry_pressed
+signal touch_mode(on: bool)
+
+enum Source { NONE, KEYS, PAD, WHEEL, TOUCH, TILT }
+
+var steer := 0.0
+var throttle := 0.0
+var brake := 0.0
+var source := Source.NONE
+var help := true             # eases wheelspin and lock-up
+var tilt := false
+var tilt_ok := false
+var touch_steer := 0.0       # written by the on-screen controls
+var touch_throttle := 0.0
+var touch_brake := 0.0
+var touch_active := false
+var touch_ui := false
+var map := {"steer": 0, "gas": -1, "brake": -1, "flip": false}  # racing wheel axes, -1 = find by itself
+
+var _keys := {}
+var _kt := 0.0
+var _kb := 0.0
+var _ks := 0.0
+var _rest := {}              # resting value of each axis, learnt per device
+var _moved := {}
+var _tilt0 := 0.0
+
+const STEER_L := [KEY_LEFT, KEY_A]
+const STEER_R := [KEY_RIGHT, KEY_D]
+const GAS := [KEY_UP, KEY_W]
+const BRAKE := [KEY_DOWN, KEY_S, KEY_SPACE]
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	touch_ui = DisplayServer.is_touchscreen_available()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_keys.clear()
+
+func _input(e: InputEvent) -> void:
+	if e is InputEventKey:
+		var c: int = e.physical_keycode if e.physical_keycode else e.keycode
+		# Repeats count as pressed, so a key held through a focus change comes back by itself.
+		if e.pressed:
+			_keys[c] = true
+			if c in STEER_L or c in STEER_R or c in GAS or c in BRAKE:
+				source = Source.KEYS
+				_set_touch(false)
+			if not e.echo:
+				match c:
+					KEY_ESCAPE, KEY_P: pause_pressed.emit()
+					KEY_C: camera_pressed.emit()
+					KEY_R: reset_pressed.emit()
+					KEY_T: telemetry_pressed.emit()
+		else:
+			_keys.erase(c)
+	elif e is InputEventScreenTouch:
+		_set_touch(true)
+	elif e is InputEventJoypadButton and e.pressed:
+		match e.button_index:
+			JOY_BUTTON_START: pause_pressed.emit()
+			JOY_BUTTON_Y: camera_pressed.emit()
+			JOY_BUTTON_BACK: reset_pressed.emit()
+			JOY_BUTTON_X: telemetry_pressed.emit()
+
+func _set_touch(on: bool) -> void:
+	if on != touch_ui:
+		touch_ui = on
+		touch_mode.emit(on)
+	if on and source != Source.TILT:
+		source = Source.TOUCH
+
+func _any(l: Array) -> float:
+	for k in l:
+		if _keys.has(k):
+			return 1.0
+	return 0.0
+
+static func is_wheel(name: String) -> bool:
+	var n := name.to_lower()
+	for w in ["wheel", "g29", "g27", "g920", "g923", "g pro racing", "t300", "t248", "t150", "tmx", "fanatec", "simucube", "moza", "driving force", "momo", "thrustmaster t"]:
+		if w in n:
+			return true
+	return false
+
+## Axis as a 0..1 pedal, measured from where it rested when first seen. Handles pedals that
+## idle at -1, 0 or +1 and ignores noise.
+func pedal(dev: int, axis: int, raw: float) -> float:
+	var id := dev * 32 + axis
+	if not _rest.has(id):
+		_rest[id] = raw if absf(raw) > 0.85 else 0.0
+	var r: float = _rest[id]
+	if absf(raw - r) > 0.25:
+		_moved[id] = true
+	if not _moved.has(id):
+		return 0.0
+	var v := absf(raw - r) / (2.0 if absf(r) > 0.85 else 1.0)
+	return clampf((v - 0.05) / 0.92, 0.0, 1.0)
+
+static func stick(v: float, dead := 0.10, curve := 1.5) -> float:
+	var a := absf(v)
+	return 0.0 if a < dead else signf(v) * pow((a - dead) / (1.0 - dead), curve)
+
+func update(dt: float, k: KartPhysicsSolver) -> void:
+	var sp := absf(k.u)
+	# Past this angle the front tyres only scrub, so keys and thumbs stop here.
+	var useful := clampf((1.05 * 15.5 / maxf(sp * sp, 1.0) + 0.135) / 0.47, 0.3, 1.0)
+	# Keyboard: ramped so a tap is a small correction and a hold is a full corner.
+	var want := (_any(STEER_R) - _any(STEER_L)) * useful
+	var rate := 3.6 if signf(want) == signf(_ks) or _ks == 0.0 else 8.0
+	_ks = move_toward(_ks, want, (rate if want != 0.0 else 6.0) * dt)
+	_kt = move_toward(_kt, _any(GAS), (5.0 if _any(GAS) > 0.0 else 12.0) * dt)
+	_kb = move_toward(_kb, _any(BRAKE), (4.0 if _any(BRAKE) > 0.0 else 14.0) * dt)
+
+	var pad_s := 0.0
+	var pad_t := 0.0
+	var pad_b := 0.0
+	var pad_src := Source.PAD
+	for d in Input.get_connected_joypads():
+		var wheel := is_wheel(Input.get_joy_name(d))
+		var s := 0.0
+		var t := 0.0
+		var b := 0.0
+		if wheel:
+			s = Input.get_joy_axis(d, map.steer) * (-1.0 if map.flip else 1.0)
+			var ga: int = map.gas
+			var ba: int = map.brake
+			if ga < 0:
+				ga = JOY_AXIS_TRIGGER_RIGHT if Input.is_joy_known(d) else 2
+			if ba < 0:
+				ba = JOY_AXIS_TRIGGER_LEFT if Input.is_joy_known(d) else 3
+			t = pedal(d, ga, Input.get_joy_axis(d, ga))
+			b = pedal(d, ba, Input.get_joy_axis(d, ba))
+		else:
+			s = stick(Input.get_joy_axis(d, JOY_AXIS_LEFT_X)) * lerpf(1.0, useful, 0.75)
+			t = maxf(pedal(d, JOY_AXIS_TRIGGER_RIGHT, Input.get_joy_axis(d, JOY_AXIS_TRIGGER_RIGHT)), 1.0 if Input.is_joy_button_pressed(d, JOY_BUTTON_A) else 0.0)
+			b = maxf(pedal(d, JOY_AXIS_TRIGGER_LEFT, Input.get_joy_axis(d, JOY_AXIS_TRIGGER_LEFT)), 1.0 if Input.is_joy_button_pressed(d, JOY_BUTTON_B) else 0.0)
+			if Input.is_joy_button_pressed(d, JOY_BUTTON_DPAD_LEFT): s = -useful
+			if Input.is_joy_button_pressed(d, JOY_BUTTON_DPAD_RIGHT): s = useful
+		if absf(s) > absf(pad_s):
+			pad_s = s
+			pad_src = Source.WHEEL if wheel else Source.PAD
+		pad_t = maxf(pad_t, t)
+		pad_b = maxf(pad_b, b)
+	if absf(pad_s) > 0.08 or pad_t > 0.1 or pad_b > 0.1:
+		source = pad_src
+		_set_touch(false)
+
+	if tilt:
+		var g := Input.get_accelerometer()
+		if g.length() > 3.0:
+			tilt_ok = true
+			var roll := atan2(g.x, Vector2(g.y, g.z).length())
+			_tilt0 = lerpf(_tilt0, clampf(roll * 1.9, -1.0, 1.0) * lerpf(1.0, useful, 0.6), minf(1.0, dt * 14.0))
+	match source:
+		Source.TOUCH, Source.TILT:
+			steer = _tilt0 if tilt and tilt_ok else touch_steer * lerpf(1.0, useful, 0.8)
+		Source.PAD, Source.WHEEL:
+			steer = pad_s
+		_:
+			steer = _ks
+	throttle = maxf(_kt, maxf(pad_t, touch_throttle))
+	brake = maxf(_kb, maxf(pad_b, touch_brake))
+	# A resting foot on the brake must not kill the drive.
+	if brake < 0.06:
+		brake = 0.0
+	if help:
+		var spin := maxf(k.slip[2] if k.load[2] > 1.0 else 0.0, k.slip[3] if k.load[3] > 1.0 else 0.0)
+		if throttle > 0.0 and brake == 0.0:
+			throttle *= clampf(1.0 - (spin - 0.85) * 0.75, 0.12, 1.0)
+		if brake > 0.0:
+			# Hold the rear tyres near their peak instead of letting the axle stop.
+			brake *= clampf(1.0 - (spin - 0.8) * 0.8, 0.22, 1.0) * lerpf(1.0, 0.72, absf(steer))

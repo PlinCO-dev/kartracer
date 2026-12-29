@@ -1,0 +1,377 @@
+class_name DriverRig
+extends RefCounted
+## The driver's body. Hips pinned to the seat, spine and head on damped springs, two-bone IK to
+## the wheel rim and the pedals, eyes on the next apex. Runs once per rendered frame, never in the
+## physics step. It reports how far the torso has moved, which the solver uses as a mass shift.
+## Space: x forward, y up, z to the driver's right.
+
+const SIDES: Array[String] = ["L", "R"]
+const ELBOW := Vector2(6, 148)
+const KNEE := Vector2(6, 140)
+const FLEX := 70.0             # wrist flexion and extension
+const DEVIATE := 25.0          # wrist radial and ulnar deviation
+const ROLL := 0.62             # how far a closed hand may roll round the tube
+const WRIST_AT := Vector3(0.036, -0.012, 0.076)   # wrist in rim space, right hand
+const REGRIP_AT := 2.0071286   # 115 degrees
+const REGRIP_TIME := 0.12
+const CLAVICLE := 30.0
+const SHOULDER := 118.0
+const HIP := 100.0
+const REST_HIPS := 0.34906585
+const REST_LUMBAR := 0.41887902
+const REST_THORAX := 0.22689280
+const REST_HEAD := 0.05235988
+const REST_FOOT := 1.06465084
+const REST_PRESS := 0.36651914
+
+class Spring:
+	var w: float
+	var z: float
+	var lo: float
+	var hi: float
+	var x := 0.0
+	var v := 0.0
+	func _init(ww: float, zz: float, l: float, h: float) -> void:
+		w = ww
+		z = zz
+		lo = l
+		hi = h
+	func step(t: float, dt: float) -> float:
+		var n := int(ceil(dt * 120.0))
+		var h := dt / maxi(n, 1)
+		for i in n:
+			v += (w * w * (t - x) - 2.0 * z * w * v) * h
+			x += v * h
+			if x < lo:
+				x = lo
+				v = maxf(0.0, v)
+			if x > hi:
+				x = hi
+				v = minf(0.0, v)
+		return x
+
+var fit: Dictionary
+var skel: Skeleton3D
+var names: Array[String] = []
+var idx := {}
+var off: Array[Vector3] = []
+var par := PackedInt32Array()
+var ab: Array[Quaternion] = []
+var at: Array[Vector3] = []
+var bone := PackedInt32Array()
+var ball: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var hand_tf: Array[Transform3D] = [Transform3D(), Transform3D()]   # hands in body space
+var fore: Array[Vector3] = [Vector3.FORWARD, Vector3.FORWARD]          # forearm direction in hand space
+var open := PackedFloat32Array([0.0, 0.0])      # 0 closed on the rim, 1 fingers off it
+var tension := 0.0                               # 0 relaxed, 1 hanging on
+var hold := PackedFloat32Array([PI, 0.0])        # where on the rim each hand is, wheel space
+var moving := -1                                 # hand in the air, or -1
+var regrips := 0
+var targets: Array[Node3D] = []                  # LeftHandIKTarget, RightHandIKTarget
+var ease := PackedFloat32Array([0.0, 0.0])      # fingers eased while the hand is turned
+var _tilt := PackedFloat32Array([0.0, 0.0])
+static var EASE: Array = JSON.parse_string(FileAccess.get_file_as_string("res://assets/hand_fit.json")).tilt_open
+var _mt := 0.0
+var _from := 0.0
+var _to := 0.0
+var _swivel := PackedFloat32Array([0.0, 0.0])
+var _groll := PackedFloat32Array([0.0, 0.0])
+var info := {"hand": 0.0, "heel": 0.0, "flex": 0.0, "dev": 0.0, "rib": 9.0, "elbow_y": 9.0, "elbow_min": 999.0, "elbow_max": 0.0, "knee_min": 999.0, "knee_max": 0.0, "hips": 0.0}
+var lean := Vector2.ZERO       # torso movement: x to the right, y forward, metres
+var view_yaw := 0.0
+var view_roll := 0.0
+var view_pitch := 0.0
+var head := Vector3.ZERO
+
+var hip: Vector3
+var wheel_at: Vector3
+var heel: Vector3
+var U: float
+var FO: float
+var TH: float
+var SH: float
+var s_roll := Spring.new(13, 0.5, deg_to_rad(-15), deg_to_rad(15))
+var s_pitch := Spring.new(12, 0.55, deg_to_rad(-15), deg_to_rad(5))
+var s_hroll := Spring.new(9.5, 0.42, deg_to_rad(-24), deg_to_rad(24))
+var s_hpitch := Spring.new(9, 0.45, deg_to_rad(-28), deg_to_rad(30))
+var s_yaw := Spring.new(8.5, 0.85, deg_to_rad(-58), deg_to_rad(58))
+var s_seat := Spring.new(75, 0.35, -0.006, 0.006)
+var s_thr := Spring.new(26, 0.9, 0, 1)
+var s_brk := Spring.new(26, 0.9, 0, 1)
+var _rest_thorax := Vector3.ZERO
+var _mid := Vector3.ZERO
+var _end := Vector3.ZERO
+
+func setup(f: Dictionary, s: Skeleton3D, rest := Quaternion.IDENTITY) -> void:
+	fit = f
+	skel = s
+	hip = _v(f.hip)
+	wheel_at = _v(f.wheel)
+	heel = _v(f.heel)
+	U = f.L.upper
+	FO = f.L.fore
+	TH = f.L.thigh
+	SH = f.L.shank
+	for b in f.bones:
+		idx[b.name] = names.size()
+		names.append(b.name)
+		off.append(_v(b.at))
+		par.append(idx.get(b.parent, -1))
+		ab.append(Quaternion.IDENTITY)
+		at.append(Vector3.ZERO)
+		bone.append(s.find_bone(b.name) if s else -1)
+	for i in 80:
+		update(0.016, rest, 0, 0, 0, 0, 0, 0, 0, 0)
+	reset_info()
+	_rest_thorax = at[idx.Neck]
+
+func reset_info() -> void:
+	for q in info:
+		info[q] = 999.0 if q.ends_with("_min") or q == "rib" or q == "elbow_y" else 0.0
+
+static func _v(a: Array) -> Vector3:
+	return Vector3(a[0], a[1], a[2])
+
+static func _yxz(x: float, y: float, z: float) -> Quaternion:
+	return Quaternion(Vector3.UP, y) * Quaternion(Vector3.RIGHT, x) * Quaternion(Vector3.BACK, z)
+
+func _solve(root: Vector3, target: Vector3, l1: float, l2: float, pole: Vector3, lim: Vector2) -> float:
+	var d := target - root
+	var raw := maxf(d.length(), 1e-6)
+	var near := sqrt(l1 * l1 + l2 * l2 + 2.0 * l1 * l2 * cos(deg_to_rad(lim.y)))
+	var far := sqrt(l1 * l1 + l2 * l2 + 2.0 * l1 * l2 * cos(deg_to_rad(lim.x)))
+	var q := clampf(raw, near, far)
+	d /= raw
+	var a := (l1 * l1 - l2 * l2 + q * q) / (2.0 * q)
+	var h := sqrt(maxf(0.0, l1 * l1 - a * a))
+	var p := (pole - d * pole.dot(d)).normalized()
+	_mid = root + d * a + p * h
+	_end = root + d * q
+	return rad_to_deg(acos(clampf((q * q - l1 * l1 - l2 * l2) / (2.0 * l1 * l2), -1.0, 1.0)))
+
+static func _cone(dir: Vector3, axis: Vector3, deg: float) -> Vector3:
+	var m := deg_to_rad(deg)
+	if dir.angle_to(axis) <= m:
+		return dir
+	return axis.rotated(axis.cross(dir).normalized(), m)
+
+func _limb(root: Vector3, mid: Vector3, end: Vector3, bend: float, i1: int, i2: int) -> void:
+	var a := (root - mid).normalized()
+	var f := (end - mid).normalized()
+	var x := f - a * f.dot(a)
+	x = (x.normalized() if x.length_squared() > 1e-8 else Vector3.RIGHT) * bend
+	var z := x.cross(a).normalized()
+	ab[i1] = Basis(x, a, z).orthonormalized().get_rotation_quaternion()
+	var y2 := (mid - end).normalized()
+	ab[i2] = Basis(y2.cross(z).normalized(), y2, z).orthonormalized().get_rotation_quaternion()
+
+func _place(n: int) -> Vector3:
+	var p := par[n]
+	at[n] = ab[p] * off[n] + at[p]
+	return at[n]
+
+func _rib_gap(p: Vector3) -> float:
+	var t: int = idx.Thorax
+	var q := ab[t].inverse() * (p - at[t])
+	var a := 0.122
+	var c := 0.177
+	var r := Vector2((q.x - 0.008) / a, q.z / c).length()
+	return (r - 1.0) * Vector2(q.x, q.z).length() / maxf(r, 1e-6)
+
+## Keep nine and three while the wheel is inside its normal range. Past 115 degrees the hand that has
+## been carried too far lets go, swings over in an arc and takes a fresh hold; the other stays on.
+func _shuffle(dt: float, wheel_a: float) -> void:
+	if moving >= 0:
+		_mt += dt / REGRIP_TIME
+		var t := clampf(_mt, 0.0, 1.0)
+		hold[moving] = lerpf(_from, _to, t * t * (3.0 - 2.0 * t))
+		open[moving] = sin(PI * t)
+		if _mt >= 1.0:
+			hold[moving] = _to
+			open[moving] = 0.0
+			moving = -1
+		return
+	var best := -1
+	var most := 0.0
+	for k in 2:
+		var home := PI if k == 0 else 0.0
+		# Where the hand is now, as an angle from its own side of the kart.
+		var away := (hold[k] - home) - wheel_a
+		var off := hold[k] - home
+		if absf(away) > REGRIP_AT and absf(away) > most:
+			most = absf(away)
+			best = k
+			_to = home + wheel_a + signf(away) * -0.45
+		elif best < 0 and absf(off) > 0.01 and absf(wheel_a) < 0.7:
+			best = k
+			_to = home
+	if best >= 0:
+		moving = best
+		_mt = 0.0
+		_from = hold[best]
+		regrips += 1
+
+## Shoulder, elbow and wrist. The hand is fixed to the rim; the elbow may swing on the circle that
+## the two bones allow, and settles where the wrist is least bent and the ribs are clear.
+func _arm(k: int, sd: float, dt: float, wheel_q: Quaternion, iT: int) -> void:
+	var n := SIDES[k]
+	var c: int = idx["Clavicle" + n]
+	var up: int = idx["UpperArm" + n]
+	var fo: int = idx["ForeArm" + n]
+	var ha: int = idx["Hand" + n]
+	var fr := Rim.frame(hold[k], k == 1)
+	# In the air the hand follows an arc towards the driver, clear of the rim and the other hand.
+	fr.origin += Vector3(0, 0, 0.085) * open[k] + fr.basis.x * sd * 0.03 * open[k]
+	# A hand turned on the rim eases its fingers and lifts its palm just enough to stay outside the
+	# tube. The amounts come from the sculpting tool, which measures the real glove surface.
+	var ti := clampf(absf(_tilt[k]) / 5.0, 0.0, 6.99)
+	var t0: Array = EASE[int(ti)]
+	var t1: Array = EASE[int(ti) + 1]
+	ease[k] = lerpf(t0[0], t1[0], ti - int(ti))
+	fr.origin += fr.basis.x * sd * lerpf(t0[1], t1[1], ti - int(ti))
+	var hb := Basis(wheel_q) * fr.basis
+	var at_rim := wheel_q * fr.origin + wheel_at
+	var wl := Vector3(WRIST_AT.x * sd, WRIST_AT.y, WRIST_AT.z)
+	var along := -wl.normalized()
+	_place(c)
+	var best := INF
+	var b_mid := Vector3.ZERO
+	var b_end := Vector3.ZERO
+	var b_flex := 0.0
+	var b_roll := 0.0
+	var b_sw := _swivel[k]
+	var b_f := 0.0
+	var b_d := 0.0
+	var span := minf(1.0, dt * 9.0)
+	var tgt := hb * (Basis(Vector3.UP, _groll[k]) * wl) + at_rim
+	var a := 0.0
+	while a <= CLAVICLE:
+		ab[c] = ab[iT] * Quaternion(Vector3.UP, sd * deg_to_rad(a))
+		_place(up)
+		if at[up].distance_to(tgt) <= (U + FO) * 0.90:
+			break
+		a += 3.0
+	var bone_dir := (tgt - at[up]).normalized()
+	for q in 5:
+		var sw := clampf(_swivel[k] + (q - 2) * 0.5 * span, -0.75, 1.3)
+		# Zero hangs down and out; positive lifts the elbow outwards.
+		var pole := Vector3(-0.15, -cos(sw + 0.75), sd * sin(sw + 0.75))
+		var flex := _solve(at[up], tgt, U, FO, pole, ELBOW)
+		var f := hb.inverse() * (_end - _mid).normalized()
+		# Bend at the wrist about the rim, then the sideways part.
+		var flat := Vector2(f.x, f.z)
+		var ang := wrapf(atan2(along.x, along.z) - atan2(flat.x, flat.y), -PI, PI)
+		var roll := clampf(-ang * 0.5, -ROLL, ROLL)
+		var fe := rad_to_deg(ang + roll)
+		var dv := rad_to_deg(asin(clampf(along.y, -1, 1)) - asin(clampf(f.y, -1, 1)))
+		var gap := _rib_gap(_mid)
+		var cost := maxf(0.0, absf(fe) - FLEX * 0.8) * 0.12 + maxf(0.0, absf(dv) - DEVIATE * 0.6) * 0.3 + maxf(0.0, 0.07 - gap) * 120.0 + absf(sw - 0.25) * 0.8 + maxf(0.0, _mid.y - at[up].y + 0.06) * 20.0
+		if cost < best:
+			best = cost
+			b_mid = _mid
+			b_end = _end
+			b_flex = flex
+			b_roll = roll
+			b_sw = sw
+			b_f = fe
+			b_d = dv
+	_swivel[k] = b_sw
+	_groll[k] = lerpf(_groll[k], b_roll, minf(1.0, dt * 18.0))
+	# Whatever deviation is left past the limit is taken by the heel of the hand turning on the rim,
+	# never by the wrist joint.
+	var over := signf(b_d) * maxf(0.0, absf(b_d) - DEVIATE)
+	_tilt[k] = lerpf(_tilt[k], over, minf(1.0, dt * 20.0))
+	over = _tilt[k]
+	var grip_b := hb * Basis(Vector3.UP, _groll[k])
+	if absf(over) > 0.01:
+		var side := (Basis(Vector3.UP, _groll[k]).inverse() * along).cross(Vector3.UP).normalized()
+		grip_b = grip_b * Basis(side, -deg_to_rad(over))
+	var wrist := grip_b * wl + at_rim
+	var fl := _solve(at[up], wrist, U, FO, (b_mid - (at[up] + b_end) * 0.5), ELBOW)
+	hand_tf[k] = Transform3D(grip_b, _end - grip_b * wl)
+	fore[k] = grip_b.inverse() * (_end - _mid).normalized()
+	_limb(at[up], _mid, _end, 1.0, up, fo)
+	at[fo] = _mid
+	at[ha] = _end
+	ab[ha] = ab[fo]
+	if open[k] < 0.02:
+		info.hand = maxf(info.hand, _end.distance_to(wrist))
+	info.elbow_min = minf(info.elbow_min, fl)
+	info.elbow_max = maxf(info.elbow_max, fl)
+	info.flex = maxf(info.flex, absf(b_f))
+	info.dev = maxf(info.dev, minf(absf(b_d), DEVIATE))
+	info["over"] = maxf(info.get("over", 0.0), absf(over))
+	info.rib = minf(info.rib, _rib_gap(_mid))
+	info.elbow_y = minf(info.elbow_y, _mid.y)
+
+## wheel_q: rim orientation in body space. lat, acc: m/s². look: angle to the next apex.
+func update(dt: float, wheel_q: Quaternion, wheel_a: float, torque: float, throttle: float, brake: float, lat_a: float, acc_a: float, look: float, bump: float) -> void:
+	var lat := clampf(lat_a / 9.81, -2.4, 2.4)
+	var acc := clampf(acc_a / 9.81, -1.8, 1.5)
+	var roll := s_roll.step(-lat * 0.105, dt)
+	var pitch := s_pitch.step(acc * (0.06 if acc > 0.0 else 0.13), dt)
+	var hr := s_hroll.step(-lat * 0.14 + look * 0.1, dt)
+	var hp := s_hpitch.step(acc * 0.17, dt)
+	var yaw := s_yaw.step(clampf(look * 0.72 + wheel_a * 0.2, -0.95, 0.95), dt)
+	var bp := s_seat.step(bump * 0.004, dt)
+	var thr := s_thr.step(clampf(throttle, 0, 1), dt)
+	var brk := s_brk.step(clampf(brake, 0, 1), dt)
+	var iH: int = idx.Hips
+	var iL: int = idx.Lumbar
+	var iT: int = idx.Thorax
+	var iN: int = idx.Neck
+	var iHd: int = idx.Head
+	at[iH] = hip + Vector3(0, bp, 0)
+	ab[iH] = _yxz(0, 0, REST_HIPS)
+	at[iL] = at[iH]
+	ab[iL] = _yxz(roll * 0.45, 0, REST_LUMBAR + pitch * 0.45)
+	_place(iT)
+	ab[iT] = _yxz(roll, -yaw * 0.1, REST_THORAX + pitch)
+	_place(iN)
+	ab[iN] = _yxz(roll * 0.6 + hr * 0.45, -yaw * 0.45, REST_HEAD + pitch * 0.5 + hp * 0.45)
+	_place(iHd)
+	ab[iHd] = _yxz(roll * 0.35 + hr, -yaw, REST_HEAD + pitch * 0.3 + hp)
+	info.hips = bp
+	var pull := clampf(absf(lat) * 0.42 + absf(torque) / 26.0, 0.0, 1.0)
+	tension = lerpf(tension, pull, 1.0 - exp(-dt * 14.0))
+	_shuffle(dt, wheel_a)
+	for k in 2:
+		var sd := -1.0 if k == 0 else 1.0
+		var n := SIDES[k]
+		_arm(k, sd, dt, wheel_q, iT)
+		var th: int = idx["Thigh" + n]
+		var sh: int = idx["Shank" + n]
+		var ft: int = idx["Foot" + n]
+		var press := thr if k == 1 else brk
+		var phi := REST_FOOT - REST_PRESS * press
+		var cc := cos(phi)
+		var ss := sin(phi)
+		var hz := heel.z * sd
+		_place(th)
+		var foot: Dictionary = fit.foot
+		var tgt := Vector3(heel.x + foot.back * cc - foot.down * ss, heel.y + foot.back * ss + foot.down * cc, hz)
+		ball[k] = Vector3(heel.x + foot.ball * cc, heel.y + foot.ball * ss, hz)
+		var knee := _solve(at[th], tgt, TH, SH, Vector3(0.25, 1.0, sd * 0.34), KNEE)
+		var ld := (_mid - at[th]).normalized()
+		_mid = at[th] + _cone(ld, Vector3(0.8, 0.5, sd * 0.33).normalized(), HIP) * TH
+		_limb(at[th], _mid, _end, -1.0, th, sh)
+		at[sh] = _mid
+		at[ft] = _end
+		ab[ft] = Quaternion(Vector3.BACK, phi)
+		info.heel = maxf(info.heel, _end.distance_to(tgt))
+		info.knee_min = minf(info.knee_min, knee)
+		info.knee_max = maxf(info.knee_max, knee)
+	if skel:
+		for i in names.size():
+			if bone[i] < 0:
+				continue
+			var p := par[i]
+			skel.set_bone_pose_rotation(bone[i], (ab[i] if p < 0 else (ab[p].inverse() * ab[i])).normalized())
+			if p < 0:
+				skel.set_bone_pose_position(bone[i], at[i])
+	var move := at[iN] - _rest_thorax
+	lean = Vector2(move.z, move.x) * 0.75
+	head = at[iHd]
+	view_yaw = yaw
+	view_roll = roll * 0.5 + hr * 0.4
+	view_pitch = pitch * 0.4 + hp * 0.4

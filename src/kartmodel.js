@@ -251,3 +251,6 @@ export function buildKart({ color = '#d21f2b', num = '51', size = 1, scale = 1, 
     dispose() { const keep = new Set(Object.values(wheelGeo).flat()); root.traverse((o) => { if (o.isMesh && !keep.has(o.geometry)) o.geometry.dispose(); }); rig.upper.skeleton.dispose(); dm.dispose(); tex.dispose(); hlm.dispose(); tlm.dispose(); scr?.tx.dispose(); root.removeFromParent(); },
   };
 }
+
+// Building blocks, also used by godot/tools/kart.mjs.
+export const parts = { Kit, loft, mirror, oval, rbox, wheel, glove };

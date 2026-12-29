@@ -1,0 +1,127 @@
+class_name GameMenu
+extends Control
+## Start and pause screen.
+
+signal go
+var opt := {"kart": 0, "floor": 0, "help": true, "line": false, "tilt": false, "sound": true}
+var _panel: PanelContainer
+var _btns := {}
+var _go: Button
+var _title: Label
+var _note: Label
+var _hint: Label
+const YE := Color("#f0d312")
+
+func _style(c: Color, r := 8, pad := 14) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = c
+	s.set_corner_radius_all(r)
+	s.content_margin_left = pad
+	s.content_margin_right = pad
+	s.content_margin_top = pad * 0.55
+	s.content_margin_bottom = pad * 0.55
+	return s
+
+func _btn(txt: String, big := false) -> Button:
+	var b := Button.new()
+	b.text = txt
+	b.focus_mode = Control.FOCUS_NONE      # menus must never swallow driving keys
+	b.custom_minimum_size = Vector2(0, 60 if big else 48)
+	b.size_flags_horizontal = SIZE_EXPAND_FILL
+	b.add_theme_font_override("font", load("res://assets/saira-condensed-latin-%s-normal.woff2" % ("900" if big else "700")))
+	b.add_theme_font_size_override("font_size", 32 if big else 22)
+	return b
+
+func _paint(b: Button, on: bool) -> void:
+	for st in ["normal", "hover", "pressed"]:
+		b.add_theme_stylebox_override(st, _style((YE if st == "normal" else YE.lightened(0.15)) if on else (Color("#2a2c31") if st == "normal" else Color("#3a3d43"))))
+	for st in ["font_color", "font_hover_color", "font_pressed_color"]:
+		b.add_theme_color_override(st, Color("#141518") if on else Color("#f2f2ee"))
+
+func _label(txt: String, fs: int, c: Color, w := "600") -> Label:
+	var l := Label.new()
+	l.text = txt
+	l.add_theme_font_override("font", load("res://assets/saira-condensed-latin-%s-normal.woff2" % w))
+	l.add_theme_font_size_override("font_size", fs)
+	l.add_theme_color_override("font_color", c)
+	return l
+
+func _choice(box: VBoxContainer, key: String, labels: Array) -> void:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	box.add_child(h)
+	_btns[key] = []
+	for i in labels.size():
+		var b := _btn(labels[i])
+		b.pressed.connect(func() -> void:
+			opt[key] = i
+			refresh())
+		h.add_child(b)
+		_btns[key].append(b)
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var shade := ColorRect.new()
+	shade.color = Color(0.03, 0.03, 0.04, 0.35)
+	shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	shade.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(shade)
+	_panel = PanelContainer.new()
+	var ps := _style(Color(0.055, 0.06, 0.07, 0.94), 14, 24)
+	ps.content_margin_top = 18
+	ps.content_margin_bottom = 20
+	_panel.add_theme_stylebox_override("panel", ps)
+	add_child(_panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	_panel.add_child(v)
+	_title = _label("Kartracer", 52, YE, "900")
+	v.add_child(_title)
+	v.add_child(_label("Home Twelve, indoor, 313 m", 20, Color(1, 1, 1, 0.75)))
+	_choice(v, "kart", ["Volt 15 electric", "Stroker 125"])
+	_note = _label("", 18, Color(1, 1, 1, 0.75))
+	v.add_child(_note)
+	_choice(v, "floor", ["Sealed concrete", "Grippy asphalt"])
+	var h := GridContainer.new()
+	h.columns = 2
+	h.add_theme_constant_override("h_separation", 8)
+	h.add_theme_constant_override("v_separation", 8)
+	v.add_child(h)
+	for q in [["help", "Grip help"], ["line", "Racing line"], ["tilt", "Tilt to steer"], ["sound", "Sound"]]:
+		var b := _btn(q[1])
+		b.pressed.connect(func() -> void:
+			opt[q[0]] = not opt[q[0]]
+			refresh())
+		h.add_child(b)
+		_btns[q[0]] = b
+	_go = _btn("Drive", true)
+	_go.pressed.connect(func() -> void: go.emit())
+	v.add_child(_go)
+	_hint = _label("Arrows or WASD drive. C camera, T tyre data, R reset, Esc pause", 17, Color(1, 1, 1, 0.7))
+	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(_hint)
+	refresh()
+
+func set_mode(paused: bool, touch: bool) -> void:
+	_title.text = "Paused" if paused else "Kartracer"
+	_go.text = "Carry on" if paused else "Drive"
+	_hint.text = "Left thumb steers. Slide up a pedal for more" if touch else "Arrows or WASD drive. C camera, T tyre data, R reset, Esc pause"
+	_btns.tilt.visible = touch
+
+func refresh() -> void:
+	for k in ["kart", "floor"]:
+		for i in _btns[k].size():
+			_paint(_btns[k][i], opt[k] == i)
+	for k in ["help", "line", "tilt", "sound"]:
+		_paint(_btns[k], opt[k])
+	_paint(_go, true)
+	_note.text = KartSpecs.all()[opt.kart].note
+
+func _process(_d: float) -> void:
+	# One column that always fits: scales down on short phone screens.
+	var need := _panel.get_combined_minimum_size()
+	need.x = maxf(need.x, 440)
+	var s := minf(1.25, minf((size.y - 20) / need.y, (size.x - 20) / need.x))
+	_panel.size = need
+	_panel.scale = Vector2(s, s)
+	_panel.position = Vector2(size.x * 0.5 - need.x * s / 2 if size.x < 900 else size.x * 0.06, (size.y - need.y * s) / 2)
