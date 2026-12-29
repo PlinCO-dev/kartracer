@@ -21,6 +21,7 @@ Gamepads, racing wheels and touch work without set-up. Tilt steering needs a bui
 - `core/kart_physics_solver.gd` 240 Hz physics, no engine bodies, nothing allocated while stepping: twisting frame, unilateral tyre contacts, solid rear axle, Magic Formula tyres with heat, electric motor or two-stroke with clutch, rear brake, steering column with self-aligning torque and kerb kickback, HDPE barriers.
 - `core/kart_specs.gd` every number for each kart. `core/kart_input_provider.gd` all input devices.
 - `kart/driver_rig.gd` seat, spine, arms, wrists, re-gripping, feet and gaze. `kart/kart_view.gd` draws it.
+- `scripts/driver_biomechanics.gd` how the driver's body answers the forces: lean, pitch, kerb trembling, gaze and a level helmet. It only reads the kart (`KartContactSolver.driver_telemetry`), and `DriverRig` applies it just before solving the arms. The mass shift the physics uses comes from `DriverRig.lean`, which it does not touch. `test/body.gd` checks both, and the same script on a Mixamo-style skeleton with `SkeletonIK3D`. Add `gvec` to the command line for force arrows.
 - Two steering wheels, picked in the menu (`KartView.set_wheel`). Both share the same rim circle at nine and three, so one pair of sculpted hands fits. `tools/driver.py` sculpts each hand by itself: the right index finger lies along the rim, the left hand is closed.
 - Pace: both karts are power-capped so that a perfect lap of Home Twelve takes 21.5 s on sealed concrete at 55 % steering and 62.5 % grip. `test/pace.gd` searches for that lap and fails if it drifts.
 - Contact: every kart is a Jolt body (`kart/kart_contact_solver.gd`) driven by the 240 Hz solver; Jolt settles karts against walls, sprung corner blocks, tyre stacks, bollards and each other (`world/barrier_world.gd`), layers 1 to 4. Walls dent through `shaders/barrier_flex.gdshader`. `test/contact.gd` checks each kind of hit and that the engine leaves the handling alone; `test/race.gd` runs ten karts for two minutes (`--fixed-fps 20`).
@@ -35,6 +36,6 @@ Gamepads, racing wheels and touch work without set-up. Tilt steering needs a bui
 
 ## Tests
 
-    for t in run rig audio human pace dials contact director race; do godot --headless --path godot --fixed-fps 20 -s test/$t.gd; done
+    for t in run rig audio human pace dials contact director race body; do godot --headless --path godot --fixed-fps 20 -s test/$t.gd; done
 
 `test/human.gd` drives like an ordinary keyboard player (on/off keys, a fifth of a second late) and fails if the karts spin or keep hitting barriers. Run it after any change to handling.

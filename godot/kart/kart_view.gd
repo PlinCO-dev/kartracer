@@ -5,6 +5,7 @@ extends Node3D
 const RF := 0.131
 const RR := 0.140
 var rig := DriverRig.new()
+var bio: DriverBiomechanics
 var body := Node3D.new()
 var spin := Node3D.new()
 var column := Node3D.new()
@@ -263,6 +264,16 @@ func _driver() -> void:
 	att.call("FootL", boot.duplicate())
 	att.call("FootR", boot.duplicate())
 	rig.setup(fit, sk, Quaternion(column.basis))
+	# First under the skeleton. The rig turns the bones itself, just before it solves the arms, so the
+	# node only works out the movement.
+	bio = DriverBiomechanics.new()
+	bio.name = "DriverBiomechanics"
+	bio.active = false
+	bio.kart_forward = Vector3.RIGHT
+	bio.seat_offset = Vector3(0, 0.3, fit.hip[0])
+	sk.add_child(bio)
+	sk.move_child(bio, 0)
+	bio.set_physics_process(false)
 	var h: int = rig.idx.Head
 	eye = rig.at[h] + rig.ab[h] * Vector3(0.115, 0.098, 0)
 	src.queue_free()
@@ -339,6 +350,8 @@ func set_ghost(on: bool) -> void:
 
 ## Cheap version for karts well away from the camera: body and wheels, driver as last posed.
 func pose_far(k: KartPhysicsSolver) -> void:
+	if bio.is_physics_processing():
+		bio.set_physics_process(false)
 	var a := k.alpha
 	position = Vector3(lerpf(k.o_px, k.px, a), 0, lerpf(k.o_py, k.py, a))
 	rotation.y = -lerp_angle(k.o_yaw, k.yaw, a)
@@ -359,7 +372,15 @@ func first_person(on: bool) -> void:
 	helmet.visible = not on
 	collar.visible = not on
 
+## Lets the driver's body follow a kart. One way: nothing goes back.
+func follow(kart: Node3D) -> void:
+	bio.kart = kart
+	rig.bio = bio
+
 func pose(k: KartPhysicsSolver, dt: float, look: float) -> void:
+	if bio.kart and not bio.is_physics_processing():
+		bio.reset()
+		bio.set_physics_process(true)
 	var a := k.alpha
 	position = Vector3(lerpf(k.o_px, k.px, a), 0, lerpf(k.o_py, k.py, a))
 	rotation.y = -lerp_angle(k.o_yaw, k.yaw, a)
