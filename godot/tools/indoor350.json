@@ -1,0 +1,16 @@
+{
+  "id": "indoor350",
+  "name": "Indoor 350",
+  "comment": "Corners as x, y (south, as in the game), radius. Read by track.mjs and generate_blender_track.py. f: where the start line sits between the last corner and the first. wall: barrier face from the centreline.",
+  "w": 6.5,
+  "f": 0.58,
+  "wall": 3.275,
+  "curb": { "radius": 12.0, "width": 0.45, "lead": 1.0 },
+  "pts": [
+    [93.2, 0.0, 7.0], [93.2, -14.5, 7.0],
+    [40.0, -14.5, 7.0], [40.0, -29.0, 7.0],
+    [93.2, -29.0, 7.0], [93.2, -43.5, 7.0],
+    [66.0, -43.5, 9.0], [57.0, -50.0, 9.0],
+    [0.0, -50.0, 23.5], [0.0, 0.0, 23.5]
+  ]
+}

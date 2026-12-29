@@ -1,10 +1,14 @@
 """Build the indoor circuit and export it to assets/models/track_layout.glb.
 
+    node tools/track.mjs indoor350
     blender --background --python tools/generate_blender_track.py
+
+The first writes the line that karts drive, and the rubbered groove is painted along it.
 
 Written for and run with Blender 5.3.
 Metres, Z up in here, +Y up in the exported file. The lap runs anticlockwise seen from above.
 """
+import json
 import math
 import sys
 from pathlib import Path
@@ -31,14 +35,10 @@ STRIPE = 0.5
 BARRIER_OFFSET, BARRIER_STEP = 0.3, 2.0
 LIGHT_HEIGHT, LIGHT_STEP = 6.5, 8.0
 
-# Corners of the lap as (x, y, radius). Straights join them.
-CORNERS = [
-    (93.2, 0.0, 7.0), (93.2, 14.5, 7.0),    # main straight into the hairpin
-    (40.0, 14.5, 7.0), (40.0, 29.0, 7.0),   # back and round the infield
-    (93.2, 29.0, 7.0), (93.2, 43.5, 7.0),
-    (66.0, 43.5, 9.0), (57.0, 50.0, 9.0),   # chicane
-    (0.0, 50.0, 23.5), (0.0, 0.0, 23.5),    # fast sweeper back to the straight
-]
+# The same corners the game's line solver uses. Its y runs south, Blender's north.
+CIRCUIT = json.loads((ROOT / "tools" / "indoor350.json").read_text())
+CORNERS = [(x, -y, radius) for x, y, radius in CIRCUIT["pts"]]
+GAME_DATA = ROOT / "assets" / (CIRCUIT["id"] + ".json")
 
 
 # --- centreline ----------------------------------------------------------------------------------
@@ -144,6 +144,21 @@ def check_clearance(path):
 
 # --- racing line ---------------------------------------------------------------------------------
 
+def driven_line(path, s):
+    """The line the game's drivers follow, as metres left of the centreline."""
+    game = json.loads(GAME_DATA.read_text())
+    at = np.stack([game["x"], np.negative(game["y"])], -1)
+    pos, _, _ = path.at(s)
+    gap = np.linalg.norm(pos[:, None] - at[None], axis=2)
+    if gap.min(axis=1).max() > 0.3:
+        raise ValueError(f"{GAME_DATA.name} is of another circuit, run track.mjs again")
+    order = np.argsort(gap, axis=1)[:, :2]  # between the two nearest samples
+    near = np.take_along_axis(gap, order, 1)
+    share = near[:, 1] / np.maximum(near.sum(axis=1), 1e-9)
+    offset = -np.array(game["line_o"])
+    return offset[order[:, 0]] * share + offset[order[:, 1]] * (1 - share)
+
+
 def racing_line(path, s, shortcut=SHORTCUT):
     """Offset to the left at each section, for the path of least curvature inside the edges.
 
@@ -225,7 +240,7 @@ def build_floor(path):
 
     # Anticlockwise from above: right edge is -WIDTH/2, so each face has to run right to left.
     obj = make_object("TrackFloor-col", verts, faces, uvs, True)
-    line, _ = racing_line(path, s)
+    line = driven_line(path, s) if GAME_DATA.exists() else racing_line(path, s)[0]
     groove = 1 - smoothstep(GROOVE_CORE, GROOVE_FADE, np.abs(across[None] - line[:, None]))
     groove *= smoothstep(0.0, 0.5, WIDTH / 2 - np.abs(across))[None]
     rgba = np.zeros((len(verts), 4))

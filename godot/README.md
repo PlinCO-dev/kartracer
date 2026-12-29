@@ -1,6 +1,6 @@
 # Kartracer, Godot build
 
-Indoor kart simulation in Godot 4.7 (Compatibility renderer, one codebase for web, mobile and desktop). First milestone: driving feel on one track, Home Twelve.
+Indoor kart simulation in Godot 4.7 (Compatibility renderer, one codebase for web, mobile and desktop). Two tracks, picked in the menu: Indoor 350, which it opens with, and Home Twelve.
 
 Open `project.godot` in Godot 4.7 and press F5, or build the web version:
 
@@ -31,10 +31,19 @@ Gamepads, racing wheels and touch work without set-up. Tilt steering needs a bui
 - Steering: 100 degrees of wheel either way for 30 of tyre (3.3 to 1), true Ackermann from wheelbase and track (`spindles()`), 350 to 450 degrees a second at the wheel. `KartInputProvider.max_steer` tapers the lock with speed for everything but a real racing wheel. Hubs, tie rods and pitman arm are drawn from the solver's own spindle angles.
 - `audio/surface_audio_profile.gd` one row per floor material. `tyre_audio_model.gd` turns slip, load, wheel speed and surface into sound for each wheel. `graph.js` plays it with Web Audio, `native_kart_audio.gd` with the engine mixer. Motor pitch, overtones and noise balance follow a recording of a real indoor electric kart (`KartAudio.motor_hz`, `tune`). The driver's view is slightly muffled; other cameras hear it open.
 - `world/hall.gd`, `shaders/` the arena, with baked light and exact reflections of the light grid.
+- Indoor 350: `tools/indoor350.json` holds its corners. `world/indoor_hall.gd` puts `scenes/indoor_track.tscn` in the game, with skid marks from `scripts/track_decal_manager.gd`. The walls karts hit are `BarrierWorld`'s, not the scene's own bodies. To rebuild it, run from `godot/`, in this order:
+
+      node tools/track.mjs indoor350
+      python tools/pack_textures.py          # reads raw_textures/<material>/, or makes placeholders
+      blender --background --python tools/generate_blender_track.py
+      godot --headless --path . --import
+      godot --headless --editor --path . --script res://tools/run_editor_script.gd -- res://tools/setup_imports_and_materials.gd
+      godot --headless --editor --path . --script res://tools/run_editor_script.gd -- res://tools/build_and_assemble_scene.gd
 - `tools/build_assets.sh` regenerates the track data, kart, light bake and sculpted driver (needs Node, and Python with numpy, scipy, Pillow and scikit-image).
 
 ## Tests
 
     for t in run rig audio human pace dials contact director race; do godot --headless --path godot --fixed-fps 20 -s test/$t.gd; done
+    godot --headless --path godot --fixed-fps 20 -s test/race.gd -- indoor350
 
 `test/human.gd` drives like an ordinary keyboard player (on/off keys, a fifth of a second late) and fails if the karts spin or keep hitting barriers. Run it after any change to handling.

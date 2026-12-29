@@ -53,6 +53,11 @@ func reset() -> void:
 	_pairs.clear()
 	clock = 0.0
 
+## Before the racers it watches are freed.
+func forget() -> void:
+	reset()
+	notes.clear()
+
 func note(q: Racer) -> Note:
 	return notes[q]
 

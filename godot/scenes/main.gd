@@ -3,8 +3,11 @@ extends Node3D
 
 enum Cam { EYES, CHASE, TOP }
 var track: TrackData
-var hall := Hall.new()
-var world := BarrierWorld.new()
+var hall: Hall
+var world: BarrierWorld
+var track_i := -1
+var env_node := WorldEnvironment.new()
+var baked_env: Environment          # what the karts reflect in the baked hall
 var flex := BarrierFlexManager.new()
 var racers: Array[Racer] = []
 var me: Racer                       # the player
@@ -47,39 +50,26 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		var p := a.split("=")
 		_args[p[0]] = p[1] if p.size() > 1 else "1"
-	track = TrackData.load_file("res://assets/home12.json")
-	add_child(hall)
-	hall.build(track)
-	add_child(world)
-	world.build(track, hall)
-	hall.barriers()
-	flex.materials = hall.dents
+	menu.opt.track = clampi(int(_args.get("track", "0")), 0, GameMenu.TRACKS.size() - 1)
 	add_child(flex)
 	_light()
 	add_child(input)
 	add_child(audio)
-	me = _racer(0)
-	solver = me.body.solver
-	view = me.view
-	_grid()
+	_open(menu.opt.track)
 	cam.fov = 78
 	cam.near = 0.04
 	cam.far = 160
 	add_child(cam)
 	add_child(ui)
-	hud.solver = solver
 	ui.add_child(hud)
 	add_child(director)
-	strip.me = me
 	strip.director = director
 	tower.director = director
 	banner.director = director
-	banner.me = me
 	banner.audio = audio
-	marshal.setup(director, track)
-	director.watch(racers)
 	director.alert.connect(banner.on_alert)
 	tower.field = racers
+	_wire()
 	for c in [strip, marshal, banner, tower]:
 		ui.add_child(c)
 	touch.input = input
@@ -125,6 +115,43 @@ func _ready() -> void:
 				director.ghost(racers[4], "stranded sideways")
 				racers[4].ai.pace = 0.0)
 
+## Swap the track, its hall and its walls, and put the player on it. The rest of the field follows
+## in _field().
+func _open(i: int) -> void:
+	for q in racers:
+		q.free()
+	racers.clear()
+	if hall:
+		world.free()
+		hall.free()
+	track_i = i
+	track = TrackData.load_file("res://assets/%s.json" % GameMenu.TRACKS[i][1])
+	hall = Hall.of(track)
+	add_child(hall)
+	hall.build(track)
+	world = BarrierWorld.new()
+	add_child(world)
+	world.build(track, hall)
+	hall.barriers()
+	flex.clear()
+	flex.materials = hall.dents
+	flex.single = hall.single_dents
+	var own := hall.environment()
+	env_node.environment = own if own else baked_env
+	sun.light_energy = hall.sun_energy()
+	me = _racer(0)
+	solver = me.body.solver
+	view = me.view
+	_grid()
+
+## Point everything that follows the player or the track at the current ones.
+func _wire() -> void:
+	hud.solver = solver
+	strip.me = me
+	banner.me = me
+	marshal.setup(director, track)
+	director.watch(racers)
+
 func _light() -> void:
 	var env := Environment.new()
 	var sky := Sky.new()
@@ -141,11 +168,9 @@ func _light() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 1.1
 	env.tonemap_white = 5.0
-	var we := WorldEnvironment.new()
-	we.environment = env
-	add_child(we)
+	baked_env = env
+	add_child(env_node)
 	sun.rotation = Vector3(deg_to_rad(-74), deg_to_rad(28), 0)
-	sun.light_energy = 1.5
 	sun.light_color = Color(1, 0.985, 0.95)
 	sun.shadow_enabled = not DisplayServer.is_touchscreen_available()
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -265,8 +290,13 @@ func _apply() -> void:
 	hall.set_floor(menu.opt.floor == 1)
 
 func _go() -> void:
+	var moved: bool = menu.opt.track != track_i
+	if moved:
+		director.forget()
+		_open(menu.opt.track)
+		_wire()
 	_apply()
-	if not started or menu.opt.kart != kart_i or rivals() != racers.size() - 1:
+	if moved or not started or menu.opt.kart != kart_i or rivals() != racers.size() - 1:
 		kart_i = menu.opt.kart
 		_field()
 		demo = false
@@ -328,6 +358,7 @@ func _grid() -> void:
 func _reset() -> void:
 	_grid()
 	world.reset()
+	hall.reset()
 	director.reset()
 	banner.clear()
 	best_of = [0.0, 0.0, 0.0]
@@ -377,6 +408,8 @@ func _physics_process(_dt: float) -> void:
 			q.body.solver.brake = q.ai.brake
 		if go or demo:
 			q.tick(h, best_of)
+			if q == me or Vector2(q.body.solver.px - solver.px, q.body.solver.py - solver.py).length() < 12.0:
+				hall.skid(q.body.solver)
 	if go and started and not (demo and not playing):
 		director.tick(h)
 

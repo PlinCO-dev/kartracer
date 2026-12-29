@@ -4,13 +4,15 @@ extends Control
 
 signal go
 signal tier(name: String)
-var opt := {"kart": 0, "floor": 0, "wheel": 0, "rivals": 2, "help": true, "line": false, "tilt": false, "sound": true}
+const TRACKS := [["Indoor 350", "indoor350", "Indoor, 350 m"], ["Home Twelve", "home12", "Indoor, 313 m"]]   # name, data file, note
+var opt := {"track": 0, "kart": 0, "floor": 0, "wheel": 0, "rivals": 2, "help": true, "line": false, "tilt": false, "sound": true}
 var _panel: PanelContainer
 var _btns := {}
 var _go: Button
 var _tiers := {}
 var _title: Label
 var _note: Label
+var _where: Label
 var _hint: Label
 const YE := Color("#f0d312")
 
@@ -81,7 +83,9 @@ func _ready() -> void:
 	_panel.add_child(v)
 	_title = _label("Kartracer", 52, YE, "900")
 	v.add_child(_title)
-	v.add_child(_label("Home Twelve, indoor, 313 m", 20, Color(1, 1, 1, 0.75)))
+	_where = _label("", 20, Color(1, 1, 1, 0.75))
+	v.add_child(_where)
+	_choice(v, "track", TRACKS.map(func(t: Array) -> String: return t[0]))
 	_choice(v, "kart", ["Volt electric", "Stroker 125"])
 	_note = _label("", 18, Color(1, 1, 1, 0.75))
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -132,7 +136,8 @@ func show_tier(feel: Dictionary) -> void:
 		_paint(_tiers[n], on)
 
 func refresh() -> void:
-	for k in ["kart", "rivals", "floor", "wheel"]:
+	_where.text = TRACKS[opt.track][2]
+	for k in ["track", "kart", "rivals", "floor", "wheel"]:
 		for i in _btns[k].size():
 			_paint(_btns[k][i], opt[k] == i)
 	for k in ["help", "line", "tilt", "sound"]:

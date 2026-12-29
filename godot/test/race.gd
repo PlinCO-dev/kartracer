@@ -1,6 +1,6 @@
 extends SceneTree
 ## godot --headless --path godot --fixed-fps 20 -s test/race.gd
-## Ten rivals race for two minutes in the real physics engine.
+## Ten rivals race for two minutes in the real physics engine. Add -- indoor350 for that track.
 var fails := 0
 func ok(c: bool, n: String, i := "") -> void:
 	print(("  ok   " if c else "  FAIL ") + n + ("   " + i if i else ""))
@@ -11,8 +11,9 @@ func _init() -> void:
 
 func go() -> void:
 	await process_frame
-	var tr := TrackData.load_file("res://assets/home12.json")
-	var hall := Hall.new()
+	var tr := TrackData.load_file("res://assets/%s.json" % ("indoor350" if "indoor350" in OS.get_cmdline_user_args() else "home12"))
+	print("  ", tr.title)
+	var hall := Hall.of(tr)
 	root.add_child(hall)
 	hall.build(tr)
 	var world := BarrierWorld.new()
@@ -84,7 +85,7 @@ func go() -> void:
 		print("     %-5s laps %d  best %s  stopped %.1f s" % [q.title, q.laps, Hud.time_text(q.best), stopped[q.id]])
 	ok(field.all(func(q): return q.laps >= 3), "everyone keeps lapping")
 	ok(stopped.max() < 12.0, "nobody stays stuck", "longest standstill in all %.1f s" % stopped.max())
-	ok(out < 3.6, "all inside the walls", "%.2f m" % out)
+	ok(out < tr.wall + 0.1, "all inside the walls", "%.2f m" % out)
 	ok(passes > 4, "places change", "%d place changes seen" % passes)
 	ok(haze < 0.08 * 1200, "ghosting is the exception", "%.0f s of 1200 kart-seconds" % haze)
 	print("     log, %d lines: " % told.size(), told.slice(0, 14))

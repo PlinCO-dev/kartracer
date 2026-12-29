@@ -3,7 +3,7 @@ extends BotDriver
 ## A rival. Follows the racing line at its own pace, moves off it to pass or to give room, brakes for
 ## the kart ahead when there is no way by, and hands over to AiWallRecovery when it has hit something.
 
-const ROOM := 3.5 - 0.80        # furthest off the centreline a kart's middle can go
+const MARGIN := 0.80            # a kart's middle stays this far off the walls
 var me: Racer
 var field: Array[Racer] = []
 var shift := 0.0                # metres off the racing line, to the right
@@ -53,7 +53,8 @@ func think(dt: float) -> void:
 		_side = -_side
 	shift = move_toward(shift, want, dt * 2.2)
 	var i := k.track_i
-	shift = clampf(shift, -ROOM - t.line_o[i], ROOM - t.line_o[i])
+	var room := t.wall - MARGIN
+	shift = clampf(shift, -room - t.line_o[i], room - t.line_o[i])
 	drive(k, t)
 	# Off the line there is less road to turn in.
 	throttle *= clampf(1.0 - 0.10 * absf(shift) * clampf(absf(t.line_k[(i + 6) % t.n]) * 9.0, 0.0, 1.0), 0.6, 1.0)
@@ -66,4 +67,4 @@ func think(dt: float) -> void:
 		recovery.adjust(self, dt)
 
 func _off(t: TrackData, i: int) -> float:
-	return clampf(t.line_o[i] + shift, -ROOM, ROOM)
+	return clampf(t.line_o[i] + shift, MARGIN - t.wall, t.wall - MARGIN)
