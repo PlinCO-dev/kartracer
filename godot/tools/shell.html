@@ -10,9 +10,10 @@ html,body{margin:0;height:100%;background:#101114;color:#f2f2ee;overflow:hidden;
 #canvas{position:absolute;inset:0;width:100%;height:100%;display:block;outline:none}
 #load{position:absolute;inset:0;display:grid;align-content:center;justify-items:center;gap:14px;background:#101114;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);text-align:center}
 #load b{font-size:44px;line-height:1;color:#f0d312;font-style:italic}#bar{width:min(320px,70vw);height:8px;background:#2a2c31;border-radius:4px;overflow:hidden}#bar i{display:block;height:100%;width:0;background:#f0d312}
-#turn{display:none;position:absolute;left:0;right:0;bottom:12px;text-align:center;pointer-events:none;text-shadow:0 1px 3px #000}@media(orientation:portrait) and (max-width:600px){#turn{display:block}}
+#turn{display:none;position:absolute;inset:0;background:#101114;text-align:center;align-content:center;justify-items:center;gap:14px}#turn b{font-size:44px;line-height:1;color:#f0d312;font-style:italic}@media(orientation:portrait) and (max-width:600px){#turn:not(.skip){display:grid}}
+#load.go #bar{display:none}#load.go #msg{padding:12px 34px;border-radius:8px;background:#f0d312;color:#141518;font-size:24px}
 </style></head><body>
-<canvas id="canvas" tabindex="0"></canvas><div id="say" role="status"></div><div id="turn">Turn your phone sideways to drive</div>
+<canvas id="canvas" tabindex="0"></canvas><div id="say" role="status"></div><div id="turn"><b>Kartracer</b><span>Turn your phone sideways to drive</span></div>
 <div id="load"><b>Kartracer</b><div id="bar"><i></i></div><span id="msg">Loading</span></div>
 <script src="graph.js"></script><script src="index.js"></script>
 <script>
@@ -21,23 +22,32 @@ html,body{margin:0;height:100%;background:#101114;color:#f2f2ee;overflow:hidden;
 {
 const root = document.documentElement, ask = root.requestFullscreen || root.webkitRequestFullscreen, now = () => document.fullscreenElement || document.webkitFullscreenElement, app = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone === true;
 let first = true, entered = -1e9, timer = 0;
-const say = (t) => { const s = document.getElementById('say'); s.textContent = t; s.style.display = 'block'; clearTimeout(timer); timer = setTimeout(() => { s.style.display = 'none'; }, 6000); };
+const say = (t, ms = 6000) => { const s = document.getElementById('say'); s.textContent = t; s.style.display = 'block'; clearTimeout(timer); timer = setTimeout(() => { s.style.display = 'none'; }, ms); };
 // Held sideways, so that steering by tilt does not turn the picture round.
 const enter = () => { entered = performance.now(); return Promise.resolve(ask.call(root, { navigationUI: 'hide' })).then(() => { try { return screen.orientation.lock('landscape').catch(() => {}); } catch {} }); };
-window.KartScreen = { changed: null, full: () => !!now() || app, toggle() {
+window.KartScreen = { changed: null, able: !!ask, arm() { first = true; }, full: () => !!now() || app, toggle() {
   if (performance.now() - entered < 1000) return;      // this very tap has just done it
   if (now()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
   else if (ask) enter().catch(() => say('The browser did not allow full screen. Tap the button again.'));
   else if (!app) say('This browser has no full screen for games. On an iPhone, tap Share, then Add to Home Screen, and open the game from there.'); } };
 for (const e of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(e, () => window.KartScreen.changed && window.KartScreen.changed());
-const M = window.DeviceOrientationEvent, must = !!(M && M.requestPermission);
-let want = false, allowed = !must, denied = false, asking = false, up = null;
-const heard = (e) => { if (e.beta === null || e.gamma === null) return; const b = e.beta * Math.PI / 180, g = e.gamma * Math.PI / 180; up = [-Math.cos(b) * Math.sin(g), Math.sin(b)]; };   // which way is up, along the phone's own short and long sides
-const permit = (tap) => { if (!want || allowed || denied || asking) return; asking = true; M.requestPermission().then((r) => { allowed = r === 'granted'; denied = !allowed && tap; if (allowed) listen(); }, () => {}).finally(() => { asking = false; }); };
-const listen = () => { removeEventListener('deviceorientation', heard); if (want && allowed) addEventListener('deviceorientation', heard); };
-window.KartTilt = { want(on) { want = !!on; up = null; listen(); if (navigator.userActivation && navigator.userActivation.isActive) permit(false); }, state: () => denied ? 'denied' : allowed ? 'wait' : 'ask',
-  // How far the picture is turned to the right, in radians, however the phone is held. Null until the sensor answers.
-  roll() { if (!up) return null; const a = ((screen.orientation ? screen.orientation.angle : window.orientation) || 0) * Math.PI / 180; return Math.asin(Math.max(-1, Math.min(1, up[1] * Math.sin(a) - up[0] * Math.cos(a)))); } };
+const M = window.DeviceOrientationEvent, must = !!(M && M.requestPermission), flip = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? -1 : 1;
+let want = false, allowed = !must, denied = false, asking = false, up = null, last = -1e9, since = 0, told = false; const n = { o: 0, m: 0, e: 0 };
+// Which way is up, along the phone's own short and long sides. From the orientation where there is one, else from gravity: a phone without a gyroscope only has that.
+const heard = (e) => { if (e.beta === null || e.gamma === null) { n.e++; return; } n.o++; last = performance.now(); const b = e.beta * Math.PI / 180, g = e.gamma * Math.PI / 180; up = [-Math.cos(b) * Math.sin(g), Math.sin(b)]; };
+const felt = (e) => { const a = e.accelerationIncludingGravity; if (!a || a.x === null || a.y === null) { n.e++; return; } n.m++; if (performance.now() - last < 500) return; const l = flip * Math.max(5, Math.hypot(a.x, a.y, a.z || 0)), v = [a.x / l, a.y / l]; up = up ? [up[0] + (v[0] - up[0]) * 0.2, up[1] + (v[1] - up[1]) * 0.2] : v; };
+const permit = (tap) => { if (!want || allowed || denied || asking) return; asking = true; M.requestPermission().then((r) => { allowed = r === 'granted'; denied = !allowed && tap; if (allowed) listen(); else if (denied) why(); }, () => {}).finally(() => { asking = false; }); };
+const listen = () => { for (const [k, f] of [['deviceorientation', heard], ['devicemotion', felt]]) { removeEventListener(k, f); if (want && allowed) addEventListener(k, f); } };
+const turned = () => ((screen.orientation ? screen.orientation.angle : window.orientation) || 0);
+// Tilt is on but nothing comes: say why, with a short code that tells the cause apart in a report.
+const why = async () => { let p = ''; try { p = (await navigator.permissions.query({ name: 'accelerometer' })).state; } catch {} if (!want || up) return; if (p === 'denied') denied = true;
+  const c = ` (Code ${denied ? 'D' : asking ? 'Q' : allowed ? 'A' : 'T'}${p ? p[0] : '-'} ${n.o}-${n.m}-${n.e}-${turned()})`;
+  say((denied ? 'Tilt is blocked. Allow motion sensors for this site in the browser settings, then reload.' : asking ? 'Answer the browser about motion sensors to steer by tilt.' : !allowed ? 'Tap the screen once more to allow tilt steering.' : n.e ? 'This phone sends empty tilt readings to the browser.' : 'This browser sends no tilt readings. Allow motion sensors in its site settings, or open the game in Chrome.') + ' Your thumb steers until then.' + c, 15000); };
+setInterval(() => { if (want && !up && !told && performance.now() - since > 2000) { told = true; why(); } else if (told && up) { told = false; say('Tilt is working.', 2000); } }, 500);
+window.KartTilt = { want(on) { want = !!on; up = null; denied = false; told = false; since = performance.now(); listen(); if (navigator.userActivation && navigator.userActivation.isActive) permit(false); }, state: () => denied ? 'denied' : allowed ? 'wait' : 'ask',
+  // How far the picture is turned to the right, in radians, however the phone is held. Null until a sensor answers.
+  // Measured in the plane of the screen, so it also works with the phone leant well back.
+  roll() { if (!up) return null; const a = turned() * Math.PI / 180, s = Math.sin(a), c = Math.cos(a); return Math.atan2(up[1] * s - up[0] * c, Math.max(0.5, Math.abs(up[0] * s + up[1] * c))); } };
 const gesture = (e) => { if (e.type === 'keydown' && (e.key === 'Escape' || e.repeat)) return; permit(true); if (first && ask && !app) { first = false; if (!now()) enter().catch(() => { first = true; entered = -1e9; }); } };
 for (const e of ['touchend', 'pointerup', 'click', 'keydown']) addEventListener(e, gesture, true);
 }
@@ -45,7 +55,12 @@ window.KartFeel = { save(s, g, p) { try { localStorage.setItem('kart.feel3', s +
 {
 // The engine is one 35 MB file, shipped in parts. Hand them to the engine as a single stream.
 const parts = $PARTS, total = $TOTAL, real = window.fetch.bind(window), bar = document.querySelector('#bar i'), msg = document.getElementById('msg'), box = document.getElementById('load'), canvas = document.getElementById('canvas');
-let got = 0; const seen = (n) => { got += n; const p = Math.min(1, got / total); bar.style.width = p * 100 + '%'; msg.textContent = p < 1 ? 'Loading ' + Math.round(p * 100) + '%' : 'Getting the graphics ready. The first start can take a minute.'; };
+// Phones start behind a cover: the game first shows once it is full screen and sideways, not squeezed between the browser's bars.
+const phone = matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0, turn = document.getElementById('turn'), hide = () => { box.style.display = 'none'; box.classList.remove('go'); };
+const ready = () => { if (!phone || window.KartScreen.full()) return hide(); window.KartScreen.arm(); box.classList.add('go'); msg.textContent = 'Tap to play'; box.addEventListener('click', () => setTimeout(hide, 700), { once: true }); };
+// A phone that cannot be turned by the page, or by its owner, still gets to play upright.
+turn.addEventListener('click', () => { window.KartScreen.full() || !window.KartScreen.able ? turn.classList.add('skip') : window.KartScreen.toggle(); });
+let got = 0; const seen = (n) => { got += n; const p = Math.min(1, got / total); bar.style.width = p * 100 + '%'; msg.textContent = p < 1 ? 'Loading ' + Math.round(p * 100) + '%' + (phone && window.KartScreen.able && !window.KartScreen.full() ? '. Tap for full screen' : '') : 'Getting the graphics ready. The first start can take a minute.'; };
 // One part. If the connection drops, ask again and skip what has already been handed on.
 const part = async (u, give) => { let sent = 0; for (let n = 0; ; n++) { try { const r = await real(u); if (!r.ok) throw new Error(u + ' ' + r.status); const s = r.body.getReader(); let at = 0; for (;;) { const { done, value } = await s.read(); if (done) return; const skip = Math.min(value.length, Math.max(0, sent - at)); at += value.length; if (skip < value.length) { sent = at; give(value.subarray(skip)); n = 0; } } } catch (e) { if (n >= 5) throw e; await new Promise((k) => setTimeout(k, 500 * 2 ** n)); } } };
 const join = (list, type) => new Response(new ReadableStream({ async start(c) { try { for (const u of list) await part(u, (v) => { seen(v.length); c.enqueue(v); }); c.close(); } catch (e) { c.error(e); } } }), { headers: { 'Content-Type': type } });
@@ -56,5 +71,5 @@ addEventListener('unhandledrejection', (e) => { if (got < total) { box.style.dis
 addEventListener('pointerdown', () => canvas.focus(), true); addEventListener('keydown', (e) => { if (document.activeElement !== canvas) canvas.focus(); if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault(); }, true); addEventListener('contextmenu', (e) => e.preventDefault());
 const args = location.hash.length > 1 ? ['--', ...decodeURIComponent(location.hash.slice(1)).split('&')] : [];
 const engine = new Engine({ args, canvasResizePolicy: 2, executable: 'index', mainPack: 'index.pck', experimentalVK: false, focusCanvas: true, gdextensionLibs: [], ensureCrossOriginIsolationHeaders: false, canvas });
-const miss = Engine.getMissingFeatures({ threads: false }); if (miss.length) fail(miss.join(', ')); else engine.startGame({}).then(() => { box.style.display = 'none'; }, fail);
+const miss = Engine.getMissingFeatures({ threads: false }); if (miss.length) fail(miss.join(', ')); else engine.startGame({}).then(ready, fail);
 }</script></body></html>

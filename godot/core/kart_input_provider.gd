@@ -171,6 +171,10 @@ func tilt_trouble() -> String:
 		return ""
 	return str(_motion.state()) if _motion else "wait"
 
+## Where tilt points the wheel now, -1 to 1.
+func tilt_now() -> float:
+	return _tilt0
+
 func tilting() -> bool:
 	return tilt and tilt_ok
 

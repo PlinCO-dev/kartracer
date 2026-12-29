@@ -75,15 +75,21 @@ func _process(dt: float) -> void:
 func _draw() -> void:
 	var u := _unit()
 	var ink := Color(1, 1, 1, 0.75)
-	if not input.tilting():
+	# The wheel under the thumb. With tilt it is only a small picture that turns with the phone.
+	if input:
 		var c := _wheel_c()
 		var a := input.touch_steer * 1.5
+		if input.tilting():
+			a = input.tilt_now() * 1.5
+			u *= 0.45
+			c = Vector2(20 * _unit(), size.y - 18 * _unit())
 		draw_circle(c, 23 * u, Color(0.05, 0.055, 0.06, 0.35))
 		draw_arc(c, 21 * u, 0, TAU, 56, Color(0.08, 0.09, 0.1, 0.8), 4.4 * u, true)
 		draw_arc(c, 21 * u, a - PI / 2 - 0.16, a - PI / 2 + 0.16, 10, Color("#f0d312"), 4.4 * u, true)
 		for q in [0.0, 2.094, 4.189]:
 			var d := Vector2.from_angle(a - PI / 2 + q)
 			draw_line(c + d * 4 * u, c + d * 19 * u, Color(0.6, 0.62, 0.65, 0.6), 2.6 * u, true)
+	u = _unit()
 	for g in [false, true]:
 		var r := _rect_of(g)
 		var v := input.touch_throttle if g else input.touch_brake
