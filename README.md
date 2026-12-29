@@ -26,7 +26,7 @@ Needs Node 20 or newer. `PORT` and `DATA_DIR` are optional. To race on phones ov
 
 Cameras: first person, chase, top down, whole track. Karts: Spark, Arc, Fifty-One, Surge, Tesla Coil (16 to 60 mph). Age groups: Cadet, Junior, Teen, Adult, Masters. Each sets driver weight, size, eye height and which karts are allowed.
 
-Controls: arrows or WASD, Space to slide, C camera, R reset, Esc pause. Touch controls and gamepads work too.
+Controls: arrows or WASD, Space to slide, C camera, R reset, Esc pause. Shift also slides. Gamepads: left stick, right trigger to drive, left trigger to brake, B to slide. Wheels and unusual pads can be taught in Garage, under Set up controller, which also shows live input bars.
 
 ## Handling and sound by surface
 
@@ -39,6 +39,10 @@ Controls: arrows or WASD, Space to slide, C camera, R reset, Esc pause. Touch co
 | Slick patch | 45% | Hiss of spray |
 
 All audio is synthesised in `src/engine-sound.js`. The motor follows a spectrum measured from a recording of a real electric kart: two tones 1.4 apart, tied to axle speed, with load and regen changing their balance.
+
+## Driver rig
+
+The driver is a jointed skeleton with real segment proportions. The hips are pinned to the seat; the spine, neck and head ride on damped springs under cornering, braking and power. Hands are solved to the rim at nine and three, heels pivot in front of the pedals and the ankles follow throttle and brake, and the head turns to the next apex. `test/rig.test.js` drives it through full lock, pedal stabs and hard loads in every age group and checks joint limits, hand and heel drift, and elbow clearance.
 
 ## How it fits together
 

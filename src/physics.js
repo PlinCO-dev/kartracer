@@ -8,9 +8,9 @@ export const G = 9.81;
 export const KARTS = [
   { id: 'cadet', name: 'Spark', level: 'Cadet', vmax: 7.2, power: 2200, force: 420, mu: 1.15, brake: 0.62, mass: 78, scale: 0.86, blurb: 'Gentle motor, sticks to the floor', ages: ['cadet', 'junior'] },
   { id: 'junior', name: 'Arc', level: 'Junior', vmax: 11.2, power: 4500, force: 640, mu: 1.22, brake: 0.66, mass: 96, scale: 0.93, blurb: 'Quick enough to need a brake pedal', ages: ['junior', 'teen'] },
-  { id: 'club', name: 'Fifty-One', level: 'Club', vmax: 15.6, power: 9000, force: 1050, mu: 1.34, brake: 0.7, mass: 135, scale: 1, blurb: 'The red rental from the video', ages: ['teen', 'adult', 'master'] },
-  { id: 'pro', name: 'Surge', level: 'Pro', vmax: 20.1, power: 15000, force: 1450, mu: 1.55, brake: 0.76, mass: 128, scale: 1, blurb: 'Lighter, sharper, less forgiving', ages: ['teen', 'adult', 'master'] },
-  { id: 'super', name: 'Tesla Coil', level: 'Super', vmax: 26.8, power: 26000, force: 2100, mu: 1.78, brake: 0.82, mass: 122, scale: 1.02, blurb: 'Sixty miles an hour, indoors', ages: ['adult', 'master'] },
+  { id: 'club', name: 'Fifty-One', level: 'Club', vmax: 15.6, power: 9000, force: 1050, mu: 1.34, brake: 0.7, mass: 135, scale: 1, blurb: 'Sprint chassis, gold rims, chain drive', ages: ['teen', 'adult', 'master'] },
+  { id: 'pro', name: 'Surge', level: 'Pro', vmax: 20.1, power: 15000, force: 1450, mu: 1.55, brake: 0.76, mass: 128, scale: 1, blurb: 'Panelled body, cooled packs, sharp nose', ages: ['teen', 'adult', 'master'] },
+  { id: 'super', name: 'Tesla Coil', level: 'Super', vmax: 26.8, power: 26000, force: 2100, mu: 1.78, brake: 0.82, mass: 122, scale: 1.02, blurb: 'Bare chassis, big wing, sixty flat out', ages: ['adult', 'master'] },
 ];
 export const AGES = [
   { id: 'cadet', name: 'Cadet', range: '5 to 7', mass: 23, size: 0.72, skill: 0.84, steady: 0.5 },
@@ -54,10 +54,10 @@ export function stepKart(k, sp, inp, tr, dt) {
 
   const thr = Math.max(0, Math.min(1, inp.thr)), brk = Math.max(0, Math.min(1, inp.brk));
   const gov = Math.max(0, Math.min(1, (sp.vmax - v) / 0.8));
-  let drive = thr * Math.min(sp.F, sp.P / Math.max(av, 0.5)) * gov;
+  let drive = thr * (1 - brk) * Math.min(sp.F, sp.P / Math.max(av, 0.5)) * gov;
   let fF = 0, fR = drive;
-  if (brk > 0) {
-    if (v > 0.4) { const Q = brk * sp.brake * sp.mu * sp.m * G; fF -= Q * 0.52; fR -= Q * 0.48; drive = 0; } else if (thr < 0.05) { fR = -brk * sp.F * 0.45 * (v > -2.2 ? 1 : 0); }
+  if (brk > 0.01) {
+    if (v > 0.4) { const Q = brk * sp.brake * sp.mu * sp.m * G; fF -= Q * 0.52; fR -= Q * 0.48; } else if (thr < 0.05) { fR = -brk * sp.F * 0.45 * (v > -2.2 ? 1 : 0); }
   } else if (thr < 0.05 && v > 0.5) fR -= sp.m * 0.75; // lift-off regen
   k.kw = (fR > 0 ? fR * av : (fR + fF) * av * 0.55) / 1000;
   k.bat = Math.max(0, Math.min(1, k.bat - k.kw * dt / 5200));

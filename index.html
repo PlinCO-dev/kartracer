@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<canvas id="gl" aria-label="Race view"></canvas>
+<canvas id="gl" tabindex="-1" aria-label="Race view"></canvas>
 
 <main id="home" class="screen">
   <header class="top"><h1>Kartracer</h1><span class="tools"><claude-people hidden></claude-people><claude-share><button class="ghost" hidden>Share</button></claude-share></span></header>
@@ -54,7 +54,10 @@
       <label>Sound<select id="g-sound"><option value="1">On</option><option value="0">Off</option></select></label>
       <label>Graphics<select id="g-gfx"><option value="auto">Automatic</option><option value="high">Sharp</option><option value="low">Fast</option></select></label>
     </div>
-    <p class="dim">Keyboard: arrows or WASD to drive, Space to slide, C for camera, R to reset, Esc to pause. A gamepad works too.</p>
+    <h3>Controller and input test</h3>
+    <div class="test"><span>Steer</span><u><i id="g-ms"></i></u><span>Throttle</span><u><i id="g-mt"></i></u><span>Brake</span><u><i id="g-mb"></i></u></div>
+    <p id="g-pad-note" class="dim" role="status"></p><div class="seg wrap"><button id="g-learn">Set up controller</button><button id="g-forget">Standard layout</button></div>
+    <p class="dim">Keyboard: arrows or WASD to drive, Space or Shift to slide, C for camera, R to reset, Esc to pause.</p>
   </div>
 </section>
 
@@ -119,6 +122,7 @@
   <div id="h-tr"><div id="h-time">0:00.000</div><dl id="h-ref"><dt>Best</dt><dd id="h-best"></dd><dt>Perfect</dt><dd id="h-perf"></dd><dt id="h-dl">Delta</dt><dd id="h-delta"></dd></dl><ol id="h-laps"></ol></div>
   <div id="h-bl"><canvas id="h-map" width="260" height="260"></canvas><div id="h-lap"><b></b><i></i><u>Laps</u></div></div>
   <div id="h-br"><svg id="h-gauge" viewBox="0 0 210 96" aria-hidden="true"><path class="t" d="M12 88C24 44 44 16 88 16H202"/><path id="h-arc" class="a" pathLength="100" d="M12 88C24 44 44 16 88 16H202"/><path class="r" d="M170 16H202"/><circle cx="98" cy="60" r="15"/><text x="98" y="66">D</text><g class="n"><text x="6" y="74">0</text><text x="38" y="20">25</text><text x="88" y="8">50</text><text x="146" y="8">75</text><text x="196" y="8">100</text></g></svg><div id="h-spd"><b id="h-speed">0</b><u id="h-unit">mph</u></div><div id="h-surf"></div></div>
+  <button id="h-focus" hidden>Click to take the wheel</button>
   <div id="h-msg" role="status"></div>
   <div id="touch"><div id="t-steer"><i></i></div><button id="t-hand">Slide</button><button id="t-brk">Brake</button><button id="t-go">Go</button></div>
 </section>
