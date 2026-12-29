@@ -40,7 +40,10 @@ func _ready() -> void:
 	k.o_wheel = k.wheel_a
 	k.delta = k.wheel_a / k._steer_ratio
 	k.spindles()
+	if a.has("lat") or a.has("lon") or a.has("wheel") or a.has("slide"):
+		v.rig.bio = v.bio
 	for i in 90:
+		v.bio.feed(a.get("lat", 0.0), a.get("lon", 0.0), a.get("wheel", 0.0) / 100.0, deg_to_rad(a.get("slide", 0.0)), 0.0, 0.0, 0.016)
 		v.pose(k, 0.016, a.get("wheel", 0.0) * 0.004)
 	var c := Camera3D.new()
 	add_child(c)

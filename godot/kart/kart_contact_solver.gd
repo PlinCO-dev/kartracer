@@ -135,6 +135,16 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 func before() -> Vector3:
 	return _before if _tick == Engine.get_physics_frames() else _vel
 
+## For DriverBiomechanics: steering -1..1, sideways slide of the rear tyres 0..1, share of wheels on a kerb.
+func driver_telemetry() -> Vector3:
+	var k := solver
+	var moving := clampf(absf(k.u) / 4.0, 0.0, 1.0)
+	var curb := 0.0
+	for i in 4:
+		if k.surface[i] == SurfaceAudioProfile.KERB and k.load[i] > 0.0:
+			curb += 0.25
+	return Vector3(k.wheel_a / KartPhysicsSolver.LOCK, clampf((maxf(k.slip[2], k.slip[3]) - 0.6) / 0.9, 0.0, 1.0) * moving, curb * moving)
+
 func _contacts(state: PhysicsDirectBodyState3D) -> void:
 	var peak_imp := 0.0
 	var peak_slide := 0.0

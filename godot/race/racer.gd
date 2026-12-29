@@ -48,6 +48,7 @@ func setup(n: int, t: TrackData, kind: int) -> void:
 	body.setup(KartSpecs.all()[kind], t)
 	add_child(view)
 	view.build(kind)
+	view.follow(body)
 	view.set_team(FIELD[n][2], FIELD[n][3], number)
 	trace.resize(t.n)
 	if n > 0:

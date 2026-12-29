@@ -107,6 +107,7 @@ func _ready() -> void:
 		hud.telemetry = _args.has("tel")
 		# For checking the screens: map, touch, alert.
 		if _args.has("map"): marshal.toggle.call_deferred()
+		if _args.has("gvec"): view.bio.debug_draw_g_vector = true
 		if _args.has("touch"): input.touch_ui = true
 		if _args.has("alert"):
 			get_tree().create_timer(float(_args.alert)).timeout.connect(func() -> void:
@@ -470,7 +471,7 @@ func _move_camera(dt: float) -> void:
 			# The head rides on the driver's neck springs and turns towards the apex.
 			var rig := view.rig
 			var e := view.eye + (rig.head - Vector3(-0.4, 0.72, 0)) * Vector3(0.35, 0.0, 0.55)
-			cam.position = view.body.to_global(Vector3(view.eye.x + rig.lean.y * 0.3, view.eye.y, rig.lean.x * 0.5))
+			cam.position = view.body.to_global(Vector3(view.eye.x + rig.sway.y * 0.3, view.eye.y, rig.sway.x * 0.5))
 			var y := yaw + rig.view_yaw * 0.42
 			var d := Vector3(cos(y), -0.20 + rig.view_pitch * 0.25, sin(y))
 			cam.look_at(cam.position + d, Vector3.UP.rotated(f, rig.view_roll * 0.22 + view.body.rotation.x))

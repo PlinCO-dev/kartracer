@@ -1,8 +1,9 @@
 class_name DriverRig
 extends RefCounted
 ## The driver's body. Hips pinned to the seat, spine and head on damped springs, two-bone IK to
-## the wheel rim and the pedals, eyes on the next apex. Runs once per rendered frame, never in the
-## physics step. It reports how far the torso has moved, which the solver uses as a mass shift.
+## the wheel rim and the pedals. Runs once per rendered frame, never in the physics step.
+## `lean` is the mass shift the kart was tuned with. DriverBiomechanics decides how the body looks and
+## has no part in it, so how the driver moves can change without changing how the kart drives.
 ## Space: x forward, y up, z to the driver's right.
 
 const SIDES: Array[String] = ["L", "R"]
@@ -88,7 +89,9 @@ var twist := PackedFloat32Array([0.0, 0.0])        # hand roll about the forearm
 const TWIST_SHARE := 0.6
 var _groll := PackedFloat32Array([0.0, 0.0])
 var info := {"hand": 0.0, "heel": 0.0, "flex": 0.0, "dev": 0.0, "rib": 9.0, "elbow_y": 9.0, "elbow_min": 999.0, "elbow_max": 0.0, "knee_min": 999.0, "knee_max": 0.0, "hips": 0.0}
-var lean := Vector2.ZERO       # torso movement: x to the right, y forward, metres
+var bio: DriverBiomechanics     # how the body answers the forces; without one it only sways a little
+var lean := Vector2.ZERO       # weight shift for the physics: x to the right, y forward, metres
+var sway := Vector2.ZERO       # how far the shoulders are seen to move, for the camera
 var view_yaw := 0.0
 var view_roll := 0.0
 var view_pitch := 0.0
@@ -103,7 +106,6 @@ var TH: float
 var SH: float
 var s_roll := Spring.new(13, 0.5, deg_to_rad(-15), deg_to_rad(15))
 var s_pitch := Spring.new(12, 0.55, deg_to_rad(-15), deg_to_rad(5))
-var s_hroll := Spring.new(9.5, 0.42, deg_to_rad(-24), deg_to_rad(24))
 var s_hpitch := Spring.new(9, 0.45, deg_to_rad(-28), deg_to_rad(30))
 var s_yaw := Spring.new(8.5, 0.85, deg_to_rad(-58), deg_to_rad(58))
 var s_seat := Spring.new(75, 0.35, -0.006, 0.006)
@@ -332,7 +334,6 @@ func update(dt: float, wheel_q: Quaternion, wheel_a: float, torque: float, throt
 	var acc := clampf(acc_a / 9.81, -1.8, 1.5)
 	var roll := s_roll.step(-lat * 0.105, dt)
 	var pitch := s_pitch.step(acc * (0.06 if acc > 0.0 else 0.13), dt)
-	var hr := s_hroll.step(-lat * 0.14 + look * 0.1, dt)
 	var hp := s_hpitch.step(acc * 0.17, dt)
 	var yaw := s_yaw.step(clampf(look * 0.45 + wheel_a * 0.12, -GAZE, GAZE), dt)
 	var bp := s_seat.step(bump * 0.004, dt)
@@ -350,10 +351,32 @@ func update(dt: float, wheel_q: Quaternion, wheel_a: float, torque: float, throt
 	_place(iT)
 	ab[iT] = _yxz(roll, -yaw * 0.1, REST_THORAX + pitch)
 	_place(iN)
-	ab[iN] = _yxz(roll * 0.5, -yaw * 0.45, REST_NECK + pitch * 0.5 + hp * 0.3)
-	_place(iHd)
-	# The eyes keep the horizon: the neck takes out the lean, whatever the body does.
-	ab[iHd] = _yxz(-kart_roll, -yaw, REST_HEAD + hp * 0.25)
+	var move := at[iN] - _rest_thorax
+	lean = Vector2(move.z, move.x) * 0.75
+	head = at[iN] + _yxz(roll * 0.5, -yaw * 0.45, REST_NECK + pitch * 0.5 + hp * 0.3) * off[iHd]
+	if bio:
+		# Rotations here are about x forward, y up, z right, so leaning back is positive.
+		var tr := bio.torso_roll
+		var tp := -bio.torso_pitch
+		var np := -bio.head_pitch
+		var hy := bio.head_yaw
+		ab[iL] = _yxz(tr * DriverBiomechanics.SPINE_SHARE, 0, REST_LUMBAR + tp * DriverBiomechanics.SPINE_SHARE)
+		_place(iT)
+		at[iT] += Vector3(bio.chest_shift.z, bio.chest_shift.y, bio.chest_shift.x)
+		ab[iT] = _yxz(tr + bio.chest_shake_roll, -hy * 0.1, REST_THORAX + tp)
+		_place(iN)
+		var hr := tr + bio.head_roll
+		ab[iN] = _yxz(lerpf(tr, hr, 0.5), -hy * 0.45, REST_NECK + tp * 0.5 + np * DriverBiomechanics.NECK_SHARE)
+		_place(iHd)
+		at[iHd] += Vector3(bio.head_shift.z, bio.head_shift.y, bio.head_shift.x)
+		ab[iHd] = _yxz(hr - kart_roll, -hy, REST_HEAD + tp * 0.25 + np)
+	else:
+		ab[iN] = _yxz(roll * 0.5, -yaw * 0.45, REST_NECK + pitch * 0.5 + hp * 0.3)
+		_place(iHd)
+		# The eyes keep the horizon: the neck takes out the lean, whatever the body does.
+		ab[iHd] = _yxz(-kart_roll, -yaw, REST_HEAD + hp * 0.25)
+	move = at[iN] - _rest_thorax
+	sway = Vector2(move.z, move.x) * 0.75
 	info.hips = bp
 	var pull := clampf(absf(lat) * 0.42 + absf(torque) / 26.0, 0.0, 1.0)
 	tension = lerpf(tension, pull, 1.0 - exp(-dt * 14.0))
@@ -393,9 +416,8 @@ func update(dt: float, wheel_q: Quaternion, wheel_a: float, torque: float, throt
 			skel.set_bone_pose_rotation(bone[i], (ab[i] if p < 0 else (ab[p].inverse() * ab[i])).normalized())
 			if p < 0:
 				skel.set_bone_pose_position(bone[i], at[i])
-	var move := at[iN] - _rest_thorax
-	lean = Vector2(move.z, move.x) * 0.75
-	head = at[iHd]
+			elif i == iT or i == iHd:
+				skel.set_bone_pose_position(bone[i], ab[p].inverse() * (at[i] - at[p]))
 	view_yaw = yaw
 	view_roll = 0.0
 	view_pitch = pitch * 0.4 + hp * 0.4
