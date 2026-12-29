@@ -86,6 +86,7 @@ func _ready() -> void:
 	input.touch_mode.connect(func(_on: bool) -> void: _screens())
 	input.feel_step.connect(_feel)
 	menu.tier.connect(_tier)
+	menu.helmet.connect(func(k: int) -> void: view.set_helmet(k))
 	_load_feel()
 	_buttons()
 	get_window().focus_exited.connect(func() -> void:
@@ -98,6 +99,7 @@ func _ready() -> void:
 	if _args.has("play"):
 		menu.opt.kart = int(_args.get("kart", "0"))
 		menu.opt.floor = int(_args.get("floor", "0"))
+		menu.opt.helmet = clampi(int(_args.get("helmet", "0")), 0, KartView.HELMETS.size() - 1)
 		menu.opt.rivals = int(_args.get("rivals", str(menu.opt.rivals)))
 		_go()
 		_count = 0.0
@@ -288,6 +290,7 @@ func _apply() -> void:
 	audio.on = menu.opt.sound
 	hall.line_mesh.visible = menu.opt.line
 	view.set_wheel(menu.opt.wheel)
+	view.set_helmet(menu.opt.helmet)
 	hall.set_floor(menu.opt.floor == 1)
 
 func _go() -> void:

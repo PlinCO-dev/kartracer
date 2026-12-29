@@ -25,6 +25,11 @@ var suit: MeshInstance3D
 var collar: Node3D
 var brace: MeshInstance3D
 var helmet: Node3D
+## Name in the menu, files in assets/models/helmets and assets/textures/helmets, metal in the paint, colour of a band over the crown.
+const HELMETS := [["Team colours", "", 0.0], ["Qualifier", "qualifier", 0.0], ["PRO20", "pro20", 0.0], ["RZ-56", "rz56", 0.0, Color("#c4de08")], ["Rift", "rift", 0.3], ["K1 Sport", "k1", 0.0], ["SK-6", "sk6", 0.0]]
+var helmet_kind := 0
+var _team_helmet: Node3D
+var _eyes := false
 var electric: Node3D
 var stroke: Node3D
 var dash: Label3D
@@ -264,6 +269,7 @@ func _driver() -> void:
 		b.add_child(what)
 	var boot: Node3D = src.find_child("Boot", true, false)
 	helmet = src.find_child("Helmet", true, false)
+	_team_helmet = helmet
 	collar = src.find_child("Collar", true, false)
 	att.call("Head", helmet)
 	att.call("Neck", collar)
@@ -374,7 +380,45 @@ func set_shadows(on: bool) -> void:
 		if m.material_override == null:
 			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if on else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
+## One of HELMETS. Only the chosen one is loaded; the team helmet stays, hidden.
+func set_helmet(kind: int) -> void:
+	if kind == helmet_kind:
+		return
+	var was := ghost
+	set_ghost(false)
+	if helmet != _team_helmet:
+		helmet.free()
+	helmet_kind = kind
+	helmet = _team_helmet
+	_team_helmet.visible = false
+	if kind > 0:
+		helmet = load("res://assets/models/helmets/%s.glb" % HELMETS[kind][1]).instantiate()
+		_team_helmet.get_parent().add_child(helmet)
+		var shell := ShaderMaterial.new()
+		shell.shader = load("res://shaders/helmet.gdshader")
+		shell.set_shader_parameter("paint_t", load("res://assets/textures/helmets/%s.png" % HELMETS[kind][1]))
+		shell.set_shader_parameter("metal", HELMETS[kind][2])
+		if HELMETS[kind].size() > 3:
+			shell.set_shader_parameter("band_c", HELMETS[kind][3])
+			shell.set_shader_parameter("band", 1.0)
+		var parts := StandardMaterial3D.new()
+		parts.vertex_color_use_as_albedo = true
+		parts.roughness = 0.42
+		parts.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var visor := StandardMaterial3D.new()
+		visor.vertex_color_use_as_albedo = true
+		visor.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		visor.roughness = 0.04
+		var look := {"Shell": shell, "Parts": parts, "Visor": visor}
+		for n: String in look:
+			var m: MeshInstance3D = helmet.find_child(n, true, false)
+			m.material_override = look[n]
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if n == "Visor" else _team_helmet.cast_shadow
+	helmet.visible = not _eyes
+	set_ghost(was)
+
 func first_person(on: bool) -> void:
+	_eyes = on
 	helmet.visible = not on
 	collar.visible = not on
 	brace.visible = not on

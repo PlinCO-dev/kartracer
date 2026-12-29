@@ -4,8 +4,9 @@ extends Control
 
 signal go
 signal tier(name: String)
+signal helmet(kind: int)
 const TRACKS := [["Indoor 350", "indoor350", "Indoor, 350 m"], ["Home Twelve", "home12", "Indoor, 313 m"]]   # name, data file, note
-var opt := {"track": 0, "kart": 0, "floor": 0, "wheel": 0, "rivals": 2, "help": true, "line": false, "tilt": false, "sound": true}
+var opt := {"track": 0, "kart": 0, "helmet": 0, "floor": 0, "wheel": 0, "rivals": 2, "help": true, "line": false, "tilt": false, "sound": true}
 var _panel: PanelContainer
 var _btns := {}
 var _go: Button
@@ -14,6 +15,7 @@ var _title: Label
 var _note: Label
 var _where: Label
 var _hint: Label
+var _helmet: Button
 const YE := Color("#f0d312")
 
 func _style(c: Color, r := 8, pad := 14) -> StyleBoxFlat:
@@ -93,6 +95,22 @@ func _ready() -> void:
 	_choice(v, "rivals", ["Alone", "3 rivals", "5 rivals", "9 rivals"])
 	_choice(v, "floor", ["Sealed concrete", "Grippy asphalt"])
 	_choice(v, "wheel", ["Round-top wheel", "Flat-top wheel"])
+	var hr := HBoxContainer.new()
+	hr.add_theme_constant_override("separation", 8)
+	v.add_child(hr)
+	for d: int in [-1, 0, 1]:
+		var b := _btn(["\u2039", "", "\u203a"][d + 1])
+		if d == 0:
+			_helmet = b
+		else:
+			b.size_flags_horizontal = SIZE_FILL
+			b.custom_minimum_size.x = 56
+		_paint(b, d == 0)
+		b.pressed.connect(func() -> void:
+			opt.helmet = posmod(opt.helmet + (d if d else 1), KartView.HELMETS.size())
+			refresh()
+			helmet.emit(opt.helmet))
+		hr.add_child(b)
 	var h := GridContainer.new()
 	h.columns = 2
 	h.add_theme_constant_override("h_separation", 8)
@@ -137,6 +155,7 @@ func show_tier(feel: Dictionary) -> void:
 
 func refresh() -> void:
 	_where.text = TRACKS[opt.track][2]
+	_helmet.text = "Helmet: " + KartView.HELMETS[opt.helmet][0]
 	for k in ["track", "kart", "rivals", "floor", "wheel"]:
 		for i in _btns[k].size():
 			_paint(_btns[k][i], opt[k] == i)
