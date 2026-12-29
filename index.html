@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kartracer</title>
+<meta name="claude:search" content="An indoor electric go-kart racing simulator in 3D, with first-person, chase and top-down cameras. Drive on a phone, tablet or computer against up to nine rivals, alone against the clock, or with friends in a lobby. Includes a track builder, drift scoring, ghosts and a lap coach that compares each lap with the perfect racing line. Yellow and black barriers, red walls. Also: kart game, racing sim, track editor.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#15161a">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="gl" aria-label="Race view"></canvas>
+
+<main id="home" class="screen">
+  <header class="top"><h1>Kartracer</h1><span class="tools"><claude-people hidden></claude-people><claude-share><button class="ghost" hidden>Share</button></claude-share></span></header>
+  <nav class="blocks" aria-label="Game modes">
+    <button data-go="race"><b>Race</b><i>Up to 10 on the grid</i></button>
+    <button data-go="duel"><b>1 v 1</b><i>One rival, no excuses</i></button>
+    <button data-go="attack"><b>Time attack</b><i>You, the clock, a ghost</i></button>
+    <button data-go="drift"><b>Drift</b><i>Score every slide</i></button>
+    <button data-go="coach"><b>Lap coach</b><i>Learn the perfect line</i></button>
+    <button data-go="online"><b>Online</b><i>Make or join a lobby</i></button>
+    <button data-go="builder"><b>Track builder</b><i>Drag it, then drive it</i></button>
+    <button data-go="garage"><b>Garage</b><i>Kart, driver, controls</i></button>
+  </nav>
+  <p id="loading" role="status">Setting out the barriers</p>
+</main>
+
+<section id="setup" class="screen sheet" hidden>
+  <header class="bar"><button class="ghost" data-back>Back</button><h2 id="s-title">Race</h2></header>
+  <div class="body">
+    <h3>Track</h3><div id="s-tracks" class="cards" role="listbox" aria-label="Track"></div>
+    <h3>Kart</h3><div id="s-karts" class="cards karts" role="listbox" aria-label="Kart"></div>
+    <div class="opts" id="s-opts"></div>
+    <div id="s-board"></div>
+  </div>
+  <footer><button id="s-go" class="go">Drive</button></footer>
+</section>
+
+<section id="garage" class="screen side" hidden>
+  <header class="bar"><button class="ghost" data-back>Back</button><h2>Garage</h2></header>
+  <div class="body">
+    <label class="f">Racer name<input id="g-name" maxlength="14" autocomplete="off"></label>
+    <label class="f">Number<input id="g-num" inputmode="numeric" maxlength="2" autocomplete="off"></label>
+    <h3>Age group</h3><div id="g-ages" class="seg wrap"></div><p id="g-age-note" class="dim"></p>
+    <h3>Kart</h3><div id="g-karts" class="seg wrap"></div><p id="g-kart-note" class="dim"></p>
+    <h3>Bodywork</h3><div id="g-color" class="sw"></div>
+    <h3>Helmet</h3><div id="g-helmet" class="sw"></div>
+    <h3>Driving help</h3><div id="g-assist" class="seg wrap"></div><p id="g-assist-note" class="dim"></p>
+    <h3>Controls and view</h3>
+    <div class="opts">
+      <label>Speed shown in<select id="g-units"><option value="mph">mph</option><option value="kmh">km/h</option></select></label>
+      <label>Touch throttle<select id="g-auto"><option value="0">I press Go</option><option value="1">Automatic</option></select></label>
+      <label>Sound<select id="g-sound"><option value="1">On</option><option value="0">Off</option></select></label>
+      <label>Graphics<select id="g-gfx"><option value="auto">Automatic</option><option value="high">Sharp</option><option value="low">Fast</option></select></label>
+    </div>
+    <p class="dim">Keyboard: arrows or WASD to drive, Space to slide, C for camera, R to reset, Esc to pause. A gamepad works too.</p>
+  </div>
+</section>
+
+<section id="online" class="screen sheet" hidden>
+  <header class="bar"><button class="ghost" data-back>Back</button><h2>Online</h2></header>
+  <div class="body">
+    <div class="join"><label class="f">Lobby code<input id="o-code" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD"></label><button id="o-join" class="go">Join</button></div>
+    <button id="o-new" class="wide">Start a new lobby</button>
+    <h3>Open lobbies</h3><div id="o-list" class="rows"></div>
+    <p id="o-note" class="dim"></p>
+  </div>
+</section>
+
+<section id="room" class="screen sheet" hidden>
+  <header class="bar"><button class="ghost" data-back>Leave</button><h2>Lobby <span id="r-code"></span></h2><button id="r-copy" class="ghost">Copy invite</button></header>
+  <div class="body two">
+    <div><canvas id="r-map" width="600" height="380" aria-label="Track map"></canvas><p id="r-info"></p><div class="opts" id="r-opts"></div></div>
+    <div><h3 id="r-count">Racers</h3><ol id="r-list" class="grid10"></ol></div>
+  </div>
+  <footer><span id="r-status" class="dim"></span><button id="r-go" class="go">Ready</button></footer>
+</section>
+
+<section id="builder" class="screen" hidden>
+  <header class="bar"><button class="ghost" data-back>Back</button><input id="b-name" aria-label="Track name" maxlength="28" autocomplete="off"><button id="b-drive" class="go small">Test drive</button></header>
+  <div id="b-main">
+    <div id="b-stage"><canvas id="b-canvas" aria-label="Track plan"></canvas>
+      <div id="b-tools" class="seg"><button data-tool="corner">Corners</button><button data-tool="tyre">Tyres</button><button data-tool="slick">Slick</button></div>
+      <div id="b-hist" class="seg"><button id="b-undo">Undo</button><button id="b-redo">Redo</button><button id="b-fit">Fit</button></div>
+      <p id="b-stats" role="status"></p>
+    </div>
+    <aside>
+      <p id="b-hint" class="dim"></p>
+      <div id="b-corner" hidden><label class="r">Corner radius<input id="b-radius" type="range" min="4" max="30" step="0.5"></label><div class="seg"><button id="b-del">Delete</button><button id="b-startline">Start line here</button></div></div>
+      <label class="r">Track width<input id="b-width" type="range" min="5.5" max="11" step="0.5"></label>
+      <label class="r">Start line position<input id="b-start" type="range" min="0.05" max="0.95" step="0.01"></label>
+      <div class="seg wrap"><button id="b-line">Racing line</button><button id="b-flip">Reverse</button><button id="b-mirror">Mirror</button><button id="b-random">Surprise me</button></div>
+      <label class="f">Start from<select id="b-from"></select></label>
+      <div class="seg wrap"><button id="b-save">Save</button><button id="b-share">Share with everyone</button></div>
+      <label class="f">Track code<input id="b-code" autocomplete="off" spellcheck="false" placeholder="Paste a code from a friend"></label>
+      <div class="seg wrap"><button id="b-copy">Copy code</button><button id="b-paste">Load code</button></div>
+    </aside>
+  </div>
+</section>
+
+<section id="review" class="screen" hidden>
+  <header class="bar"><button class="ghost" data-back>Back</button><h2 id="v-title">Lap review</h2><label class="lapsel">Lap<select id="v-lap"></select></label></header>
+  <div id="v-main">
+    <div id="v-left">
+      <div id="v-nums"></div>
+      <div id="v-stage"><canvas id="v-map" aria-label="Your line against the perfect line"></canvas><p id="v-key"><span class="k you">You</span><span class="k perfect">Perfect line</span><span class="k loss">Time lost here</span></p></div>
+      <div id="v-play"><button id="v-pp">Play</button><input id="v-scrub" type="range" min="0" max="1" step="0.001" value="0" aria-label="Position in lap"><output id="v-now"></output></div>
+      <canvas id="v-chart" aria-label="Speed through the lap, you and perfect"></canvas>
+    </div>
+    <div id="v-turns"></div>
+  </div>
+</section>
+
+<section id="hud" hidden>
+  <div id="h-tl"><strong id="h-pos"></strong><span id="h-lap"></span><ol id="h-order"></ol></div>
+  <div id="h-tc"><div id="h-time">0.00</div><div id="h-delta"><i></i><b></b></div><div id="h-last"></div></div>
+  <div id="h-tr"><canvas id="h-map" width="260" height="190"></canvas><div class="hb"><button id="h-cam">Camera</button><button id="h-pause">Pause</button></div></div>
+  <div id="h-dash"><div id="h-speed">0</div><div id="h-unit">mph</div><div id="h-pow" aria-label="Motor power"><i></i></div><div id="h-bat"><i></i></div></div>
+  <div id="h-cue" hidden></div><div id="h-drift" hidden><b></b><span></span></div>
+  <div id="h-msg" role="status"></div>
+  <div id="touch"><div id="t-steer"><i></i></div><button id="t-hand">Slide</button><button id="t-brk">Brake</button><button id="t-go">Go</button></div>
+</section>
+
+<section id="pause" class="modal" hidden><div><h2>Paused</h2><div class="stack"><button data-p="resume" class="go">Keep driving</button><button data-p="review">Review my laps</button><button data-p="restart">Restart</button><button data-p="line">Racing line</button><button data-p="reset">Put me back on track</button><button data-p="quit">Leave</button></div></div></section>
+<section id="results" class="modal" hidden><div><h2 id="e-title"></h2><p id="e-sub"></p><ol id="e-rows"></ol><div class="stack row"><button id="e-again" class="go">Again</button><button id="e-review">Review my laps</button><button id="e-quit">Done</button></div></div></section>
+<div id="toast" role="status"></div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

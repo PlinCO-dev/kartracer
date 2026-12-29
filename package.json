@@ -1,0 +1,17 @@
+{
+  "name": "kartracer",
+  "version": "1.0.0",
+  "description": "Electric indoor go-kart simulator: first person and top down, track builder, lap coach, online lobbies",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "ws": "8.23.4"
+  }
+}

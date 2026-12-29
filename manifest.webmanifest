@@ -1,0 +1,1 @@
+{ "name": "Kartracer", "short_name": "Kartracer", "start_url": "./", "display": "fullscreen", "orientation": "any", "background_color": "#15161a", "theme_color": "#15161a", "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }] }
