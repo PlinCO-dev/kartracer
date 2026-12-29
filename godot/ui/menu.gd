@@ -201,7 +201,7 @@ func weight_slider(focus: bool) -> Control:
 	h.add_theme_constant_override("separation", 14)
 	pc.add_child(h)
 	var l := _label("", 22, YE, "700")
-	l.custom_minimum_size.x = 188
+	l.custom_minimum_size.x = 206
 	h.add_child(l)
 	var s := HSlider.new()
 	s.min_value = BarrierWorld.WEIGHT[0]
@@ -234,7 +234,7 @@ func weight_slider(focus: bool) -> Control:
 
 func show_weight(kg: float) -> void:
 	for w in _weights:
-		w[0].text = "Barriers %d kg" % int(kg)
+		w[0].text = "Barriers %d kg / 2 m" % int(kg)
 		w[1].set_value_no_signal(kg)
 
 func refresh() -> void:

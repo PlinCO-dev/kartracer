@@ -246,7 +246,7 @@ func body() -> void:
 	ok(turn[1] > turn[0] * 1.2, "the forearm does more of it than the shoulder", "%.1f to 1" % (turn[1] / turn[0]))
 	ok(tip > 4.0 and tip < 15.0, "end of the stick", "%.1f m/s" % tip)
 
-	# Every flag, on either hand of the track, against the barrier 1.52 m from the middle of the stand.
+	# Every flag, on either hand of the track, against the barrier in front of the middle of the stand.
 	var low := 9.0
 	for s: float in [-1.0, 1.0]:
 		a.track_side = s

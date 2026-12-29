@@ -1,27 +1,30 @@
 class_name BarrierBlock
 extends RigidBody3D
-## One plastic barrier, standing on the floor and strapped to the next one at both ends. A knock makes it
-## give and come back; a harder one shoves it, and it stays where it was shoved until the restart. How
-## far depends on its weight: the kart has to get that mass moving and drag it over the floor.
-## Asleep, and free of cost, until something touches it or a neighbour pulls on it.
+## One plastic barrier, standing loose on the floor and pinned to the next one at both ends (BarrierChain
+## works out what they do to each other). It stays where it was shoved until it is tidied or the race
+## restarts. Asleep, and free of cost, until something touches it or a neighbour pulls on it.
 
-const FLOOR := 0.5               # friction of plastic on concrete
-const STRAP := 1500.0            # N, what the straps take before they slip
-const SPRINGY := 0.04            # metres it gives before it starts to slide for good
-const LINK := 90000.0            # N/m between neighbours
-const STIFF := 8000.0            # N/m per kg at most, or light barriers would rattle
-const GIVE := 0.45               # as far as it can be pushed
-const STOP := 220000.0           # N/m beyond that, and against coming onto the track
+const GIVE := 0.35               # metres until its floor anchor comes tight
 const DENTS := 4
 const DENT_LEAST := 45.0         # N s
-const DENT_FULL := 500.0        # N s that fold it all the way
+const DENT_FULL := 1500.0        # N s that fold a heavy one all the way
 const DENT_MOST := 0.16          # metres
 
 var length := 1.0
 var home := Transform3D()        # x away from the track, z along the wall
-var rest := Vector2.ZERO         # where it has been shoved to, in home axes
-var rest_turn := 0.0
+var give := GIVE                 # less where something stands close behind
+var deepest := 0.0               # the furthest it has pulled its anchor
 var links: Array = []            # [neighbour, my end, its end], ends in body space
+var joints: Array = []           # BarrierChain.Joint, one for each end
+var weight_kg := 1.0
+# For BarrierChain, in the plane of the floor (x and z), good for one tick:
+var out := Vector2.ZERO          # away from the track
+var at := Vector2.ZERO
+var turn := 0.0                  # from how it stood
+var v := Vector2.ZERO
+var w := 0.0
+var im := 0.0                    # one over mass and inertia; none while it stands still
+var ii := 0.0
 var look: MeshInstance3D         # its own mesh, once it has one
 var source: Variant              # what the hall draws it from
 var dents: Array[Vector4] = []   # along, height, depth, radius, in body space
@@ -30,7 +33,13 @@ var last := 0.0                  # BarrierWorld's clock when it was last touched
 var _rubs := {}                  # part of a kart -> [from, to, N s, slide m/s, tyre, seconds since, rows]
 var fresh := 0.0                 # seconds since the last blow, for the plastic springing back
 var changed := false
+var lively := false              # and by enough to set others going
 var _quiet := 0
+var felt := 1.0                  # the mass a kart runs into
+var felt_i := 1.0
+var _v := Vector2.ZERO           # as handed to the engine last tick
+var _w := 0.0
+var going := false               # on the move, or set going by a neighbour
 
 signal touched(b: BarrierBlock)
 
@@ -45,24 +54,97 @@ func _init() -> void:
 
 ## kg for each 2 m of wall.
 func weigh(kg: float) -> void:
-	mass = maxf(1.0, kg * length / 2.0)
-	var i := mass * (length * length + 0.25) / 12.0
-	inertia = Vector3(i, i, i)
+	weight_kg = maxf(1.0, kg * length / 2.0)
+	felt = weight_kg
+	felt_i = _inertia()
+	_tell()
 
-## Newtons it takes to make it slide for good.
-func grip() -> float:
-	return STRAP * length / 2.0 + FLOOR * mass * 9.81
+func _inertia() -> float:
+	return weight_kg * (length * length + 0.25) / 12.0
+
+func _tell() -> void:
+	if absf(mass - felt) > 0.001 or absf(inertia.y - felt_i) > 0.001:
+		mass = felt
+		inertia = Vector3.ONE * felt_i
+
+func fetch() -> void:
+	var xf := global_transform
+	at = Vector2(xf.origin.x, xf.origin.z)
+	turn = _turn(xf.basis)
+	im = 1.0 / weight_kg
+	ii = 1.0 / _inertia()
+	# A blow changed its speed as if it had the mass karts feel. All of that blow goes into this one, and
+	# the joints share it out.
+	v = _v + (Vector2(linear_velocity.x, linear_velocity.z) - _v) * mass * im
+	w = _w + (angular_velocity.y - _w) * inertia.y * ii
+	lively = v.length() + absf(w) > 0.02
+
+func fetch_still() -> void:
+	fetch()
+	v = Vector2.ZERO
+	w = 0.0
+	im = 0.0
+	ii = 0.0
+
+func _turn(b: Basis) -> float:
+	var x := home.basis.x
+	return atan2(b.x.x * x.z - b.x.z * x.x, b.x.x * x.x + b.x.z * x.z)
+
+## Friction, and to sleep once it is done moving.
+func settle(dt: float) -> void:
+	var drag := BarrierChain.FLOOR * weight_kg * BarrierChain.G * dt
+	v = v.move_toward(Vector2.ZERO, drag * im)
+	w = move_toward(w, 0.0, drag * length / 4.0 * ii)
+	_quiet = _quiet + 1 if v.length() < 0.004 and absf(w) < 0.006 else 0
+	_v = v
+	_w = w
+	_tell()
+	linear_velocity = Vector3(v.x, 0, v.y)
+	angular_velocity = Vector3(0, w, 0)
+	if _quiet > 12:
+		going = false
+		_rest()
+
+## Awake for the engine, but nothing moves it.
+func wait() -> void:
+	_quiet += 1
+	if _quiet > 12:
+		_rest()
+
+func _rest() -> void:
+	_quiet = 0
+	_v = Vector2.ZERO
+	_w = 0.0
+	felt = weight_kg
+	felt_i = _inertia()
+	_tell()
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+	sleeping = true
 
 func moved() -> float:
 	return (global_position - home.origin).length()
 
 func put_back() -> void:
-	rest = Vector2.ZERO
-	rest_turn = 0.0
+	_quiet = 0
+	_v = Vector2.ZERO
+	_w = 0.0
+	felt = weight_kg
+	felt_i = _inertia()
+	_tell()
+	deepest = 0.0
+	for j: BarrierChain.Joint in joints:
+		j.pull = 0.0
+		j.side = 0.0
+		j.bend = 0.0
 	clean()
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
-	global_transform = home
+	going = false
+	if global_transform != home:         # setting it wakes it
+		global_transform = home
+		# Told at once, or a restart between two frames is undone by where the engine still has it.
+		PhysicsServer3D.body_set_state(get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, home)
 	sleeping = true
 
 ## No dents, no marks, and nothing left in memory of them.
@@ -72,10 +154,10 @@ func clean() -> void:
 	wear = null
 
 ## A kart is leaning on it. Called for every contact of every physics step. x: how far forward on the kart.
-func rubbed(kart: int, at: Vector3, push: float, slide: float, x: float) -> void:
+func rubbed(kart: int, where: Vector3, push: float, slide: float, x: float) -> void:
 	if push < 0.2:
 		return
-	var z := (global_transform.affine_inverse() * at).z
+	var z := (global_transform.affine_inverse() * where).z
 	var key := kart * 32 + int((x + 2.0) * 4.0)
 	var r: Array = _rubs.get(key, [])
 	if r.is_empty() or r[5] > 0.15 or absf(z - r[1]) > 0.5:
@@ -103,79 +185,22 @@ func mark(dt: float) -> void:
 		if r[5] > 0.3:
 			_rubs.erase(key)
 
-func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
-	var dt := state.step
-	var xf := state.transform
-	var v := state.linear_velocity
-	var spin := state.angular_velocity.y
-	var out := home.basis.x
-	var along := home.basis.z
-	var d := xf.origin - home.origin
-	var p := Vector2(d.dot(out), d.dot(along))
-	var vel := Vector2(v.dot(out), v.dot(along))
-	var turn := (home.basis.inverse() * xf.basis).get_euler().y
-	var hold_n := grip()
-	var k := hold_n / SPRINGY
-	# Floor and straps: springy at first, then they slip and the resting place goes along.
-	var e := p - rest
-	if e.length() > SPRINGY:
-		rest = p - e.normalized() * SPRINGY
-		rest.x = clampf(rest.x, 0.0, GIVE)
-		e = p - rest
-	var f := -e.limit_length(SPRINGY) * k - vel * 0.9 * sqrt(k * mass)
-	var most := SPRINGY * 2.0 / length
-	var et := turn - rest_turn
-	if absf(et) > most:
-		rest_turn = turn - signf(et) * most
-		et = signf(et) * most
-	var kt := k * length * length / 12.0
-	var i := mass * (length * length + 0.25) / 12.0
-	var torque := -et * kt - spin * 0.9 * sqrt(kt * i)
-	var far := maxf(p.x - GIVE, 0.0) + minf(p.x + 0.01, 0.0)
-	if far != 0.0:
-		var ks := minf(STOP, STIFF * mass)
-		f.x -= far * ks + (vel.x * 0.5 * sqrt(ks * mass) if signf(vel.x) == signf(far) else 0.0)
-	var push := out * f.x + along * f.y
-	for l in links:
-		var o: BarrierBlock = l[0]
-		var arm: Vector3 = xf.basis * (l[1] as Vector3)
-		var arm2: Vector3 = o.global_basis * (l[2] as Vector3)
-		var gap: Vector3 = o.global_position + arm2 - xf.origin - arm
-		var here := v + Vector3(spin * arm.z, 0, -spin * arm.x)
-		var there := o.linear_velocity + Vector3(o.angular_velocity.y * arm2.z, 0, -o.angular_velocity.y * arm2.x) if not o.sleeping else Vector3.ZERO
-		var kl := minf(LINK, STIFF * minf(mass, o.mass))
-		var pull := gap * kl + (there - here) * 0.4 * sqrt(kl * minf(mass, o.mass))
-		pull.y = 0.0
-		# Only a barrier on the move wakes the next one, or two at rest would keep each other up.
-		if o.sleeping and here.length() > 0.02 and pull.length() > 0.1 * o.grip():
-			o.sleeping = false
-		push += pull
-		torque += arm.z * pull.x - arm.x * pull.z
-	# Done moving: to sleep, until the next kart or a tug from next door.
-	_quiet = _quiet + 1 if v.length() < 0.004 and absf(spin) < 0.006 and state.get_contact_count() == 0 else 0
-	if _quiet > 40:
-		_quiet = 0
-		state.linear_velocity = Vector3.ZERO
-		state.angular_velocity = Vector3.ZERO
-		state.sleeping = true
-		return
-	state.linear_velocity = v + push / mass * dt
-	state.angular_velocity = Vector3(0, spin + torque / i * dt, 0)
-
-## A kart has hit it. at in world space, into pointing into the wall.
-func struck(impulse: float, at: Vector3, into: Vector3) -> void:
+## A kart has hit it. where in world space, into pointing into the wall.
+func struck(impulse: float, where: Vector3, into: Vector3) -> void:
 	if impulse < DENT_LEAST:
 		return
-	var depth := DENT_MOST * sqrt(minf((impulse - DENT_LEAST) / DENT_FULL, 1.0)) * signf(into.dot(global_basis.x))
-	var mine := (global_transform.affine_inverse() * at).z
-	fold(at, depth)
+	# A light one gets out of the way, a heavy one has to take it.
+	var takes := minf(0.4 + 0.9 * sqrt(weight_kg / (weight_kg + 160.0)), 1.0)
+	var depth := DENT_MOST * takes * sqrt(minf((impulse - DENT_LEAST) / DENT_FULL, 1.0)) * signf(into.dot(global_basis.x))
+	var mine := (global_transform.affine_inverse() * where).z
+	fold(where, depth)
 	# Near a joint the next one folds with it.
 	for l in links:
 		if absf((l[1] as Vector3).z - mine) < 0.45:
-			l[0].fold(at, depth)
+			l[0].fold(where, depth)
 
-func fold(at: Vector3, depth: float) -> void:
-	var z := (global_transform.affine_inverse() * at).z
+func fold(where: Vector3, depth: float) -> void:
+	var z := (global_transform.affine_inverse() * where).z
 	var slot := -1
 	for q in dents.size():
 		if absf(dents[q].x - z) < 0.30:
