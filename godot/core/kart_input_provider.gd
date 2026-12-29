@@ -18,6 +18,7 @@ enum Source { NONE, KEYS, PAD, WHEEL, TOUCH, TILT }
 var steer := 0.0
 var throttle := 0.0
 var brake := 0.0
+var look := Vector2.ZERO     # right stick, down is positive
 var source := Source.NONE
 var help := true             # eases wheelspin and lock-up
 var tilt := false
@@ -171,6 +172,7 @@ func update(dt: float, k: KartPhysicsSolver) -> void:
 	var pad_t := 0.0
 	var pad_b := 0.0
 	var pad_src := Source.PAD
+	look = Vector2.ZERO
 	for d in Input.get_connected_joypads():
 		var wheel := is_wheel(Input.get_joy_name(d))
 		var s := 0.0
@@ -188,6 +190,9 @@ func update(dt: float, k: KartPhysicsSolver) -> void:
 			b = pedal(d, ba, Input.get_joy_axis(d, ba))
 		else:
 			s = stick(Input.get_joy_axis(d, JOY_AXIS_LEFT_X))
+			# Wheels are left out: some have a pedal on these axes.
+			var l := Vector2(Input.get_joy_axis(d, JOY_AXIS_RIGHT_X), Input.get_joy_axis(d, JOY_AXIS_RIGHT_Y))
+			if l.length() > look.length(): look = l
 			t = maxf(pedal(d, JOY_AXIS_TRIGGER_RIGHT, Input.get_joy_axis(d, JOY_AXIS_TRIGGER_RIGHT)), 1.0 if Input.is_joy_button_pressed(d, JOY_BUTTON_A) else 0.0)
 			b = maxf(pedal(d, JOY_AXIS_TRIGGER_LEFT, Input.get_joy_axis(d, JOY_AXIS_TRIGGER_LEFT)), 1.0 if Input.is_joy_button_pressed(d, JOY_BUTTON_B) else 0.0)
 			if Input.is_joy_button_pressed(d, JOY_BUTTON_DPAD_LEFT): s = -1.0

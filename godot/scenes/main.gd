@@ -35,6 +35,7 @@ var started := false
 var demo := true
 var kart_i := 0
 var _cam_yaw := 0.0
+var glance := LookAround.new()
 var _cam_pos := Vector3.ZERO
 var _shake := 0.0
 var _clock := 0.0
@@ -463,6 +464,7 @@ func _process(dt: float) -> void:
 		JavaScriptBridge.get_interface("window").set("kartJson", JSON.stringify({"v": solver.u, "steer": solver.steer, "wheel": rad_to_deg(solver.wheel_a), "thr": solver.throttle, "brk": solver.brake, "load": Array(solver.load), "slip": Array(solver.slip_raw), "src": input.source, "touch": input.touch_ui, "playing": playing, "steering": solver.steering_pct, "grip": solver.grip_pct, "power": solver.power_pct, "count": _count, "fps": Engine.get_frames_per_second(), "cpu": Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, "phys": Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, "karts": racers.size(), "order": tower.order().map(func(q): return q.title), "log": director.log, "best": me.best, "at": racers.map(func(q): return snappedf(q.progress(), 0.1)), "rpm": solver.rpm(), "regrips": view.rig.regrips}))
 
 func _move_camera(dt: float) -> void:
+	glance.step(input.look if playing and not demo else Vector2.ZERO, dt)
 	var p := view.position
 	var yaw := -view.rotation.y
 	var f := Vector3(cos(yaw), 0, sin(yaw))
@@ -475,8 +477,12 @@ func _move_camera(dt: float) -> void:
 			var rig := view.rig
 			var e := view.eye + (rig.head - Vector3(-0.4, 0.72, 0)) * Vector3(0.35, 0.0, 0.55)
 			cam.position = view.body.to_global(Vector3(view.eye.x + rig.sway.y * 0.3, view.eye.y, rig.sway.x * 0.5))
-			var y := yaw + rig.view_yaw * 0.42
+			var y := yaw + (rig.view_yaw * 0.42 if not glance.rear else 0.0) + glance.turn()
 			var d := Vector3(cos(y), -0.20 + rig.view_pitch * 0.25, sin(y))
+			if glance.rear:
+				# Over the shoulder: up and back a little, clear of the seat.
+				cam.position += Vector3(0, 0.06, 0) - f * 0.12
+				d.y = -0.14
 			cam.look_at(cam.position + d, Vector3.UP.rotated(f, rig.view_roll * 0.22 + view.body.rotation.x))
 			cam.fov = lerpf(cam.fov, 76.0 + 9.0 * clampf(solver.speed() / 24.0, 0, 1), minf(1.0, dt * 4.0))
 		Cam.CHASE:
@@ -484,10 +490,10 @@ func _move_camera(dt: float) -> void:
 			if not started:
 				side = 0.55 + 0.35 * sin(_clock * 0.22)
 			_cam_yaw = lerp_angle(_cam_yaw, yaw, 1.0 - exp(-dt * 6.0))
-			var cy := _cam_yaw + side
+			var cy := _cam_yaw + side + glance.turn()
 			var back := Vector3(cos(cy), 0, sin(cy))
 			cam.position = p - back * 2.75 + Vector3(0, 1.32, 0)
-			cam.look_at(p + f * 0.6 + Vector3(0, 0.42, 0))
+			cam.look_at(p + f * (0.6 * cos(glance.turn())) + Vector3(0, 0.42, 0))
 			cam.fov = 62.0
 			if not started and get_viewport().get_visible_rect().size.x >= 900:
 				cam.h_offset = -0.75

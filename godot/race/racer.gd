@@ -54,7 +54,7 @@ func setup(n: int, t: TrackData, kind: int) -> void:
 	if n > 0:
 		ai = AiDriver.new()
 		ai.me = self
-		ai.pace = [0.0, 1.0, 0.975, 0.99, 0.96, 0.95, 0.985, 0.94, 0.965, 0.93][n]
+		ai.know(title)
 		ai.recovery = AiWallRecovery.new()
 		ai.recovery.setup(body)
 		view.first_person(false)
@@ -72,6 +72,8 @@ func grid(slot: int) -> void:
 	var i := track.n - 10 - slot * 5
 	var o := 1.35 * (1.0 if slot % 2 else -1.0)
 	put(i, o)
+	if ai:
+		ai.line_up(o)
 	laps = -1
 	lap = 0.0
 	last = 0.0

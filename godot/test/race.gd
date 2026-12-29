@@ -88,6 +88,7 @@ func go() -> void:
 	ok(out < tr.wall + 0.1, "all inside the walls", "%.2f m" % out)
 	ok(passes > 4, "places change", "%d place changes seen" % passes)
 	ok(haze < 0.08 * 1200, "ghosting is the exception", "%.0f s of 1200 kart-seconds" % haze)
+	ok(knocks[0] <= 24, "clean racing", "%d knocks over 40 N s in all" % knocks[0])
 	print("     log, %d lines: " % told.size(), told.slice(0, 14))
 	print("     %d kart knocks, hardest %.0f N s; %d wall hits over 100 N s" % [knocks[0], knocks[2], knocks[1]])
 	print("%d failed" % fails)

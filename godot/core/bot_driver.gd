@@ -6,6 +6,7 @@ var pace := 0.93
 var steer := 0.0
 var throttle := 0.0
 var brake := 0.0
+var cap := 99.0                 # never faster than this, m/s
 
 func drive(k: KartPhysicsSolver, t: TrackData) -> void:
 	var i := k.track_i
@@ -31,7 +32,7 @@ func drive(k: KartPhysicsSolver, t: TrackData) -> void:
 		var vv := t.line_v[j] * pace
 		target = minf(target, sqrt(vv * vv + 2.0 * 4.6 * maxf(0.0, q - 1.0)))
 		q += 1.0
-	var e := target - sp
+	var e := minf(target, cap) - sp
 	throttle = clampf(e * 0.9 + 0.12, 0.0, 1.0)
 	brake = clampf(-e * 0.22 - 0.05, 0.0, 0.42)
 	if brake > 0.02:
