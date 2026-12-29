@@ -164,12 +164,24 @@ func _feel(ds: int, dg: int) -> void:
 	solver.set_feel(feel.steering, feel.grip)
 	_feel_l.steering.text = "Steering %d%%" % feel.steering
 	_feel_l.grip.text = "Grip %d%%" % feel.grip
-	if ds != 0 or dg != 0:
+	if ds == 0 and dg == 0:
+		return
+	if OS.has_feature("web"):
+		var w := JavaScriptBridge.get_interface("KartFeel")
+		if w:
+			w.save(feel.steering, feel.grip)
+	else:
 		var f := FileAccess.open(SAVE, FileAccess.WRITE)
 		if f:
 			f.store_string(JSON.stringify(feel))
 
 func _load_feel() -> void:
+	if OS.has_feature("web"):
+		var w := JavaScriptBridge.get_interface("KartFeel")
+		var p := str(w.load()).split(",") if w else PackedStringArray()
+		if p.size() == 2 and p[0].is_valid_int() and p[1].is_valid_int():
+			feel = {"steering": clampi(int(p[0]), 0, 100), "grip": clampi(int(p[1]), 0, 100)}
+		return
 	if FileAccess.file_exists(SAVE):
 		var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
 		if d is Dictionary and d.has("steering") and d.has("grip"):
