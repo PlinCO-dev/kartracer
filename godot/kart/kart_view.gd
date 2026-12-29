@@ -216,25 +216,38 @@ func _driver() -> void:
 	eye = rig.at[h] + rig.ab[h] * Vector3(0.115, 0.098, 0)
 	src.queue_free()
 
-## Fingers. Closed on the rim they breathe with the load; in the air they open.
+## Fingers stay closed on the rim and only tighten or relax a little with the load. The palm hangs
+## between them and the wrist: each metacarpal points from the moved wrist to its fixed knuckle.
 func _fingers(k: int) -> void:
 	var hs := hand_sk[k]
-	var o: float = maxf(rig.open[k], rig.ease[k] + 0.05 * (1.0 - rig.tension))
+	var o: float = maxf(rig.open[k], 0.05 * (1.0 - rig.tension))
 	var sd := 1.0 if k else -1.0
-	# The wrist bone carries the cuff and follows the forearm; the palm stays on the rim.
 	var back := DriverRig._v(hf.back)
 	back.x *= sd
 	var wq := Quaternion(back.normalized(), -rig.fore[k])
 	var inv := wq.inverse()
-	for i in _hb[k].size():
-		var b: Array = _hb[k][i]
-		if i == 0:
-			hs.set_bone_pose_rotation(b[0], wq)
-		elif b[1] == 0:
-			hs.set_bone_pose_rotation(b[0], inv * Quaternion(Vector3.UP, b[3] * o))
-			hs.set_bone_pose_position(b[0], inv * b[2])
-		elif b[3] != 0.0:
-			hs.set_bone_pose_rotation(b[0], Quaternion(Vector3.UP, b[3] * o))
+	var pv := rig.pivot[k]
+	var B: Array = _hb[k]
+	var root: Vector3 = B[0][2]
+	var wrist := pv * root
+	hs.set_bone_pose_position(B[0][0], wrist)
+	hs.set_bone_pose_rotation(B[0][0], wq)
+	for i in range(1, B.size()):
+		var b: Array = B[i]
+		if b[1] != 0:
+			if B[b[1]][1] != 0 and b[3] != 0.0:
+				hs.set_bone_pose_rotation(b[0], Quaternion(Vector3.UP, b[3] * o))
+			continue
+		var c: Array = B[i + 1]                       # the bone after this one starts at the knuckle
+		var from: Vector3 = root + b[2]
+		var knuckle: Vector3 = from + c[2]
+		var now := pv * from
+		var q := Quaternion((knuckle - from).normalized(), (knuckle - now).normalized())
+		hs.set_bone_pose_position(b[0], inv * (now - wrist))
+		hs.set_bone_pose_rotation(b[0], inv * q)
+		var qi := q.inverse()
+		hs.set_bone_pose_position(c[0], qi * (knuckle - now))
+		hs.set_bone_pose_rotation(c[0], qi * Quaternion(Vector3.UP, c[3] * o))
 	hand_mesh[k].set_blend_shape_value(0, rig.tension)
 	suit.set_blend_shape_value(k, rig.tension)
 
@@ -271,6 +284,7 @@ func pose(k: KartPhysicsSolver, dt: float, look: float) -> void:
 		wheels[i].rotation.z = -k.spin[i]
 	var wa := lerpf(k.o_wheel, k.wheel_a, a)
 	spin.rotation.z = -wa
+	rig.kart_roll = body.rotation.x
 	rig.update(minf(dt, 0.1), Quaternion(column.basis) * Quaternion(Vector3.BACK, -wa), wa, k.steer_torque, k.throttle, k.brake, k.ay, k.ax, look, rough * sin(_phase * 19.0))
 	k.lean_y = rig.lean.x
 	k.lean_x = rig.lean.y

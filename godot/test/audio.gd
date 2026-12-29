@@ -27,6 +27,10 @@ func _init() -> void:
 	var sp := at.call(0.02, 400.0, 0.0, 0) as PackedFloat32Array
 	m.wheel(0, 1.0, 400.0, 0.0, 9.0, 0.14, 60.0, t[0])
 	ok(sp[A.ROLL] == 0.0 and m.out[A.ROLL] == 0.0 and m.out[A.SQUEAL] > 0.08, "a locked wheel at speed squeals but does not roll")
+	m.wheel(0, 0.4, 400.0, 70.0, 9.8, 0.14, 40.0, t[0])
+	var h := m.out.duplicate()
+	KartAudio.inside_helmet(h)
+	ok(h[A.SQUEAL_F] < 850.0 and h[A.SCRUB_F] < 1000.0 and 58.0 + 28.0 * KartAudio.MOTOR_HZ < 450.0, "inside the helmet nothing is shrill", "squeal %.0f, scrub %.0f, motor flat out %.0f Hz" % [h[A.SQUEAL_F], h[A.SCRUB_F], 58.0 + 28.0 * KartAudio.MOTOR_HZ])
 	var k := KartPhysicsSolver.new()
 	k.setup(KartSpecs.electric())
 	k.place(0, 0, 0, 10)

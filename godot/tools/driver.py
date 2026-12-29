@@ -115,35 +115,35 @@ for s, q in (('L', -1), ('R', 1)):
     for (a, b, lift, th) in ((AT['UpperArm' + s], AT['ForeArm' + s], .9, .012), (AT['ForeArm' + s], AT['Hand' + s], .9, .012), (AT['Thigh' + s], AT['Shank' + s], .5, .026), (AT['Shank' + s], AT['Foot' + s], .5, .02)):
         ax = (b - a) / np.linalg.norm(b - a); pr = v - a; tt = pr @ ax; pr = pr - tt[:, None] * ax; w = V(0, lift, q); w = w - (w @ ax) * ax; w /= np.linalg.norm(w); i_ = ({0: 'UpperArm', 1: 'ForeArm', 2: 'Thigh', 3: 'Shank'}[[(AT['UpperArm' + s] is a), (AT['ForeArm' + s] is a), (AT['Thigh' + s] is a), (AT['Shank' + s] is a)].index(True)] + s); f1 += FW[i_] * (pr @ w - th)
 TL = (v - AT['Thorax']) @ R['Thorax']; LL = (v - AT['Lumbar']) @ R['Lumbar']; wt = 1 - sum(FW[k + s] for k in ('UpperArm', 'ForeArm', 'Thigh', 'Shank') for s in 'LR')
-f1 += np.clip(wt, 0, 1) * (np.abs(TL[:, 2]) - (.118 - .10 * np.clip(TL[:, 1] - .17, 0, .2) * 0)); f1 += sum(.045 * np.exp(-(np.linalg.norm(v - AT['ForeArm' + s_] - R['UpperArm' + s_] @ V(-.03, 0, 0), axis=1) / .05) ** 2) for s_ in 'LR'); F[:, 0] = f1                                   # blue: outer sleeves, flanks, outer legs
+f1 += np.clip(wt, 0, 1) * (np.abs(TL[:, 2]) - .118 - .07 * sm(.02, .13, TL[:, 1])); f1 += sum(.045 * np.exp(-(np.linalg.norm(v - AT['ForeArm' + s_] - R['UpperArm' + s_] @ V(-.03, 0, 0), axis=1) / .05) ** 2) for s_ in 'LR'); F[:, 0] = f1                                   # blue: outer sleeves, flanks, outer legs
 F[:, 1] = np.where(part < 2, TL[:, 1] - (.205 - .55 * np.abs(TL[:, 2]) * sm(-.06, .05, TL[:, 0])) - .5 * sum(FW[k_ + s_] for k_ in ('UpperArm', 'ForeArm') for s_ in 'LR'), -.2)                         # light yoke over the shoulders
 F[:, 2] = np.where(part == 0, .019 - np.abs(LL[:, 1] - .015), -.2)                                                                                      # belt
 F[:, 3] = np.maximum.reduce([.03 - np.linalg.norm(v - AT[k + s], axis=1) if k == 'Hand' else .048 - np.linalg.norm(v - (AT['Shank' + s] + R['Shank' + s] @ V(.05, 0, 0)), axis=1) for k in ('Hand', 'Shank') for s in 'LR'] + [np.where(part == 0, .0045 - np.abs(TL[:, 2]), -.2) * (TL[:, 0] > 0) - .2 * (TL[:, 0] <= 0)])  # knee pads, cuffs, zip
 
 # ---- hands, in rim space at three o'clock: x away from the hub, y along the rim, z to the driver.
 # 24 bones a side: wrist, three for the thumb, and metacarpal, three phalanges and a pad per finger.
-RIM_R, TUBE = .15, .0165; WR = V(.036, -.015, .0755); FORE = V(*fit['fore'][1]); BACK = -FORE   # BACK runs from the wrist up the arm
+RIM_R, TUBE = .15, .0165; WR = V(.034, -.030, .0720); FORE = V(*fit['fore'][1]); BACK = -FORE   # BACK runs from the wrist up the arm
 def warp(p, sg=1): q = np.array(p, np.float64); q[..., 0] += sg * (-(q[..., 1] ** 2) / (2 * RIM_R)); return q        # the rim is curved, so is the grasp
-FIN = [('Index', .0305, .0106), ('Middle', .0088, .0112), ('Ring', -.0130, .0108), ('Little', -.0330, .0096)]; HB, HP = ['Wrist'], [WR]; Hpar = [-1]; caps = {'Wrist': (WR, WR + BACK * .05, .030)}
+FIN = [('Index', .0345, .0106), ('Middle', .0128, .0112), ('Ring', -.0090, .0108), ('Little', -.0290, .0096)]; HB, HP = ['Wrist'], [WR]; Hpar = [-1]; caps = {'Wrist': (WR, WR + BACK * .05, .030)}
 def bone(n, at, par_): HB.append(n); HP.append(at); Hpar.append(HB.index(par_))
 TH = [V(.024, -.006, .062), V(.0055, .0125, .0445), V(-.0158, .0215, .0268), V(-.0287, .0265, .0035)]; TR = [.0150, .0138, .0130, .0112]
 for i, n_ in enumerate(('ThumbCMC', 'ThumbMCP', 'ThumbIP')): bone(n_, TH[i], 'Wrist' if i == 0 else HB[-1]); caps[n_] = (TH[i], TH[i + 1], TR[i])
 FQ = {}
 for n_, y_, r_ in FIN:
-    c_ = TUBE + r_ + .0006; q_ = [V((c_ + (.004 if k == 0 else 0)) * np.cos(a), y_ * (1 - .035 * k), (c_ + (.004 if k == 0 else 0)) * np.sin(a)) for k, a in enumerate(np.radians([24, -46, -103, -150]))]; FQ[n_] = (q_, r_); mc = WR + (q_[0] - WR) * .24 + V(.002, y_ * .25, 0)
+    c_ = TUBE + r_ + .0006; q_ = [V((c_ + (.004 if k == 0 else 0)) * np.cos(a), y_ * (1 - .035 * k) + .0022 * k, (c_ + (.004 if k == 0 else 0)) * np.sin(a)) for k, a in enumerate(np.radians([24, -46, -103, -150]))]; FQ[n_] = (q_, r_); mc = WR + (q_[0] - WR) * .24 + V(.002, y_ * .25, 0)
     bone(n_ + 'Metacarpal', mc, 'Wrist'); caps[HB[-1]] = (mc, q_[0], .0125)
     for k, z_ in enumerate(('Proximal', 'Intermediate', 'Distal')): bone(n_ + z_, q_[k], HB[-1]); caps[HB[-1]] = (q_[k], q_[k + 1], r_)
     bone(n_ + 'Pad', q_[3], HB[-1]); caps[HB[-1]] = (q_[3], q_[3] + V(1e-4, 0, 0), r_ * .8)
 def hand(p):
-    p = warp(p, -1); d = ell(p, V(.0375, -.004, .040), (.0140, .043, .039)); d = su(d, ell(p, V(.022, -.010, .050), (.0165, .024, .021)), .014); d = su(d, ell(p, V(.034, -.032, .046), (.014, .018, .028)), .014)   # palm, thenar and hypothenar pads
+    p = warp(p, -1); d = ell(p, V(.0375, -.002, .038), (.0140, .043, .040)); d = su(d, ell(p, V(.022, -.014, .050), (.0165, .024, .021)), .014); d = su(d, ell(p, V(.034, -.032, .046), (.014, .018, .028)), .014)   # palm, thenar and hypothenar pads
     d = su(d, ell(p, WR + V(.001, .002, -.004), (.0235, .0285, .0225)), .02); d = su(d, cone(p, WR, WR + BACK * .030, .0275, .0305), .016)
     f = None
     for n_, (q_, r_) in FQ.items():
         e = np.minimum.reduce([cone(p, q_[k], q_[k + 1], r_ * (1.07 - .06 * k), r_ * (1.01 - .06 * k), -.0006, .5, .3) for k in range(3)]); m_ = cone(p, caps[n_ + 'Metacarpal'][0] + V(.004, 0, 0), q_[0] + V(.0015, 0, 0), .0115, r_ * 1.12); e = su(e, m_, .006); f = e if f is None else su(f, e, .0022)
     d = su(d, f, .008); f = np.minimum.reduce([cone(p, TH[k], TH[k + 1], TR[k], TR[k + 1]) for k in range(3)]); d = su(d, f, .009)
-    cu = np.maximum(cone(p, WR + BACK * .022, WR + BACK * .085, .0420, .0520), (p - WR) @ BACK - .072); d = su(d, cu, .006); tt, _ = seg(p, WR + BACK * .02, WR + BACK * .075); d = d + .0010 * np.sin(tt * 30) * (tt > .05) * (tt < .95)
+    cu = -su(-cone(p, WR + BACK * .022, WR + BACK * .088, .0400, .0575), -((p - WR) @ BACK - .074), .006); d = su(d, cu, .008)
     kn = .0011 * np.exp(-(((p[..., 0] - .047) / .006) ** 2)) * np.sin(p[..., 1] * 290) * (p[..., 2] > .0) * (p[..., 2] < .03); return np.maximum(d - .0004 + kn, TUBE + .0003 - np.hypot(p[..., 0], p[..., 2]))
-hv, hn, ht = march(hand, (-.045, -.13, -.045), (.15, .085, .17), .0036); hq = warp(hv, -1)
+hv, hn, ht = march(hand, (-.045, -.15, -.045), (.16, .09, .17), .0034); hq = warp(hv, -1)
 HD = np.stack([seg(hq, *map(np.asarray, caps[q][:2]))[1] - caps[q][2] for q in HB], 1); HD[:, 0] = np.where((hq - WR) @ BACK > .0, HD[:, 0] - .02, .05 - .9 * ((hq - WR) @ BACK)); hd_ = HD.argmin(1); hadj = np.eye(24, dtype=bool)
 for i, p_ in enumerate(Hpar):
     if p_ >= 0: hadj[i, p_] = hadj[p_, i] = True
@@ -164,7 +164,7 @@ def pose(o_):
     return sum(HW[:, i:i + 1] * ((hv - HPw[i]) @ G[i][0].T + G[i][1]) for i in range(24))
 def clear(x): c = V(-RIM_R, 0, 0); q = x - c; return (np.hypot(np.hypot(q[:, 0], q[:, 1]) - RIM_R, q[:, 2]) - TUBE).min()
 al = -WR / np.linalg.norm(WR); sd_ = np.cross(al, V(0, 1, 0)); sd_ /= np.linalg.norm(sd_); from scipy.spatial.transform import Rotation as Ro; table, left = [], []
-for deg_ in range(0, 61, 5):
+for deg_ in range(0, 1):
     best = None
     for o_ in np.linspace(0, 1.7, 18):
         base_ = pose(o_)

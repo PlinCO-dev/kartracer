@@ -6,7 +6,9 @@
     const G = (v, to) => { const n = c.createGain(); n.gain.value = v; if (to) n.connect(to); return n; };
     const F = (type, f, q, to, g) => { const n = c.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; if (g) n.gain.value = g; if (to) n.connect(to); return n; };
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -13; comp.ratio.value = 4; comp.attack.value = 0.004; comp.connect(dest || c.destination);
-    const master = G(0, comp), dry = G(1, master), sr = c.sampleRate;
+    // The driver hears all of it through a helmet: shell and padding take the top off, the closed space adds a little body.
+    const shell = F('lowpass', 850, 0.6, F('lowpass', 1500, 0.55, F('peaking', 230, 0.9, G(0.95, comp), 3.5)));
+    const master = G(0, shell), dry = G(1, master), sr = c.sampleRate;
     const buf = (sec, fn, ch = 1) => { const b = c.createBuffer(ch, Math.floor(sr * sec), sr); for (let q = 0; q < ch; q++) fn(b.getChannelData(q)); return b; };
     // Hall response: early slaps off the barriers, then a bright concrete tail.
     const ir = buf(1.5, (d) => { for (let i = 0; i < d.length; i++) { const t = i / sr; d[i] = (Math.random() * 2 - 1) * Math.exp(-t * 4.2) * (t < 0.014 ? 0 : 0.55); } for (const t of [0.017, 0.029, 0.043, 0.061]) d[Math.floor((t + Math.random() * 0.004) * sr)] += 0.8; }, 2);
@@ -56,21 +58,21 @@
           set(w.roll.gain, a[o] * near * 6.5, t, k); set(w.rf.frequency, a[o + 1], t, 0.04); w.rf.Q.value = a[o + 2]; set(w.rum.gain, a[o + 3] * 1.9, t, k);
           set(w.cav.gain, a[o + 4] * 1.0, t, k); set(w.cf.frequency, a[o + 5], t, 0.05); set(w.body.frequency, a[o + 5], t, 0.05); set(w.body.gain, Math.min(9, a[o + 4] * 14), t, 0.05);
           set(w.scr.gain, a[o + 6] * near * 2.6, t, k); set(w.sf.frequency, a[o + 7], t, 0.05);
-          set(w.sq.gain, a[o + 8] * 0.95, t, k); set(w.ra.gain, a[o + 8] * 6, t, k); for (const q of w.o) set(q.o.frequency, a[o + 9] * q.m, t, 0.03); set(w.sb.frequency, a[o + 9], t, 0.03); w.sb.Q.value = a[o + 10]; set(w.fm.gain, a[o + 9] * 0.12, t, 0.1);
+          set(w.sq.gain, a[o + 8] * 0.5, t, k); set(w.ra.gain, a[o + 8] * 6, t, k); for (const q of w.o) set(q.o.frequency, a[o + 9] * q.m, t, 0.03); set(w.sb.frequency, a[o + 9], t, 0.03); w.sb.Q.value = a[o + 10]; set(w.fm.gain, a[o + 9] * 0.12, t, 0.1);
           set(w.kb.gain, a[o + 11], t, 0.012); if (a[o + 12] > 0.5) { set(w.ko.frequency, a[o + 12], t, 0.015); set(w.kl.frequency, a[o + 12], t, 0.015); }
           set(w.cr.gain, a[o + 13] * 0.9, t, k);
         }
         const o = WHEELS * S, kind = a[o], f = a[o + 1], ld = a[o + 2], v = a[o + 3], th = a[o + 4], al = Math.abs(ld), n = Math.min(1, v / 24), mv = Math.min(1, v / 1.2);
         set(master.gain, a[o + 5] * 0.95, t, 0.05); set(send.gain, a[o + 6], t, 0.15);
         if (kind < 0.5) {
-          const f1 = 95 + f; set(mo.a.frequency, f1, t, 0.02); set(mo.b.frequency, f1 * 1.4, t, 0.02); set(mo.g.gain, mv * (0.035 + 0.17 * al + 0.03 * n), t, 0.03); set(mo.bg.gain, ld < -0.05 ? 0.95 : 0.52, t, 0.05); set(mo.r.frequency, 24 + v * 3, t, 0.05); set(mo.rg.gain, 5 + al * 22, t, 0.05);
+          const f1 = 58 + f; set(mo.a.frequency, f1, t, 0.02); set(mo.b.frequency, f1 * 1.4, t, 0.02); set(mo.g.gain, mv * (0.035 + 0.17 * al + 0.03 * n), t, 0.03); set(mo.bg.gain, ld < -0.05 ? 0.95 : 0.52, t, 0.05); set(mo.r.frequency, 24 + v * 3, t, 0.05); set(mo.rg.gain, 5 + al * 22, t, 0.05);
           set(mo.i1.frequency, f1 * 8.6, t, 0.03); set(mo.i2.frequency, f1 * 10.6, t, 0.03); set(mo.ig.gain, mv * al * 0.02, t, 0.04); set(mo.s.frequency, 34 + v * 4.2, t, 0.05); set(mo.sg.gain, al * 0.06 * Math.min(1, v / 2 + 0.3), t, 0.05); set(en.g.gain, 0, t, 0.03); set(en.ring.gain, 0, t, 0.03);
         } else {
           const hz = Math.max(20, f / 60), pipe = Math.max(0, Math.min(1, (f - 6800) / 2600)), up = Math.min(1, f / 14000); set(mo.g.gain, 0, t, 0.03); set(mo.ig.gain, 0, t, 0.03); set(mo.sg.gain, 0, t, 0.03);
           set(en.o.frequency, hz, t, 0.012); set(en.h.frequency, hz * 0.5, t, 0.012); set(en.amo.frequency, hz, t, 0.012); set(en.jit.gain, 260 * (1 - up) ** 3 + 22 + (1 - th) * 90 * (1 - pipe), t, 0.05);
           set(en.g.gain, 0.055 + 0.13 * th + 0.05 * up, t, 0.025); set(en.lp.frequency, 900 + 2600 * up + (1300 + 3200 * pipe) * th, t, 0.03); set(en.p1.frequency, 380 + 330 * up, t, 0.04); set(en.p2.frequency, 1150 + 1100 * pipe, t, 0.04); set(en.p2.gain, 3 + 8 * pipe * th, t, 0.04); set(en.blat.gain, 0.5 + 0.8 * th, t, 0.03); set(en.ring.gain, 0.012 * up + 0.01 * th * pipe, t, 0.04);
         }
-        set(chain.gain, 0.018 * n + 0.012 * al * Math.min(1, v / 3), t, 0.04); set(cf.frequency, 1500 + v * 70, t, 0.05); set(wind.gain, 0.035 * (v / 24) ** 2, t, 0.1); set(wf.frequency, 300 + v * 22, t, 0.1);
+        set(chain.gain, 0.018 * n + 0.012 * al * Math.min(1, v / 3), t, 0.04); set(cf.frequency, 1500 + v * 70, t, 0.05); set(wind.gain, 0.035 * (v / 24) ** 2, t, 0.1); set(wf.frequency, 130 + v * 7, t, 0.1);
         set(rub.gain, a[o + 8], t, 0.02); set(rubf.frequency, 380 + 40 * a[o + 9], t, 0.04); if (a[o + 7] > 0) api.hit(a[o + 7]);
       },
       // HDPE block: a dull knock, a short hollow ring, and a slap when it is hard.

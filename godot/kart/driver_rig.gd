@@ -8,10 +8,14 @@ extends RefCounted
 const SIDES: Array[String] = ["L", "R"]
 const ELBOW := Vector2(6, 148)
 const KNEE := Vector2(6, 140)
+const GAZE := 0.26179939          # 15 degrees into the bend
 const FLEX := 70.0             # wrist flexion and extension
 const DEVIATE := 25.0          # wrist radial and ulnar deviation
 const ROLL := 0.8             # how far a closed hand may roll round the tube
-const WRIST_AT := Vector3(0.036, -0.015, 0.0755)   # wrist in rim space, right hand
+static var WRIST_AT := Vector3(0.034, -0.030, 0.0720)
+static var ELBOW_OUT := 0.42       # radians out from straight down
+const PIVOT := 58.0                # palm may swing this far behind fingers that stay closed
+const SETTLE := 12.0               # wrist bend it accepts before the palm starts to follow   # wrist in rim space, right hand
 const REGRIP_AT := 2.0071286   # 115 degrees
 const REGRIP_TIME := 0.12
 const CLAVICLE := 30.0
@@ -21,7 +25,8 @@ const HIP := 100.0
 const REST_HIPS := 0.59341195
 const REST_LUMBAR := 0.66322512
 const REST_THORAX := 0.59341195
-const REST_HEAD := 0.13962634
+const REST_NECK := 0.20943951   # 22 degrees forward of the upper spine
+const REST_HEAD := 0.0            # helmet level with the horizon
 const REST_FOOT := 1.06465084
 const REST_PRESS := 0.36651914
 
@@ -69,15 +74,15 @@ var hold := PackedFloat32Array([PI, 0.0])        # where on the rim each hand is
 var moving := -1                                 # hand in the air, or -1
 var regrips := 0
 var targets: Array[Node3D] = []                  # LeftHandIKTarget, RightHandIKTarget
-var ease := PackedFloat32Array([0.0, 0.0])      # fingers eased while the hand is turned
+var pivot: Array[Quaternion] = [Quaternion.IDENTITY, Quaternion.IDENTITY]   # palm about the closed fingers
 var _tilt := PackedFloat32Array([0.0, 0.0])
-static var EASE: Array = JSON.parse_string(FileAccess.get_file_as_string("res://assets/hand_fit.json")).tilt_open
 var _twist0: Array[float] = [INF, INF]
 var _mt := 0.0
 var _from := 0.0
 var _to := 0.0
 var _swivel := PackedFloat32Array([1.1, 1.1])   # elbow angle round the shoulder-wrist line
 var _wheel := 0.0
+var kart_roll := 0.0
 var twist := PackedFloat32Array([0.0, 0.0])        # hand roll about the forearm, radians
 const TWIST_SHARE := 0.6
 var _groll := PackedFloat32Array([0.0, 0.0])
@@ -229,13 +234,6 @@ func _arm(k: int, sd: float, dt: float, wheel_q: Quaternion, iT: int) -> void:
 	var fr := Rim.frame(hold[k], k == 1)
 	# In the air the hand follows an arc towards the driver, clear of the rim and the other hand.
 	fr.origin += Vector3(0, 0, 0.085) * open[k] + fr.basis.x * sd * 0.03 * open[k]
-	# A hand turned on the rim eases its fingers and lifts its palm just enough to stay outside the
-	# tube. The amounts come from the sculpting tool, which measures the real glove surface.
-	var ti := clampf(absf(_tilt[k]) / 5.0, 0.0, 11.99)
-	var t0: Array = EASE[int(ti)]
-	var t1: Array = EASE[int(ti) + 1]
-	ease[k] = lerpf(t0[0], t1[0], ti - int(ti))
-	fr.origin += fr.basis.x * sd * lerpf(t0[1], t1[1], ti - int(ti))
 	var hb := Basis(wheel_q) * fr.basis
 	var at_rim := wheel_q * fr.origin + wheel_at
 	var wl := Vector3(WRIST_AT.x * sd, WRIST_AT.y, WRIST_AT.z)
@@ -259,13 +257,12 @@ func _arm(k: int, sd: float, dt: float, wheel_q: Quaternion, iT: int) -> void:
 			break
 		a += 3.0
 	var bone_dir := (tgt - at[up]).normalized()
-	# Pole target: about 30 cm out from the ribs and a little below the shoulder line. The arm that
-	# pushes the wheel (outside of the turn) flares up and out for leverage; the one that pulls tucks
-	# down towards the hip.
+	# Elbows hang low beside the ribs with the forearms rising to the wheel. The arm that pushes over
+	# the top of the wheel lifts its elbow outwards; the one that pulls tucks towards the hip.
 	var turn := clampf(_wheel / 1.75, -1.0, 1.0) * sd
-	var rest := 1.10 + (0.20 * -turn if turn < 0.0 else -0.42 * turn)
-	for q in 5:
-		var sw := clampf(_swivel[k] + (q - 2) * 0.5 * span, rest - 0.5, rest + 0.28)
+	var rest := ELBOW_OUT + (0.45 * -turn if turn < 0.0 else -0.25 * turn)
+	for q in 7:
+		var sw := clampf(_swivel[k] + (q - 3) * 0.4 * span, rest - 0.9, rest + 0.95)
 		var pole := Vector3(-0.12, -cos(sw), sd * sin(sw))
 		var flex := _solve(at[up], tgt, U, FO, pole, ELBOW)
 		var f := hb.inverse() * (_end - _mid).normalized()
@@ -276,7 +273,7 @@ func _arm(k: int, sd: float, dt: float, wheel_q: Quaternion, iT: int) -> void:
 		var fe := rad_to_deg(ang + roll)
 		var dv := rad_to_deg(asin(clampf(along.y, -1, 1)) - asin(clampf(f.y, -1, 1)))
 		var gap := _rib_gap(_mid)
-		var cost := maxf(0.0, absf(fe) - FLEX * 0.8) * 0.12 + maxf(0.0, absf(dv) - DEVIATE * 0.6) * 0.3 + maxf(0.0, 0.07 - gap) * 120.0 + absf(sw - rest) * 1.1 + maxf(0.0, _mid.y - at[up].y + 0.06) * 20.0
+		var cost := maxf(0.0, absf(fe) - FLEX * 0.8) * 0.12 + maxf(0.0, absf(dv) - DEVIATE * 0.6) * 0.3 + maxf(0.0, 0.07 - gap) * 120.0 + absf(sw - rest) * 0.55 + maxf(0.0, _mid.y - at[up].y + 0.02) * 20.0 + maxf(0.0, 0.27 - absf(_mid.z)) * 25.0
 		if cost < best:
 			best = cost
 			b_mid = _mid
@@ -288,18 +285,17 @@ func _arm(k: int, sd: float, dt: float, wheel_q: Quaternion, iT: int) -> void:
 			b_d = dv
 	_swivel[k] = b_sw
 	_groll[k] = lerpf(_groll[k], b_roll, minf(1.0, dt * 18.0))
-	# Whatever deviation is left past the limit is taken by the heel of the hand turning on the rim,
-	# never by the wrist joint.
-	var over := signf(b_d) * maxf(0.0, absf(b_d) - DEVIATE)
-	_tilt[k] = lerpf(_tilt[k], over, minf(1.0, dt * 20.0))
-	over = _tilt[k]
+	# The fingers never leave the rim. When the wheel has turned further than the wrist likes, the
+	# palm swings round behind them, as it does in life, so the wrist itself stays near straight.
+	var want := signf(b_d) * clampf(absf(b_d) - SETTLE, 0.0, PIVOT)
+	_tilt[k] = lerpf(_tilt[k], want, minf(1.0, dt * 22.0))
+	var over := _tilt[k]
 	var grip_b := hb * Basis(Vector3.UP, _groll[k])
-	if absf(over) > 0.01:
-		var side := (Basis(Vector3.UP, _groll[k]).inverse() * along).cross(Vector3.UP).normalized()
-		grip_b = grip_b * Basis(side, -deg_to_rad(over))
-	var wrist := grip_b * wl + at_rim
+	var side := (Basis(Vector3.UP, _groll[k]).inverse() * along).cross(Vector3.UP).normalized()
+	pivot[k] = Quaternion(side, -deg_to_rad(over))
+	var wrist := grip_b * (pivot[k] * wl) + at_rim
 	var fl := _solve(at[up], wrist, U, FO, (b_mid - (at[up] + b_end) * 0.5), ELBOW)
-	hand_tf[k] = Transform3D(grip_b, _end - grip_b * wl)
+	hand_tf[k] = Transform3D(grip_b, at_rim)
 	fore[k] = grip_b.inverse() * (_end - _mid).normalized()
 	_limb(at[up], _mid, _end, 1.0, up, fo)
 	at[fo] = _mid
@@ -309,7 +305,7 @@ func _arm(k: int, sd: float, dt: float, wheel_q: Quaternion, iT: int) -> void:
 	# twists evenly instead of pinching at the wrist.
 	var tw: int = idx["ForearmTwist" + n]
 	var axis := (_end - _mid).normalized()
-	var out := grip_b.x * sd
+	var out := grip_b * (pivot[k] * Vector3.RIGHT) * sd
 	out = (out - axis * out.dot(axis)).normalized()
 	var ref := ab[fo] * Vector3.BACK * sd
 	twist[k] = ref.signed_angle_to(out, axis)
@@ -324,7 +320,7 @@ func _arm(k: int, sd: float, dt: float, wheel_q: Quaternion, iT: int) -> void:
 	info.elbow_min = minf(info.elbow_min, fl)
 	info.elbow_max = maxf(info.elbow_max, fl)
 	info.flex = maxf(info.flex, absf(b_f))
-	info.dev = maxf(info.dev, minf(absf(b_d), DEVIATE))
+	info.dev = maxf(info.dev, absf(b_d) - absf(over))
 	info["over"] = maxf(info.get("over", 0.0), absf(over))
 	info.rib = minf(info.rib, _rib_gap(_mid))
 	info.elbow_y = minf(info.elbow_y, _mid.y)
@@ -337,7 +333,7 @@ func update(dt: float, wheel_q: Quaternion, wheel_a: float, torque: float, throt
 	var pitch := s_pitch.step(acc * (0.06 if acc > 0.0 else 0.13), dt)
 	var hr := s_hroll.step(-lat * 0.14 + look * 0.1, dt)
 	var hp := s_hpitch.step(acc * 0.17, dt)
-	var yaw := s_yaw.step(clampf(look * 0.72 + wheel_a * 0.2, -0.95, 0.95), dt)
+	var yaw := s_yaw.step(clampf(look * 0.45 + wheel_a * 0.12, -GAZE, GAZE), dt)
 	var bp := s_seat.step(bump * 0.004, dt)
 	var thr := s_thr.step(clampf(throttle, 0, 1), dt)
 	var brk := s_brk.step(clampf(brake, 0, 1), dt)
@@ -353,9 +349,10 @@ func update(dt: float, wheel_q: Quaternion, wheel_a: float, torque: float, throt
 	_place(iT)
 	ab[iT] = _yxz(roll, -yaw * 0.1, REST_THORAX + pitch)
 	_place(iN)
-	ab[iN] = _yxz(roll * 0.6 + hr * 0.45, -yaw * 0.45, REST_HEAD + pitch * 0.5 + hp * 0.45)
+	ab[iN] = _yxz(roll * 0.5, -yaw * 0.45, REST_NECK + pitch * 0.5 + hp * 0.3)
 	_place(iHd)
-	ab[iHd] = _yxz(roll * 0.35 + hr, -yaw, REST_HEAD + pitch * 0.3 + hp)
+	# The eyes keep the horizon: the neck takes out the lean, whatever the body does.
+	ab[iHd] = _yxz(-kart_roll, -yaw, REST_HEAD + hp * 0.25)
 	info.hips = bp
 	var pull := clampf(absf(lat) * 0.42 + absf(torque) / 26.0, 0.0, 1.0)
 	tension = lerpf(tension, pull, 1.0 - exp(-dt * 14.0))
@@ -399,5 +396,5 @@ func update(dt: float, wheel_q: Quaternion, wheel_a: float, torque: float, throt
 	lean = Vector2(move.z, move.x) * 0.75
 	head = at[iHd]
 	view_yaw = yaw
-	view_roll = roll * 0.5 + hr * 0.4
+	view_roll = 0.0
 	view_pitch = pitch * 0.4 + hp * 0.4

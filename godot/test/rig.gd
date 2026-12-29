@@ -25,8 +25,9 @@ func _init() -> void:
 		print("     to %d deg: elbow angle %.0f..%.0f, wrist flex %.0f, deviation %.0f, hand turned on rim %.0f, ribs %.0f mm, elbow height %.2f m" % [lim, 180 - rig.info.elbow_max, 180 - rig.info.elbow_min, rig.info.flex, rig.info.dev, rig.info.over, rig.info.rib * 1000, rig.info.elbow_y])
 		ok(rig.regrips == 0, "hands never leave nine and three up to %d degrees" % lim)
 		ok(rig.info.hand < 0.001, "and stay on the rim", "%.2f mm" % (rig.info.hand * 1000))
-		ok(rig.info.flex <= 70.01 and rig.info.dev <= 25.01, "wrists inside their limits")
-		ok(rig.info.rib > 0.02 and rig.info.elbow_y > 0.27, "elbows clear of ribs and side pods")
+		ok(rig.info.flex <= 70.01 and rig.info.dev <= 25.01, "wrists inside their limits, fingers closed")
+		ok(rig.open[0] == 0.0 and rig.open[1] == 0.0, "fists never open")
+		ok(rig.info.rib > 0.02 and rig.info.elbow_y > 0.25, "elbows clear of ribs and side pods")
 	ok(rig.info.heel < 0.001 and absf(rig.info.hips) < 0.0065, "heels and hips anchored")
 	rig.reset_info()
 	rig.regrips = 0

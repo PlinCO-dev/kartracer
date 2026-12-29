@@ -106,6 +106,19 @@ func _ready() -> void:
 	rev.damping = 0.35
 	rev.wet = 0.12
 	AudioServer.add_bus_effect(out_bus, rev)
+	# Helmet: shell and padding take the top off, the closed space adds a little body.
+	for hz: float in [850.0, 1500.0]:
+		var lp := AudioEffectLowPassFilter.new()
+		lp.cutoff_hz = hz
+		lp.resonance = 0.4
+		lp.db = AudioEffectFilter.FILTER_12DB
+		AudioServer.add_bus_effect(out_bus, lp)
+	var eq := AudioEffectEQ6.new()      # 32, 100, 320, 1000, 3200, 10000 Hz
+	eq.set_band_gain_db(2, 3.0)
+	AudioServer.add_bus_effect(out_bus, eq)
+	var amp := AudioEffectAmplify.new()
+	amp.volume_db = 0.0
+	AudioServer.add_bus_effect(out_bus, amp)
 	var lim := AudioEffectHardLimiter.new()
 	lim.ceiling_db = -1.0
 	AudioServer.add_bus_effect(out_bus, lim)
@@ -204,16 +217,16 @@ func _ready() -> void:
 func write(a: PackedFloat32Array) -> void:
 	for i in 4:
 		var o := i * S
-		roll[i].to(a[o] * 6.0)
+		roll[i].to(a[o] * 2.8)
 		f_roll[i].cutoff_hz = maxf(60.0, a[o + 1])
 		f_roll[i].resonance = clampf(a[o + 2] * 0.5, 0.1, 1.0)
-		rum[i].to(a[o + 3] * 1.6)
-		cav[i].to(a[o + 4] * 1.0)
+		rum[i].to(a[o + 3] * 0.65)
+		cav[i].to(a[o + 4] * 0.42)
 		cav[i].p.pitch_scale = clampf(a[o + 5] / 210.0, 0.5, 2.0)
 		scr[i].to(a[o + 6] * 2.4)
 		f_scr[i].cutoff_hz = maxf(200.0, a[o + 7])
-		sq[i].to(a[o + 8] * 1.2)
-		sq[i].p.pitch_scale = clampf(a[o + 9] / 1200.0, 0.5, 2.0)
+		sq[i].to(a[o + 8] * 0.65)
+		sq[i].p.pitch_scale = clampf(a[o + 9] / 1200.0, 0.3, 2.0)
 		ridge[i].to(a[o + 11])
 		ridge[i].p.pitch_scale = clampf(a[o + 12] / 50.0, 0.05, 4.0)
 		grit[i].to(a[o + 13])
@@ -222,7 +235,7 @@ func write(a: PackedFloat32Array) -> void:
 	var th := a[KartAudio.THROTTLE]
 	var n := minf(1.0, v / 24.0)
 	if a[KartAudio.KIND] < 0.5:
-		var f1 := 95.0 + a[KartAudio.PITCH]
+		var f1 := 58.0 + a[KartAudio.PITCH]
 		motor.p.pitch_scale = f1 / 400.0
 		motor2.p.pitch_scale = f1 / 400.0
 		inv.p.pitch_scale = f1 * 8.6 / 4000.0
