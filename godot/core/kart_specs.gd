@@ -19,7 +19,7 @@ static func _chassis() -> Dictionary:
 		"tyre_k": 92000.0, "tyre_c": 1150.0,      # vertical stiffness and damping of a 1 bar slick
 		"frame_k": 9800.0, "frame_c": 46.0,       # torsion between front and rear frame, N·m/rad
 		"caster": 0.33, "scrub": 0.10, "kpi": 0.19,
-		"steer_max": 0.40, "ackermann": 0.32,
+		"steer_max": 0.4994,
 		"r_f": 0.131, "r_r": 0.140,
 		"mu": 2.45, "axle_bind": 0.35, "front_grip": 0.83, "alpha_p_f": 0.135, "load_sens": 0.04, "alpha_p": 0.09, "kappa_p": 0.085,
 		"axle_i": 0.135, "brake_max": 430.0, "cda": 0.72, "roll_res": 0.017,

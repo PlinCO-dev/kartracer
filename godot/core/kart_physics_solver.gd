@@ -37,17 +37,19 @@ var lean_x := 0.0       # and forward
 
 var arm_grip := 1.0     # share of arm stiffness on the wheel; drops while one hand re-grips
 
-const LOCK := 1.9198622         # 110 degrees of wheel to the normal stop
-const OVERLOCK := 0.6981317     # 40 more for catching a slide
+const LOCK := 1.7453293         # 100 degrees of wheel to the stop, either way
 const COLUMN_I := 0.036         # wheel, column and front wheels seen from the rim, kg m2
 const ARM_K := 62.0             # N m per radian the arms put up
 const ARM_C := 1.75
-const HAND_SPEED := 8.5        # fastest a driver turns the wheel, rad/s
+const HAND_SLOW := 6.1086524   # fastest the arms turn the wheel: 350 degrees a second at 0 % steering
+const HAND_FAST := 7.8539816   # and 450 at 100 %
+const ARM_W := 24.0            # how briskly they start and stop that movement, rad/s, critically damped
 
 # Steering column.
 var wheel_a := 0.0
 var wheel_v := 0.0
 var arm_target := 0.0
+var arm_v := 0.0
 var column_torque := 0.0
 var kick := 0.0
 var _hold := 0.0
@@ -92,7 +94,7 @@ var roll_r := 0.0       # rear frame
 var roll_rv := 0.0
 var axle_w := 0.0       # rear axle speed, rad/s
 var engine_w := 0.0     # motor or crank speed, rad/s
-var delta := 0.0        # mean road-wheel angle
+var delta := 0.0        # angle one wheel on the centreline would need for the same turn
 
 # Per wheel: FL FR RL RR.
 var load := PackedFloat64Array([0, 0, 0, 0])
@@ -154,7 +156,7 @@ var _cf := 0.0
 var _jack := 0.0
 var _jack0 := 0.0
 var _smax := 0.0
-var _ack := 0.0
+var _acker := 0.0        # half the front track over the wheelbase
 var _rf := 0.0
 var _rr := 0.0
 var _mu := 0.0
@@ -218,7 +220,7 @@ func setup(s: Dictionary, t: TrackData = null) -> void:
 	_jack0 = s.scrub * sin(s.kpi)
 	_smax = s.steer_max
 	_steer_ratio = LOCK / _smax
-	_ack = s.ackermann
+	_acker = s.track_f * 0.5 / s.wheelbase
 	_rf = s.r_f
 	_rr = s.r_r
 	_mu = s.mu
@@ -295,6 +297,7 @@ func place(x: float, y: float, heading: float, speed := 0.0) -> void:
 	wheel_a = 0.0
 	wheel_v = 0.0
 	arm_target = 0.0
+	arm_v = 0.0
 	steer_torque = 0.0
 	_hold = 0.0
 	_jolt = 0.0
@@ -333,13 +336,12 @@ func rpm() -> float:
 ## Steering wheel, column and direct linkage. No power assistance: whatever the front tyres and the
 ## floor do comes back up the column, and the driver's arms are the only spring and damper there.
 func _column() -> void:
-	var lock := LOCK
-	# Catching a big slide needs more than the normal lock; the driver re-grips to reach it.
-	if u * u + v * v > 9.0 and steer * v > 0.0:
-		lock += OVERLOCK * clampf((absf(atan2(v, absf(u))) - 0.3) / 0.3, 0.0, 1.0)
-	var want := clampf(steer, -1.0, 1.0) * lock
-	var reach := minf(HAND_SPEED * response, 30.0) * H
-	arm_target += clampf(want - arm_target, -reach, reach)
+	var want := clampf(steer, -1.0, 1.0) * LOCK
+	# The arms ease into a movement, run at a human top speed, and ease out of it.
+	var top := lerpf(HAND_SLOW, HAND_FAST, steering_pct * 0.01)
+	var was := arm_v
+	arm_v = clampf(arm_v + (ARM_W * ARM_W * (want - arm_target) - 2.0 * ARM_W * arm_v) * H, -top, top)
+	arm_target += arm_v * H
 	var sat := steer_torque / _steer_ratio
 	# Kicks: front tyres on ridges, joints and rough paint. Phase follows distance, so a kerb
 	# hammers faster the faster it is crossed.
@@ -360,14 +362,20 @@ func _column() -> void:
 	# Muscles learn the steady load within a tenth of a second; anything faster gets through.
 	_hold += (-sat - _hold) * (H / 0.09)
 	var k := ARM_K * arm_grip
-	column_torque = k * (arm_target - wheel_a) - ARM_C * arm_grip * (wheel_v - 0.0) + _hold + sat + kick
+	column_torque = k * (arm_target - wheel_a) - ARM_C * arm_grip * (wheel_v - arm_v) + COLUMN_I * arm_grip * (arm_v - was) / H + _hold + sat + kick
 	wheel_v += column_torque / COLUMN_I * H
 	wheel_a += wheel_v * H
-	var stop := LOCK + OVERLOCK
-	if absf(wheel_a) > stop:
-		wheel_a = signf(wheel_a) * stop
+	if absf(wheel_a) > LOCK:
+		wheel_a = signf(wheel_a) * LOCK
 		wheel_v *= -0.2
 	delta = wheel_a / _steer_ratio
+
+## Ackermann: both front wheels point square to a line from one turning centre on the rear axle, so
+## the inside one turns further. At full lock 37 and 23 degrees, 30 on average.
+func spindles() -> void:
+	var t := tan(delta)
+	angle[FL] = atan(t / (1.0 + _acker * t))
+	angle[FR] = atan(t / (1.0 - _acker * t))
 
 ## Magic Formula on normalised slip. The peak sits at 1 and grip falls away gently beyond it.
 func _mf(s: float) -> float:
@@ -406,20 +414,15 @@ func _tyre(i: int, n: float, vlong: float, vlat: float, wr: float) -> void:
 func step() -> void:
 	steps += 1
 	_column()
-	var inner := delta * (1.0 + _ack * absf(delta))
-	var outer := delta * (1.0 - _ack * absf(delta))
-	angle[FL] = outer if delta > 0.0 else inner
-	angle[FR] = inner if delta > 0.0 else outer
+	spindles()
 
 	# Vertical: four unilateral tyre springs under a twisting frame.
-	var jk := _jack * sin(delta) if use_jacking else 0.0
-	var jk0 := _jack0 * (1.0 - cos(delta)) if use_jacking else 0.0
 	# The steering's levering effect fades as the inside rear runs out of weight to give, because the
 	# frame flexes instead of carrying the wheel up.
 	var spare := clampf((minf(load[RL], load[RR]) - 25.0) / 150.0, 0.0, 1.0)
 	_jack_on += (spare - _jack_on) * 0.12
-	jk *= _jack_on
-	jk0 *= _jack_on
+	var jk := _jack * _jack_on if use_jacking else 0.0
+	var jk0 := _jack0 * _jack_on if use_jacking else 0.0
 	var fz := 0.0
 	var mp := 0.0
 	var mrf := 0.0
@@ -430,8 +433,9 @@ func step() -> void:
 		var rv := roll_fv if front else roll_rv
 		var c := _sag[i] - heave + pitch * _x[i] + rl * _y[i]
 		if front:
-			# Steering right drops the right contact patch and raises the left one.
-			c += (jk if i == FR else -jk) + jk0
+			# Steering right drops the right contact patch and raises the left one. The inside wheel
+			# turns further, so it drops more than the other one rises.
+			c += jk * sin(angle[i]) * (1.0 if i == FR else -1.0) + jk0 * (1.0 - cos(angle[i]))
 		var n := 0.0
 		if c > 0.0:
 			n = maxf(0.0, _kt * c + _ct * (-heave_v + pitch_v * _x[i] + rv * _y[i]))

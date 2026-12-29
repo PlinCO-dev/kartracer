@@ -37,6 +37,13 @@ var _rest := {}              # resting value of each axis, learnt per device
 var _moved := {}
 var _tilt0 := 0.0
 
+const SLOW := 15.0 / 3.6     # full lock up to here, m/s
+const FAST := 25.5           # top speed
+const LEAST := 13.0 / 30.0   # share of full lock left there
+const TURN := 1.36           # key held: full lock takes three quarters of a second
+const CROSS := 3.2           # swapping sides
+const BACK := 1.95           # let go
+
 const STEER_L := [KEY_LEFT, KEY_A]
 const STEER_R := [KEY_RIGHT, KEY_D]
 const GAS := [KEY_UP, KEY_W]
@@ -118,18 +125,32 @@ static func stick(v: float, dead := 0.10, curve := 1.5) -> float:
 	var a := absf(v)
 	return 0.0 if a < dead else signf(v) * pow((a - dead) / (1.0 - dead), curve)
 
-func update(dt: float, k: KartPhysicsSolver) -> void:
+## Most tyre angle keys, sticks, thumbs and tilt may ask for, as a share of full lock. All 30 degrees
+## up to 15 km/h, then easing down to 13 at top speed. A real racing wheel is not limited.
+static func max_steer(k: KartPhysicsSolver) -> float:
 	var sp := absf(k.u)
-	# Past this angle the front tyres only scrub, so keys and thumbs stop here.
-	var useful := clampf((1.05 * k.lat_max * 9.81 / maxf(sp * sp, 1.0) + lerpf(0.095, 0.012, k.hold_on)) / k._smax, 0.25, 1.0)
+	var f := 1.0 - clampf((sp - SLOW) / (FAST - SLOW), 0.0, 1.0)
+	var m := lerpf(LEAST, 1.0, f * f * f)
+	# When the tail is out and the driver steers into it, the slide angle comes on top: the tyres then
+	# point where the kart is going, not further into the corner.
+	if sp > 3.0 and k.steer * k.v > 0.0:
+		m += absf(atan2(k.v, sp)) / k._smax
+	return minf(m, 1.0)
+
+## How fast a held key moves the steering, in shares of full lock per second.
+static func key_rate(k: KartPhysicsSolver, useful: float, base: float) -> float:
+	return base * k.response * lerpf(1.0, clampf(useful * 1.25, 0.75, 1.0), k.hold_on)
+
+func update(dt: float, k: KartPhysicsSolver) -> void:
+	var useful := max_steer(k)
 	# Keyboard: ramped so a tap is a small correction and a hold is a full corner.
 	var want := (_any(STEER_R) - _any(STEER_L)) * useful
-	var rate := 1.7 if signf(want) == signf(_ks) or _ks == 0.0 else 4.0
-	_ks = move_toward(_ks, want, (rate if want != 0.0 else 2.4) * k.response * lerpf(1.0, clampf(useful * 1.25, 0.75, 1.0), k.hold_on) * dt)
+	var rate := TURN if signf(want) == signf(_ks) or _ks == 0.0 else CROSS
+	_ks = move_toward(_ks, want, key_rate(k, useful, rate if want != 0.0 else BACK) * dt)
 	_kt = move_toward(_kt, _any(GAS), (5.0 if _any(GAS) > 0.0 else 12.0) * dt)
 	# A key cannot be pressed by halves, so held down it means a firm press just short of locking,
 	# and less while turning. Analogue pedals keep their whole travel and can lock the axle.
-	var firm := 0.38 * (1.0 - 0.6 * minf(1.0, absf(steer) * 1.6))
+	var firm := 0.38 * (1.0 - 0.6 * minf(1.0, absf(steer) * 2.0))
 	_kb = move_toward(_kb, _any(BRAKE) * firm, (2.2 if _any(BRAKE) > 0.0 else 8.0) * dt)
 
 	var pad_s := 0.0
@@ -152,7 +173,7 @@ func update(dt: float, k: KartPhysicsSolver) -> void:
 			t = pedal(d, ga, Input.get_joy_axis(d, ga))
 			b = pedal(d, ba, Input.get_joy_axis(d, ba))
 		else:
-			s = stick(Input.get_joy_axis(d, JOY_AXIS_LEFT_X)) * lerpf(1.0, useful, 0.75)
+			s = stick(Input.get_joy_axis(d, JOY_AXIS_LEFT_X)) * useful
 			t = maxf(pedal(d, JOY_AXIS_TRIGGER_RIGHT, Input.get_joy_axis(d, JOY_AXIS_TRIGGER_RIGHT)), 1.0 if Input.is_joy_button_pressed(d, JOY_BUTTON_A) else 0.0)
 			b = maxf(pedal(d, JOY_AXIS_TRIGGER_LEFT, Input.get_joy_axis(d, JOY_AXIS_TRIGGER_LEFT)), 1.0 if Input.is_joy_button_pressed(d, JOY_BUTTON_B) else 0.0)
 			if Input.is_joy_button_pressed(d, JOY_BUTTON_DPAD_LEFT): s = -useful
@@ -171,10 +192,10 @@ func update(dt: float, k: KartPhysicsSolver) -> void:
 		if g.length() > 3.0:
 			tilt_ok = true
 			var roll := atan2(g.x, Vector2(g.y, g.z).length())
-			_tilt0 = lerpf(_tilt0, clampf(roll * 1.9, -1.0, 1.0) * lerpf(1.0, useful, 0.6), minf(1.0, dt * 14.0))
+			_tilt0 = lerpf(_tilt0, clampf(roll * 1.9, -1.0, 1.0) * useful, minf(1.0, dt * 14.0))
 	match source:
 		Source.TOUCH, Source.TILT:
-			steer = _tilt0 if tilt and tilt_ok else touch_steer * lerpf(1.0, useful, 0.8)
+			steer = _tilt0 if tilt and tilt_ok else touch_steer * useful
 		Source.PAD, Source.WHEEL:
 			steer = pad_s
 		_:
@@ -197,7 +218,7 @@ func update(dt: float, k: KartPhysicsSolver) -> void:
 		var turn := k.u * delta / (1.05 + 0.0052 * k.u * k.u)
 		var excess := k.r - turn
 		if absf(k.u) > 3.0 and excess * signf(k.r) > 0.45:
-			steer = clampf(steer - clampf((excess - 0.45 * signf(k.r)) * 0.28, -0.6, 0.6) * (1.0 - k.hold_on), -1.0, 1.0)
+			steer = clampf(steer - clampf((excess - 0.45 * signf(k.r)) * 0.22, -0.48, 0.48) * (1.0 - k.hold_on), -1.0, 1.0)
 		# Judge by the tyres that carry the kart. The inside one is meant to be light and slipping.
 		var sl := k.load[2] * k.load[2] + k.load[3] * k.load[3] + 1.0
 		var spin := (k.slip[2] * k.load[2] * k.load[2] + k.slip[3] * k.load[3] * k.load[3]) / sl

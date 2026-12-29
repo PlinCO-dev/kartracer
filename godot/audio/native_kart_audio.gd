@@ -99,11 +99,35 @@ func _tone(f: float, parts: Array) -> AudioStreamWAV:
 	w.loop_end = n
 	return w
 
+## Machine noise with a pitch but no steady tone: the pitch wanders from turn to turn and a band of
+## noise sits round it. Clean looped tones are what make an engine drone.
+func _rough(f0: float, parts: Array, wander: float, hiss: float) -> AudioStreamWAV:
+	return _wav(3.0, func(f: PackedFloat32Array) -> void:
+		var ph := 0.0
+		var j := 0.0
+		var amp := 1.0
+		var y1 := 0.0
+		var y2 := 0.0
+		var r := exp(-PI * f0 * 0.8 / RATE)
+		var c := 2.0 * r * cos(TAU * f0 * 1.15 / RATE)
+		var g := sqrt(1.0 - r) * 2.0
+		for i in f.size():
+			j += 0.007 * (randf_range(-1, 1) - j)
+			amp += 0.006 * (randf_range(0.0, 2.0) - amp)
+			ph += TAU * f0 * (1.0 + j * wander) / RATE
+			var v := 0.0
+			for k in parts.size():
+				v += parts[k] * sin(ph * (k + 1))
+			var y := c * y1 - r * r * y2 + randf_range(-1, 1) * (1.0 - r)
+			y2 = y1
+			y1 = y
+			f[i] = v * amp + y * hiss * g / (1.0 - r) * 0.06)
+
 func _ready() -> void:
 	out_bus = _bus("Kart", "Master")
 	rev = AudioEffectReverb.new()
-	rev.room_size = 0.72
-	rev.damping = 0.35
+	rev.room_size = 0.30
+	rev.damping = 0.8
 	rev.wet = 0.12
 	AudioServer.add_bus_effect(out_bus, rev)
 	# Helmet: shell and padding take the top off, the closed space adds a little body.
@@ -114,7 +138,7 @@ func _ready() -> void:
 		lp.db = AudioEffectFilter.FILTER_12DB
 		AudioServer.add_bus_effect(out_bus, lp)
 	var eq := AudioEffectEQ6.new()      # 32, 100, 320, 1000, 3200, 10000 Hz
-	eq.set_band_gain_db(2, 3.0)
+	eq.set_band_gain_db(2, 1.5)
 	AudioServer.add_bus_effect(out_bus, eq)
 	var amp := AudioEffectAmplify.new()
 	amp.volume_db = 0.0
@@ -146,10 +170,10 @@ func _ready() -> void:
 	var cav_w := _wav(2.0, func(f: PackedFloat32Array) -> void:
 		var y1 := 0.0
 		var y2 := 0.0
-		var r := 0.9955
+		var r := 0.982
 		var c := 2.0 * r * cos(TAU * 210.0 / RATE)
 		for i in f.size():
-			var y := c * y1 - r * r * y2 + randf_range(-1, 1) * 0.0055
+			var y := c * y1 - r * r * y2 + randf_range(-1, 1) * 0.011
 			y2 = y1
 			y1 = y
 			f[i] = y)
@@ -192,11 +216,11 @@ func _ready() -> void:
 		sq.append(_voice(sq_w, n))
 		ridge.append(_voice(ridge_w, n))
 		grit.append(_voice(grit_w, n))
-	motor = _voice(_tone(400.0, [0.55, 0.18, 0.09, 0.03, 0.04]), "Kart")
-	motor2 = _voice(_tone(560.0, [0.55, 0.11, 0.05]), "Kart")
+	motor = _voice(_rough(400.0, [0.16, 0.05, 0.03], 0.9, 1.0), "Kart")
+	motor2 = _voice(_rough(560.0, [0.12, 0.03], 0.9, 0.8), "Kart")
 	inv = _voice(_tone(4000.0, [0.4]), "Kart")
-	bang = _voice(_tone(100.0, [0.30, 0.26, 0.22, 0.20, 0.15, 0.13, 0.10, 0.08, 0.06, 0.05]), "Kart")
-	bang_hi = _voice(_tone(100.0, [0.05, 0.05, 0.08, 0.12, 0.16, 0.18, 0.18, 0.16, 0.14, 0.12, 0.10, 0.08, 0.07, 0.06]), "Kart")
+	bang = _voice(_rough(100.0, [0.24, 0.21, 0.18, 0.16, 0.12, 0.10, 0.08, 0.06, 0.05, 0.04], 0.45, 0.5), "Kart")
+	bang_hi = _voice(_rough(100.0, [0.05, 0.05, 0.08, 0.12, 0.14, 0.14, 0.14, 0.12, 0.10, 0.09, 0.08], 0.45, 0.5), "Kart")
 	chain = _voice(white_w, "Kart")
 	wind = _voice(rum_w, "Kart")
 	rubv = _voice(pink_w, "Kart")
@@ -240,8 +264,8 @@ func write(a: PackedFloat32Array) -> void:
 		motor2.p.pitch_scale = f1 / 400.0
 		inv.p.pitch_scale = f1 * 8.6 / 4000.0
 		var g := minf(1.0, v / 1.2) * (0.05 + 0.2 * absf(ld))
-		motor.to(g)
-		motor2.to(g * (0.95 if ld < -0.05 else 0.52))
+		motor.to(g * 1.5)
+		motor2.to(g * (1.4 if ld < -0.05 else 0.8))
 		inv.to(minf(1.0, v / 2.0) * absf(ld) * 0.02)
 		bang.to(0.0)
 		bang_hi.to(0.0)
@@ -251,15 +275,15 @@ func write(a: PackedFloat32Array) -> void:
 		var wob := 1.0 + randf_range(-0.03, 0.03) * (1.0 - minf(1.0, hz / 120.0))
 		bang.p.pitch_scale = hz / 100.0 * wob
 		bang_hi.p.pitch_scale = hz / 100.0 * wob
-		bang.to(0.16 + 0.2 * th)
-		bang_hi.to((0.04 + 0.3 * pipe) * (0.3 + 0.7 * th))
+		bang.to(0.055 + 0.07 * th)
+		bang_hi.to((0.015 + 0.10 * pipe) * (0.3 + 0.7 * th))
 		motor.to(0.0)
 		motor2.to(0.0)
 		inv.to(0.0)
 	chain.to(0.01 * n)
 	wind.to(0.06 * n * n)
 	rubv.to(a[KartAudio.RUB])
-	rev.wet = a[KartAudio.ECHO] * 0.4
+	rev.wet = a[KartAudio.ECHO] * 0.25
 	AudioServer.set_bus_volume_db(out_bus, linear_to_db(maxf(0.0001, a[KartAudio.MASTER])))
 	if a[KartAudio.HIT] > 0.0 and (not knock.playing or knock.get_playback_position() > 0.09):
 		knock.volume_db = linear_to_db(clampf(0.25 + a[KartAudio.HIT] / 7.0, 0.0, 1.4))

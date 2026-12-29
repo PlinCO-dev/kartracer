@@ -90,7 +90,7 @@ def keep(c):
     k = np.ones(len(c), bool)
     for s in 'LR':
         w, e = AT['Hand' + s], AT['ForeArm' + s]; k &= ~(((c - w) @ ((w - e) / np.linalg.norm(w - e)) > -.032) & (np.linalg.norm(c - w, axis=1) < .12)); a, q = AT['Foot' + s], AT['Shank' + s]; k &= ~(((c - a) @ ((a - q) / np.linalg.norm(a - q)) > .0) & (np.linalg.norm(c - a, axis=1) < .14))
-    k &= ~((c - AT['Neck']) @ R['Neck'][:, 1] > .05); return k
+    q = (c - AT['Neck']) @ R['Neck']; k &= ~((q[:, 1] > .05) & (np.hypot(q[:, 0], q[:, 2]) < .105)); return k
 t = t[keep(v[t].mean(1))]; u, inv = np.unique(t, return_inverse=True); v, n, t = v[u], n[u], inv.reshape(-1, 3)
 
 # ---- skin weights: nearest bone and its neighbours, then relaxed over the surface

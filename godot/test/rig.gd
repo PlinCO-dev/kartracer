@@ -62,7 +62,42 @@ func _init() -> void:
 	for i in 240:
 		k.step()
 		if t90 == 0.0 and k.wheel_a > 0.9 * k.LOCK: t90 = i / 240.0
-	ok(absf(rad_to_deg(k.wheel_a) - 110) < 1.5 and t90 < 0.25, "wheel reaches 110 degrees", "90%% in %.2f s" % t90)
+	ok(absf(rad_to_deg(k.wheel_a) - 100) < 1.5 and t90 < 0.4, "wheel stops at 100 degrees", "90%% in %.2f s" % t90)
+	# Ratio and Ackermann at the stop.
+	var inn := rad_to_deg(k.angle[1])
+	var out := rad_to_deg(k.angle[0])
+	ok(inn > 36.0 and inn < 40.0 and out > 23.0 and out < 25.0 and absf((inn + out) / 2.0 - 30.0) < 0.3, "full lock: inside tyre 36 to 40, outside 23 to 25, average 30", "%.1f and %.1f" % [inn, out])
+	k.delta = deg_to_rad(90) / k._steer_ratio
+	k.spindles()
+	ok(absf(rad_to_deg(k.angle[0] + k.angle[1]) / 2.0 - 27.0) < 0.5, "90 degrees of wheel is 27 of tyre", "%.1f" % (rad_to_deg(k.angle[0] + k.angle[1]) / 2.0))
+	# Slammed from one side to the other, at both ends of the steering dial.
+	for pct in [0.0, 100.0]:
+		k.set_feel(pct, 62.5)
+		k.place(0, 0, 0, 0)
+		k.steer = -1.0
+		for i in 360: k.step()
+		k.steer = 1.0
+		var top := 0.0
+		var jerk := 0.0
+		var was := 0.0
+		var over := 0.0
+		for i in 360:
+			k.step()
+			top = maxf(top, k.wheel_v)
+			jerk = maxf(jerk, absf(k.wheel_v - was))
+			was = k.wheel_v
+			over = maxf(over, absf(k.wheel_a))
+		ok(rad_to_deg(top) > 340 and rad_to_deg(top) < 480 and rad_to_deg(jerk) < 60 and over <= k.LOCK + 1e-6, "side to side runs at arm speed and eases in", "%.0f deg/s at %d %% steering" % [rad_to_deg(top), pct])
+	k.set_feel(50, 50)
+	var last := 2.0
+	var fair := true
+	for kmh in range(0, 95, 5):
+		k.u = kmh / 3.6
+		k.v = 0.0
+		var m := KartInputProvider.max_steer(k)
+		fair = fair and m <= last and (m == 1.0 or kmh > 15) and m * 30.0 > 12.0
+		last = m
+	ok(fair and last * 30.0 < 15.0, "keys and sticks: full lock to 15 km/h, easing to 12 to 15 degrees at top speed", "%.1f" % (last * 30.0))
 	var sh := func(surf: int) -> float:
 		var q := KartPhysicsSolver.new()
 		q.setup(KartSpecs.all()[0])

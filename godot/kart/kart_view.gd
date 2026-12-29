@@ -8,6 +8,9 @@ var rig := DriverRig.new()
 var body := Node3D.new()
 var spin := Node3D.new()
 var column := Node3D.new()
+var pitman := Node3D.new()
+var pit_base := Basis.IDENTITY
+var rods: Array[Node3D] = []
 var wheels: Array[Node3D] = []
 var hubs: Array[Node3D] = []
 var pedals: Array[Node3D] = []
@@ -93,6 +96,18 @@ func build(kind: int) -> void:
 	body.add_child(column)
 	column.add_child(spin)
 	take.call("SteeringWheel", spin)
+	# Pitman arm on the foot of the column, and a tie rod from it to each steering arm.
+	var ln: Dictionary = fit.link
+	pitman.position = Vector3(ln.pit[0], ln.pit[1], 0)
+	pit_base = Basis(Vector3(0, 0, 1), Vector3(sin(ln.col), cos(ln.col), 0), Vector3(-cos(ln.col), sin(ln.col), 0))
+	pitman.basis = pit_base
+	body.add_child(pitman)
+	take.call("Pitman", pitman)
+	for i in 2:
+		var rod := Node3D.new()
+		rod.add_child(src.find_child("TieRod", true, false).duplicate())
+		add_child(rod)
+		rods.append(rod)
 	for k in 2:
 		var p := Node3D.new()
 		p.position = Vector3(fit.pedal[0], fit.pedal[1], fit.heel[2] * (1 if k else -1))
@@ -120,12 +135,17 @@ func build(kind: int) -> void:
 	# Wheels sit in kart space, not on the tilting body: only the solver may lift them.
 	for i in 4:
 		var hub := Node3D.new()
-		var z := (0.53 if i < 2 else 0.59) * (1 if i % 2 else -1)
+		# A front hub turns about its kingpin, with the wheel out on the end of the stub axle.
+		var sd := 1.0 if i % 2 else -1.0
+		var z: float = (ln.kingpin[2] if i < 2 else 0.59) * sd
 		hub.position = Vector3(0.6 if i < 2 else -0.46, RF if i < 2 else RR, z)
 		add_child(hub)
 		hubs.append(hub)
 		var w := Node3D.new()
 		hub.add_child(w)
+		if i < 2:
+			w.position.z = ln.stub * sd
+			take.call("SpindleR" if i else "SpindleL", hub)
 		var m: Node3D = src.find_child("WheelF" if i < 2 else "WheelR", true, false).duplicate()
 		w.add_child(m)
 		wheels.append(w)
@@ -284,6 +304,7 @@ func pose(k: KartPhysicsSolver, dt: float, look: float) -> void:
 		wheels[i].rotation.z = -k.spin[i]
 	var wa := lerpf(k.o_wheel, k.wheel_a, a)
 	spin.rotation.z = -wa
+	_linkage(wa)
 	rig.kart_roll = body.rotation.x
 	rig.update(minf(dt, 0.1), Quaternion(column.basis) * Quaternion(Vector3.BACK, -wa), wa, k.steer_torque, k.throttle, k.brake, k.ay, k.ax, look, rough * sin(_phase * 19.0))
 	k.lean_y = rig.lean.x
@@ -297,6 +318,21 @@ func pose(k: KartPhysicsSolver, dt: float, look: float) -> void:
 		hands[q].transform = rig.hand_tf[q]
 		ik[q].transform = Rim.frame(rig.hold[q], q == 1)
 		_fingers(q)
+
+## Tie rods run from the pitman arm to the ends of the steering arms, wherever the solver has put
+## them. Each rod keeps its length to about 1 cm in 33 over the whole range, so the fit is by scale.
+func _linkage(wa: float) -> void:
+	var ln: Dictionary = fit.link
+	pitman.basis = pit_base * Basis(Vector3.BACK, -wa)
+	var foot := body.transform * pitman.transform
+	for i in 2:
+		var sd := 1.0 if i else -1.0
+		var p := foot * Vector3(sd * 0.009, -ln.len, 0.0)
+		var q := hubs[i].transform * Vector3(ln.arm[0], ln.arm[1], -sd * ln.arm[2])
+		var d := q - p
+		var x := d.normalized()
+		var z := x.cross(Vector3.UP).normalized()
+		rods[i].transform = Transform3D(Basis(x * (d.length() / ln.rod), z.cross(x), z), p)
 
 func set_dash(speed: int, lap: String) -> void:
 	dash.text = str(speed)

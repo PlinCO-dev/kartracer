@@ -20,6 +20,7 @@ Gamepads, racing wheels and touch work without set-up. Tilt steering needs a bui
 - `core/kart_physics_solver.gd` 240 Hz physics, no engine bodies, nothing allocated while stepping: twisting frame, unilateral tyre contacts, solid rear axle, Magic Formula tyres with heat, electric motor or two-stroke with clutch, rear brake, steering column with self-aligning torque and kerb kickback, HDPE barriers.
 - `core/kart_specs.gd` every number for each kart. `core/kart_input_provider.gd` all input devices.
 - `kart/driver_rig.gd` seat, spine, arms, wrists, re-gripping, feet and gaze. `kart/kart_view.gd` draws it.
+- Steering: 100 degrees of wheel either way for 30 of tyre (3.3 to 1), true Ackermann from wheelbase and track (`spindles()`), 350 to 450 degrees a second at the wheel. `KartInputProvider.max_steer` tapers the lock with speed for everything but a real racing wheel. Hubs, tie rods and pitman arm are drawn from the solver's own spindle angles.
 - `audio/surface_audio_profile.gd` one row per floor material. `tyre_audio_model.gd` turns slip, load, wheel speed and surface into sound for each wheel. `graph.js` plays it with Web Audio, `native_kart_audio.gd` with the engine mixer. The mix is heard from inside a helmet: `KartAudio.inside_helmet` lowers the pitches and both back ends low-pass the result.
 - `world/hall.gd`, `shaders/` the arena, with baked light and exact reflections of the light grid.
 - `tools/build_assets.sh` regenerates the track data, kart, light bake and sculpted driver (needs Node, and Python with numpy, scipy, Pillow and scikit-image).

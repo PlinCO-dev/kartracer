@@ -50,11 +50,11 @@ func _init() -> void:
 					var ask := clampf(atan(2.2 * sin(a) / (2.8 + absf(k.u) * 0.50)) / k._smax * (1.05 + 0.25 * k.hold_on + 0.0072 * k.u * k.u * (1.0 - k.hold_on)), -1.0, 1.0)
 					var key := 0.0
 					# Knows the wheel keeps moving for a moment after each decision.
-					var useful := clampf((1.05 * k.lat_max * 9.81 / maxf(k.u * k.u, 1.0) + lerpf(0.095, 0.012, k.hold_on)) / k._smax, 0.25, 1.0)
+					var useful := KartInputProvider.max_steer(k)
 					var soon := k.steer
-					for w in q: soon = move_toward(soon, w[0], (1.7 if w[0] != 0.0 else 2.4) * k.response * lerpf(1.0, clampf(useful * 1.25, 0.75, 1.0), k.hold_on) / 60.0)
-					if absf(ask) > 0.06 and (ask - soon) * signf(ask) > 0.0: key = signf(ask)
-					elif (ask - soon) * signf(soon) < -0.30: key = -signf(soon)
+					for w in q: soon = move_toward(soon, w[0], KartInputProvider.key_rate(k, useful, KartInputProvider.TURN if w[0] != 0.0 else KartInputProvider.BACK) / 60.0)
+					if absf(ask) > 0.05 and (ask - soon) * signf(ask) > 0.0: key = signf(ask)
+					elif (ask - soon) * signf(soon) < -0.24: key = -signf(soon)
 					q.append([key, k.u < vmax, k.u > vmax + 1.0])
 					var d: Array = q.pop_front() if q.size() > 11 else [0.0, true, false]
 					p._keys.clear()
