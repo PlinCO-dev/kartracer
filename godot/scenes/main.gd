@@ -245,6 +245,7 @@ func _rescue() -> void:
 
 func _camera(m: int) -> void:
 	mode = m as Cam
+	audio.in_helmet = mode == Cam.EYES
 	view.first_person(mode == Cam.EYES)
 	hall.roof.visible = mode != Cam.TOP
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL if mode == Cam.TOP else Camera3D.PROJECTION_PERSPECTIVE

@@ -33,6 +33,8 @@ var bang_hi: Voice
 var chain: Voice
 var wind: Voice
 var rubv: Voice
+var bed: Voice
+var veil: Array[AudioEffectLowPassFilter] = []
 var knock: AudioStreamPlayer
 var tone: AudioStreamPlayer
 
@@ -130,15 +132,15 @@ func _ready() -> void:
 	rev.damping = 0.8
 	rev.wet = 0.12
 	AudioServer.add_bus_effect(out_bus, rev)
-	# Helmet: shell and padding take the top off, the closed space adds a little body.
-	for hz: float in [850.0, 1500.0]:
+	# A light veil for the driver's own view; opened up for the other cameras.
+	for hz: float in [3400.0, 6000.0]:
 		var lp := AudioEffectLowPassFilter.new()
 		lp.cutoff_hz = hz
 		lp.resonance = 0.4
 		lp.db = AudioEffectFilter.FILTER_12DB
 		AudioServer.add_bus_effect(out_bus, lp)
+		veil.append(lp)
 	var eq := AudioEffectEQ6.new()      # 32, 100, 320, 1000, 3200, 10000 Hz
-	eq.set_band_gain_db(2, 1.5)
 	AudioServer.add_bus_effect(out_bus, eq)
 	var amp := AudioEffectAmplify.new()
 	amp.volume_db = 0.0
@@ -216,14 +218,15 @@ func _ready() -> void:
 		sq.append(_voice(sq_w, n))
 		ridge.append(_voice(ridge_w, n))
 		grit.append(_voice(grit_w, n))
-	motor = _voice(_rough(400.0, [0.16, 0.05, 0.03], 0.9, 1.0), "Kart")
-	motor2 = _voice(_rough(560.0, [0.12, 0.03], 0.9, 0.8), "Kart")
+	motor = _voice(_rough(400.0, [0.60, 0.13, 0.03, 0.075, 0.075], 0.55, 0.12), "Kart")
+	motor2 = _voice(_rough(580.0, [0.60, 0.10], 0.55, 0.12), "Kart")
 	inv = _voice(_tone(4000.0, [0.4]), "Kart")
 	bang = _voice(_rough(100.0, [0.24, 0.21, 0.18, 0.16, 0.12, 0.10, 0.08, 0.06, 0.05, 0.04], 0.45, 0.5), "Kart")
 	bang_hi = _voice(_rough(100.0, [0.05, 0.05, 0.08, 0.12, 0.14, 0.14, 0.14, 0.12, 0.10, 0.09, 0.08], 0.45, 0.5), "Kart")
 	chain = _voice(white_w, "Kart")
 	wind = _voice(rum_w, "Kart")
 	rubv = _voice(pink_w, "Kart")
+	bed = _voice(pink_w, "Kart")
 	knock = AudioStreamPlayer.new()
 	knock.bus = "Kart"
 	knock.stream = _wav(0.3, func(f: PackedFloat32Array) -> void:
@@ -249,7 +252,7 @@ func write(a: PackedFloat32Array) -> void:
 		cav[i].p.pitch_scale = clampf(a[o + 5] / 210.0, 0.5, 2.0)
 		scr[i].to(a[o + 6] * 2.4)
 		f_scr[i].cutoff_hz = maxf(200.0, a[o + 7])
-		sq[i].to(a[o + 8] * 0.65)
+		sq[i].to(a[o + 8] * 0.4)
 		sq[i].p.pitch_scale = clampf(a[o + 9] / 1200.0, 0.3, 2.0)
 		ridge[i].to(a[o + 11])
 		ridge[i].p.pitch_scale = clampf(a[o + 12] / 50.0, 0.05, 4.0)
@@ -259,13 +262,13 @@ func write(a: PackedFloat32Array) -> void:
 	var th := a[KartAudio.THROTTLE]
 	var n := minf(1.0, v / 24.0)
 	if a[KartAudio.KIND] < 0.5:
-		var f1 := 58.0 + a[KartAudio.PITCH]
+		var f1 := maxf(60.0, a[KartAudio.PITCH])
 		motor.p.pitch_scale = f1 / 400.0
 		motor2.p.pitch_scale = f1 / 400.0
-		inv.p.pitch_scale = f1 * 8.6 / 4000.0
+		inv.p.pitch_scale = f1 * 3.6 / 4000.0
 		var g := minf(1.0, v / 1.2) * (0.05 + 0.2 * absf(ld))
-		motor.to(g * 1.5)
-		motor2.to(g * (1.4 if ld < -0.05 else 0.8))
+		motor.to(g)
+		motor2.to(g * (0.10 + 0.85 * absf(ld) * exp(-v / 7.0)))
 		inv.to(minf(1.0, v / 2.0) * absf(ld) * 0.02)
 		bang.to(0.0)
 		bang_hi.to(0.0)
@@ -283,6 +286,10 @@ func write(a: PackedFloat32Array) -> void:
 	chain.to(0.01 * n)
 	wind.to(0.06 * n * n)
 	rubv.to(a[KartAudio.RUB])
+	bed.to(1.3 * sqrt(a[0] + a[S] + a[S * 2] + a[S * 3]))
+	var hd := a[KartAudio.HEAD] > 0.5
+	veil[0].cutoff_hz = 3400.0 if hd else 20000.0
+	veil[1].cutoff_hz = 6000.0 if hd else 20000.0
 	rev.wet = a[KartAudio.ECHO] * 0.25
 	AudioServer.set_bus_volume_db(out_bus, linear_to_db(maxf(0.0001, a[KartAudio.MASTER])))
 	if a[KartAudio.HIT] > 0.0 and (not knock.playing or knock.get_playback_position() > 0.09):

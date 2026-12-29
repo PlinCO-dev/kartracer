@@ -21,11 +21,12 @@ const REGRIP_TIME := 0.12
 const CLAVICLE := 30.0
 const SHOULDER := 118.0
 const HIP := 100.0
-# Low and reclined: pelvis 34 degrees back, spine 38 easing to 34, head carried upright.
-const REST_HIPS := 0.59341195
-const REST_LUMBAR := 0.66322512
-const REST_THORAX := 0.59341195
-const REST_NECK := 0.20943951   # 22 degrees forward of the upper spine
+# Relaxed, as in the side-view photos: pelvis and lower back lie in the seat, the chest comes up nearly
+# upright, and the neck carries the head up and a little forward of the shoulders.
+const REST_HIPS := 0.57595865     # 33 degrees back
+const REST_LUMBAR := 0.57595865
+const REST_THORAX := 0.27925268   # 16
+const REST_NECK := -0.31415927    # 18 forward
 const REST_HEAD := 0.0            # helmet level with the horizon
 const REST_FOOT := 1.06465084
 const REST_PRESS := 0.36651914

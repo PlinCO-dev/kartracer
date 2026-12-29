@@ -1,13 +1,13 @@
 // Web Audio back end. One graph, built once; every frame the game writes one block of floats.
 // Per wheel: rolling texture, carcass resonance, scrub, squeal, kerb ridges and grit.
 (function (root) {
-  const S = 14, WHEELS = 4;
+  const S = 14, WHEELS = 4, BED = 0.34;
   function build(c, dest) {
     const G = (v, to) => { const n = c.createGain(); n.gain.value = v; if (to) n.connect(to); return n; };
     const F = (type, f, q, to, g) => { const n = c.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; if (g) n.gain.value = g; if (to) n.connect(to); return n; };
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -13; comp.ratio.value = 4; comp.attack.value = 0.004; comp.connect(dest || c.destination);
-    // The driver hears all of it through a helmet: shell and padding take the top off, the closed space adds a little body.
-    const shell = F('lowpass', 850, 0.6, F('lowpass', 1500, 0.55, F('peaking', 230, 0.5, G(1.05, comp), 1.5)));
+    // Driver's view: a light veil, as through a helmet. Other cameras hear the mix open.
+    const veil = F('lowpass', 20000, 0.5, F('lowpass', 20000, 0.5, G(1.8, comp))), veil2 = F('lowpass', 20000, 0.5, veil), shell = veil2;
     const master = G(0, shell), dry = G(1, master), sr = c.sampleRate;
     const buf = (sec, fn, ch = 1) => { const b = c.createBuffer(ch, Math.floor(sr * sec), sr); for (let q = 0; q < ch; q++) fn(b.getChannelData(q)); return b; };
     // Hall response: early slaps off the barriers, then a short tail. Longer ones hold on to engine tones and ring.
@@ -29,17 +29,19 @@
       w.body = body; w.roll = G(0, body); w.rf = F('bandpass', 900, 0.7, w.roll); loop(pink, w.rf, 1 + i * 0.03);
       w.rum = G(0, body); loop(brown, F('lowpass', 190, 0.6, w.rum), 0.9 + i * 0.05);
       w.cav = G(0, out); w.cf = F('bandpass', 210, 2.5, w.cav); loop(brown, w.cf, 1.2 + i * 0.07);
-      w.scr = G(0, body); w.sf = F('highpass', 1800, 0.8, F('lowpass', 5200, 0.5, w.scr)); loop(white, w.sf, 1 + i * 0.04);
+      w.scr = G(0, body); w.sf = F('bandpass', 2800, 1.1, w.scr); loop(pink, w.sf, 1 + i * 0.04);
       w.sq = G(0, out); w.sb = F('bandpass', 1200, 8, w.sq); w.o = [[1, 'triangle', 0.9], [1.011, 'sine', 0.6], [2.02, 'sine', 0.16]].map(([m, t, g]) => ({ m, o: osc(t, G(g, w.sb), 1200) }));
       w.fm = G(18); loop(white, F('lowpass', 38, 0.6, w.fm), 0.4); for (const q of w.o) w.fm.connect(q.o.frequency); const rough = G(0.35, w.sq.gain); w.ra = G(0, rough); loop(white, F('lowpass', 70, 0.6, w.ra), 0.35);
       w.kb = G(0, body); w.ka = G(0, w.kb); loop(pink, F('bandpass', 640, 0.6, w.ka), 0.9); w.kt = G(0, w.ka); w.ko = osc(pulse, w.ka.gain, 40); w.kl = osc(pulse, G(0.55, w.kb), 40);
       w.cr = G(0, out); loop(grit, F('highpass', 2600, 0.6, w.cr), 1 + i * 0.06); return w;
     });
 
-    // Electric motor: mostly gear and chain whirr, noise that follows the revs, with the two motor tones 1.4
-    // apart kept well under it and never still. Steady clean tones are what drones.
+    // Wash of tread, chain and air: even power in every octave, as in the recording. It follows the tyres' own rolling sound.
+    const bed = G(0, dry); loop(pink, F('highpass', 330, 0.5, F('lowpass', 9500, 0.5, bed)), 1); const bedR = G(0, pan(0.6)); loop(pink, F('highpass', 500, 0.5, bedR), 1.13);
+    // Electric motor, from the recording: one tone that is never quite still (about 20 Hz wide), overtones at 2, 4 and 5 times,
+    // a second tone 1.45 times higher that comes in under hard drive at low speed, and a little gear whirr.
     
-    const mo = {}, mbus = pan(0.25); mo.g = G(0, mbus); mo.a = osc(wave([1, 0.32, 0.16, 0.05, 0.07]), G(0.62, mo.g)); mo.bg = G(0.5, mo.g); mo.b = osc(wave([1, 0.2, 0.09, 0.05]), mo.bg); const wob = G(1500, mo.a.detune); wob.connect(mo.b.detune); loop(white, F('lowpass', 34, 0.5, wob), 0.3);
+    const mo = {}, mbus = pan(0.25); mo.g = G(0, mbus); mo.a = osc(wave([1, 0.22, 0.05, 0.125, 0.125]), G(0.62, mo.g)); mo.bg = G(0.5, mo.g); mo.b = osc(wave([1, 0.2, 0.09, 0.05]), mo.bg); const wob = G(900, mo.a.detune); wob.connect(mo.b.detune); loop(white, F('lowpass', 34, 0.5, wob), 0.3);
     mo.am = G(5, mo.g.gain); mo.amd = G(0, mo.am); loop(white, F('lowpass', 24, 0.5, mo.amd), 0.35);
     mo.wg = G(0, mbus); mo.wa = G(0.75, mo.wg); mo.w1 = F('bandpass', 300, 1.3, mo.wa); mo.w2 = F('bandpass', 700, 1.0, G(0.7, mo.wa)); loop(pink, mo.w1, 1.1); loop(pink, mo.w2, 0.85); mo.wt = G(0, mo.wa.gain); loop(white, F('lowpass', 60, 0.5, mo.wt), 0.5);
     mo.rg = G(0, mo.a.detune); mo.rg.connect(mo.b.detune); mo.r = osc('sine', mo.rg, 30); mo.ig = G(0, mbus); mo.i1 = osc('sine', G(0.6, mo.ig)); mo.i2 = osc('sine', G(0.4, mo.ig)); mo.sg = G(0, mbus); mo.s = osc('triangle', mo.sg);
@@ -59,22 +61,22 @@
         const t = c.currentTime;
         for (let i = 0; i < WHEELS; i++) {
           const w = wheels[i], o = i * S, k = 0.018, near = i < 2 ? 1 : 0.92;
-          set(w.roll.gain, a[o] * near * 6.5, t, k); set(w.rf.frequency, a[o + 1], t, 0.04); w.rf.Q.value = a[o + 2]; set(w.rum.gain, a[o + 3] * 1.9, t, k);
-          set(w.cav.gain, a[o + 4] * 1.0, t, k); set(w.cf.frequency, a[o + 5], t, 0.05); set(w.body.frequency, a[o + 5], t, 0.05); set(w.body.gain, Math.min(4, a[o + 4] * 7), t, 0.05);
-          set(w.scr.gain, a[o + 6] * near * 2.6, t, k); set(w.sf.frequency, a[o + 7], t, 0.05);
-          set(w.sq.gain, a[o + 8] * 0.5, t, k); set(w.ra.gain, a[o + 8] * 6, t, k); for (const q of w.o) set(q.o.frequency, a[o + 9] * q.m, t, 0.03); set(w.sb.frequency, a[o + 9], t, 0.03); w.sb.Q.value = a[o + 10]; set(w.fm.gain, a[o + 9] * 0.12, t, 0.1);
+          set(w.roll.gain, a[o] * near * 3.0, t, k); set(w.rf.frequency, a[o + 1], t, 0.04); w.rf.Q.value = a[o + 2]; set(w.rum.gain, a[o + 3] * 0.8, t, k);
+          set(w.cav.gain, a[o + 4] * 0.45, t, k); set(w.cf.frequency, a[o + 5], t, 0.05); set(w.body.frequency, a[o + 5], t, 0.05); set(w.body.gain, Math.min(4, a[o + 4] * 7), t, 0.05);
+          set(w.scr.gain, a[o + 6] * near * 5.0, t, k); set(w.sf.frequency, a[o + 7], t, 0.05);
+          set(w.sq.gain, a[o + 8] * 0.24, t, k); set(w.ra.gain, a[o + 8] * 6, t, k); for (const q of w.o) set(q.o.frequency, a[o + 9] * q.m, t, 0.03); set(w.sb.frequency, a[o + 9], t, 0.03); w.sb.Q.value = a[o + 10]; set(w.fm.gain, a[o + 9] * 0.12, t, 0.1);
           set(w.kb.gain, a[o + 11], t, 0.012); if (a[o + 12] > 0.5) { set(w.ko.frequency, a[o + 12], t, 0.015); set(w.kl.frequency, a[o + 12], t, 0.015); }
           set(w.cr.gain, a[o + 13] * 0.9, t, k);
         }
         const o = WHEELS * S, kind = a[o], f = a[o + 1], ld = a[o + 2], v = a[o + 3], th = a[o + 4], al = Math.abs(ld), n = Math.min(1, v / 24), mv = Math.min(1, v / 1.2);
-        set(master.gain, a[o + 5] * 0.95, t, 0.05); set(send.gain, a[o + 6], t, 0.15);
+        set(master.gain, a[o + 5] * 0.95, t, 0.05); { const hd = a[o + 10] > 0.5; set(veil.frequency, hd ? 3400 : 20000, t, 0.08); set(veil2.frequency, hd ? 6000 : 20000, t, 0.08); let ro = 0; for (let i = 0; i < WHEELS; i++) ro += a[i * S]; ro = Math.sqrt(ro); set(bed.gain, ro * BED, t, 0.05); set(bedR.gain, ro * BED * 0.5, t, 0.05); } set(send.gain, a[o + 6], t, 0.15);
         if (kind < 0.5) {
-          const f1 = 58 + f; set(mo.a.frequency, f1, t, 0.02); set(mo.b.frequency, f1 * 1.4, t, 0.02); { const lv = mv * (0.012 + 0.055 * al); set(mo.g.gain, lv, t, 0.03); set(mo.amd.gain, lv * 3, t, 0.05); } set(mo.wg.gain, mv * (0.10 + 0.62 * al + 0.22 * n), t, 0.04); set(mo.w1.frequency, f1 * 1.15, t, 0.03); set(mo.w2.frequency, f1 * 2.3, t, 0.03); set(mo.wt.gain, 7, t, 0.1); set(mo.bg.gain, ld < -0.05 ? 0.95 : 0.52, t, 0.05); set(mo.r.frequency, 24 + v * 3, t, 0.05); set(mo.rg.gain, 5 + al * 22, t, 0.05);
-          set(mo.i1.frequency, f1 * 8.6, t, 0.03); set(mo.i2.frequency, f1 * 10.6, t, 0.03); set(mo.ig.gain, mv * al * 0.02, t, 0.04); set(mo.s.frequency, 34 + v * 4.2, t, 0.05); set(mo.sg.gain, al * 0.012 * Math.min(1, v / 2 + 0.3), t, 0.05); set(en.g.gain, 0, t, 0.03); set(en.ring.gain, 0, t, 0.03);
+          const f1 = f; set(mo.a.frequency, f1, t, 0.02); set(mo.b.frequency, f1 * 1.45, t, 0.02); { const lv = mv * (0.030 + 0.075 * al) * (1 + 0.25 * n); set(mo.g.gain, lv, t, 0.03); set(mo.amd.gain, lv * 2, t, 0.05); } set(mo.wg.gain, mv * (0.03 + 0.16 * al), t, 0.04); set(mo.w1.frequency, f1 * 1.15, t, 0.03); set(mo.w2.frequency, f1 * 2.3, t, 0.03); set(mo.wt.gain, 7, t, 0.1); set(mo.bg.gain, 0.10 + 0.85 * al * Math.exp(-v / 7), t, 0.05); set(mo.r.frequency, 24 + v * 3, t, 0.05); set(mo.rg.gain, 5 + al * 22, t, 0.05);
+          set(mo.i1.frequency, f1 * 3.6, t, 0.03); set(mo.i2.frequency, f1 * 4.4, t, 0.03); set(mo.ig.gain, mv * al * 0.02, t, 0.04); set(mo.s.frequency, 34 + v * 4.2, t, 0.05); set(mo.sg.gain, al * 0.012 * Math.min(1, v / 2 + 0.3), t, 0.05); set(en.g.gain, 0, t, 0.03); set(en.ring.gain, 0, t, 0.03);
         } else {
           const hz = Math.max(20, f / 60), pipe = Math.max(0, Math.min(1, (f - 6800) / 2600)), up = Math.min(1, f / 14000); set(mo.g.gain, 0, t, 0.03); set(mo.amd.gain, 0, t, 0.03); set(mo.wg.gain, 0, t, 0.03); set(mo.ig.gain, 0, t, 0.03); set(mo.sg.gain, 0, t, 0.03);
           set(en.o.frequency, hz, t, 0.012); set(en.h.frequency, hz * 0.5, t, 0.012); set(en.amo.frequency, hz, t, 0.012); set(en.jit.gain, 900 + 1100 * (1 - up) + (1 - th) * 500, t, 0.05); set(en.brk.gain, 9, t, 0.05);
-          set(en.g.gain, 0.055 + 0.13 * th + 0.05 * up, t, 0.025); set(en.lp.frequency, 900 + 2600 * up + (1300 + 3200 * pipe) * th, t, 0.03); set(en.p1.frequency, 380 + 330 * up, t, 0.04); set(en.p2.frequency, 1150 + 1100 * pipe, t, 0.04); set(en.p2.gain, 2 + 3 * pipe * th, t, 0.04); set(en.blat.gain, 1.6 + 1.8 * th, t, 0.03); set(en.ring.gain, 0.012 * up + 0.01 * th * pipe, t, 0.04);
+          set(en.g.gain, 0.036 + 0.085 * th + 0.033 * up, t, 0.025); set(en.lp.frequency, 900 + 2600 * up + (1300 + 3200 * pipe) * th, t, 0.03); set(en.p1.frequency, 380 + 330 * up, t, 0.04); set(en.p2.frequency, 1150 + 1100 * pipe, t, 0.04); set(en.p2.gain, 2 + 3 * pipe * th, t, 0.04); set(en.blat.gain, 1.6 + 1.8 * th, t, 0.03); set(en.ring.gain, 0.012 * up + 0.01 * th * pipe, t, 0.04);
         }
         set(chain.gain, 0.018 * n + 0.012 * al * Math.min(1, v / 3), t, 0.04); set(cf.frequency, 1500 + v * 70, t, 0.05); set(wind.gain, 0.035 * (v / 24) ** 2, t, 0.1); set(wf.frequency, 130 + v * 7, t, 0.1);
         set(rub.gain, a[o + 8], t, 0.02); set(rubf.frequency, 380 + 40 * a[o + 9], t, 0.04); if (a[o + 7] > 0) api.hit(a[o + 7]);

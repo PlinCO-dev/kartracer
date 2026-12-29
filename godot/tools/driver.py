@@ -36,11 +36,11 @@ def torso(p):
     d = su(d, ell(p, P(H, -.005, .0, 0), (.118, .105, .168), R[H]), .06)                     # pelvis
     for s in (-1, 1):
         d = su(d, ell(p, P(T, .066, .165, s * .072), (.034, .080, .092), R[T]), .05)        # pectoral
-        d = su(d, ell(p, P(T, -.045, .10, s * .105), (.058, .13, .06), R[T]), .05)           # latissimus
-        d = su(d, ell(p, P(T, -.065, l2 - .055, s * .085), (.045, .08, .07), R[T]), .04)     # shoulder blade
-        d = su(d, cone(p, P(T, .012, l2 + .055, s * .03), P('UpperArm' + S(s), -.004, .012, -s * .012), .046, .046), .05)  # trapezius and collarbone
+        d = su(d, cone(p, P(Ne, -.008, .020, s * .022), P('UpperArm' + S(s), -.006, .006, -s * .014), .050, .052), .075)  # shoulder slope, neck to arm
         d = su(d, ell(p, P(H, -.055, -.045, s * .078), (.095, .085, .088), R[H]), .05)       # gluteal
-    d = su(d, cone(p, P(T, .01, l2 + .01, 0), P(Ne, .008, .055, 0), .064, .058), .035)       # neck
+    # A suit hangs in one smooth sheet over the back: broad across the shoulders, tapering up into the neck.
+    d = su(d, ell(p, P(T, -.030, l2 - .085, 0), (.088, .135, .172), R[T]), .08)
+    d = su(d, cone(p, P(T, -.026, l2 - .060, 0), P(Ne, .002, .110, 0), .080, .054), .070)      # nape and neck
     return d
 def arm(p, s):
     n = S(s); a, e, w = AT['UpperArm' + n], AT['ForeArm' + n], AT['Hand' + n]; ua, fa = R['UpperArm' + n], R['ForeArm' + n]
@@ -90,7 +90,7 @@ def keep(c):
     k = np.ones(len(c), bool)
     for s in 'LR':
         w, e = AT['Hand' + s], AT['ForeArm' + s]; k &= ~(((c - w) @ ((w - e) / np.linalg.norm(w - e)) > -.090) & (np.linalg.norm(c - w, axis=1) < .15)); a, q = AT['Foot' + s], AT['Shank' + s]; k &= ~(((c - a) @ ((a - q) / np.linalg.norm(a - q)) > .0) & (np.linalg.norm(c - a, axis=1) < .14))
-    q = (c - AT['Neck']) @ R['Neck']; k &= ~((q[:, 1] > .05) & (np.hypot(q[:, 0], q[:, 2]) < .105)); return k
+    q = (c - AT['Neck']) @ R['Neck']; k &= ~((q[:, 1] > .100) & (np.hypot(q[:, 0], q[:, 2]) < .115)); return k
 t = t[keep(v[t].mean(1))]; u, inv = np.unique(t, return_inverse=True); v, n, t = v[u], n[u], inv.reshape(-1, 3)
 
 # ---- skin weights: nearest bone and its neighbours, then relaxed over the surface
@@ -183,17 +183,20 @@ json.dump({'bones': len(HB), 'names': HB, 'parents': Hpar, 'at': {k: [q.tolist()
 # ---- helmet, head-bone space
 hc = V(.024, .086, 0)
 def helmet(p):
-    q = p - hc; b = np.where(q[..., 0] > 0, .150, .152); up = np.where(q[..., 1] > 0, .142, .150); k = (np.abs(q[..., 0] / b) ** 2.3 + np.abs(q[..., 1] / up) ** 2.25 + np.abs(q[..., 2] / .127) ** 2.25) ** (1 / 2.27); d = (k - 1) * .127
-    d = su(d, ell(p, hc + V(.082, -.086, 0), (.085, .046, .092)), .045)                       # chin bar
-    d = su(d, ell(p, hc + V(-.115, .040, 0), (.052, .016, .070)), .03)                        # rear lip
-    port = vis(p); d = d - .0022 * sm(.0, .004, port) + .0025 * sm(.004, .0, np.abs(port + .004))  # visor stands proud inside a groove
-    for s in (-1, 1): d = su(d, ell(p, hc + V(.045, .012, s * .126), (.022, .022, .010)), .004); d = np.maximum(d, -ell(p, hc + V(.118, .098, s * .03), (.03, .010, .012))) ; d = np.maximum(d, -ell(p, hc + V(.166, -.088, s * .026), (.02, .009, .016)))
-    d = np.maximum(d, -cone(p, hc + V(-.012, -.05, 0), hc + V(-.012, -.22, 0), .088, .098)); return np.maximum(d, -(p[..., 1] - hc[1] + .128 + .10 * np.clip(-(p[..., 0] - hc[0]), -.02, .2)))
-def vis(p): q = p - hc; a = np.arctan2(np.abs(q[..., 2]) * 1.05, q[..., 0] + .02); y = q[..., 1] - .012; h = .046 - .013 * sm(.7, 1.6, a); return np.minimum(h - np.abs(y - .004 * np.cos(a * 2)), (1.62 - a) * .12)
-gv, gn, gt = march(helmet, (-.18, -.09, -.15), (.23, .26, .15), .0064); q = gv - hc; swoosh = .028 - np.abs(q[:, 1] - .055 - .42 * np.maximum(-q[:, 0], -.05) * .55 - .02); GF = np.stack([vis(gv), swoosh, .017 - np.abs(q[:, 2]) - .3 * (q[:, 1] < .05), -(q[:, 1] + .098 + .12 * np.clip(-q[:, 0], -.05, .2))], 1)
+    """Full-face shell: round crown, sides and nape drawn in below the ears, a chin bar pushed forward and a bottom edge
+    that climbs from chin to nape."""
+    q = p - hc; low = sm(-.005, -.125, q[..., 1]); b = np.where(q[..., 0] > 0, .149 - .010 * low, .153 - .046 * low); up = np.where(q[..., 1] > 0, .137, .172); w = .1285 - .017 * low
+    k = (np.abs(q[..., 0] / b) ** 2.1 + np.abs(q[..., 1] / up) ** 2.1 + np.abs(q[..., 2] / w) ** 2.15) ** (1 / 2.12); d = (k - 1) * .127
+    d = su(d, ell(p, hc + V(.074, -.080, 0), (.096, .048, .086)), .050)                       # chin bar
+    port = vis(p); d = d - .0020 * sm(.0, .005, port) + .0022 * sm(.004, .0, np.abs(port + .004))  # visor stands proud inside a groove
+    for s in (-1, 1): d = su(d, ell(p, hc + V(.018, .004, s * .124), (.019, .019, .009)), .005)      # visor pivots
+    d = np.maximum(d, -ell(p, hc + V(.176, -.080, 0), (.016, .0065, .034)))                   # one mouth vent
+    d = np.maximum(d, -cone(p, hc + V(-.012, -.05, 0), hc + V(-.012, -.22, 0), .086, .094)); return np.maximum(d, -(q[..., 1] + .126 + .20 * np.clip(q[..., 0], -.16, .045)))
+def vis(p): q = p - hc; a = np.arctan2(np.abs(q[..., 2]) * 1.05, q[..., 0] + .02); y = q[..., 1] - .006 - .010 * sm(.5, 1.5, a); h = .050 - .020 * sm(.75, 1.6, a); return np.minimum(h - np.abs(y), (1.52 - a) * .12)
+gv, gn, gt = march(helmet, (-.18, -.09, -.15), (.24, .26, .15), .0056); q = gv - hc; swoosh = .028 - np.abs(q[:, 1] - .055 - .42 * np.maximum(-q[:, 0], -.05) * .55 - .02); GF = np.stack([vis(gv), swoosh, .017 - np.abs(q[:, 2]) - .3 * (q[:, 1] < .05), -(q[:, 1] + .098 + .12 * np.clip(-q[:, 0], -.05, .2))], 1)
 
 # ---- foam neck collar, head/neck between helmet and suit (neck-bone space), and boots (foot-bone space)
-def collar(p): r = np.hypot(p[..., 0] * .95 - .004, p[..., 2]); y = p[..., 1] - .030 - .10 * np.clip(-p[..., 0], -.06, .1); return np.hypot(np.maximum(np.abs(r - .082) - .012, 0), np.maximum(np.abs(y) - .010, 0)) - .017
+def collar(p): r = np.hypot(p[..., 0] * .97 - .002, p[..., 2]); y = p[..., 1] - .040 - .06 * np.clip(-p[..., 0], -.06, .1); return np.hypot(np.maximum(np.abs(r - .0790 + .20 * y) - .003, 0), np.maximum(np.abs(y) - .030, 0)) - .0085      # stand-up suit collar, narrowing towards the helmet
 cv, cn, ct = march(collar, (-.13, -.03, -.13), (.14, .09, .13), .0062)
 def boot(p):
     s = cone(p, V(-.035, -.045, 0), V(.075, -.049, 0), .034, .038); s = su(s, cone(p, V(.075, -.049, 0), V(.155, -.055, 0), .038, .030), .02); d = su(s, cone(p, V(-.004, -.03, 0), V(-.006, .075, 0), .043, .0485), .045); d = su(d, ell(p, V(.045, -.022, 0), (.06, .03, .032)), .03)

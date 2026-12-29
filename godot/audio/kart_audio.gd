@@ -4,18 +4,18 @@ extends Node
 ## Web builds use a Web Audio graph (graph.js). Everywhere else the engine's own mixer does the work.
 
 const W := TyreAudioModel.STRIDE * 4
-enum { KIND = W, PITCH, LOAD, SPEED, THROTTLE, MASTER, ECHO, HIT, RUB, RUB_V }
+enum { KIND = W, PITCH, LOAD, SPEED, THROTTLE, MASTER, ECHO, HIT, RUB, RUB_V, HEAD }
 const SIZE := 72      # rounded up to blocks of eight
-## Everything is heard from inside a helmet. Pitches come down here, once, for both back ends;
-## each back end then runs its whole mix through the shell and padding (a steep low-pass).
-const MOTOR_HZ := 13.0        # motor tone per m/s of axle speed
-const TREAD := 0.65           # rolling texture
-const TEAR := 0.40            # scrub
-const SING := 0.42            # squeal
+## Balance and pitch follow a recording made in a real indoor electric kart: a motor tone from 330 Hz
+## at walking pace to about 870 flat out, a wash of road noise as strong as the tone, and tyres that hiss
+## round 2.8 kHz in the corners more than they sing.
+const HISS := 2800.0          # centre of the scrub noise, Hz
+const SING := 0.62            # squeal pitch
 
 var model := TyreAudioModel.new()
 var data := PackedFloat32Array()
 var on := true
+var in_helmet := true       # driver's own view: slightly muffled. Every other camera hears it open.
 var web: JavaScriptObject
 var native: NativeKartAudio
 
@@ -31,9 +31,10 @@ func update(k: KartPhysicsSolver, active: bool) -> void:
 	model.update(k)
 	for i in W:
 		data[i] = model.out[i]
-	inside_helmet(data)
+	tune(data)
+	data[HEAD] = 1.0 if in_helmet else 0.0
 	data[KIND] = k._kind
-	data[PITCH] = absf(k.axle_w) * 0.14 * MOTOR_HZ if k._kind == KartSpecs.ELECTRIC else k.rpm()
+	data[PITCH] = motor_hz(absf(k.axle_w) * 0.14) if k._kind == KartSpecs.ELECTRIC else k.rpm()
 	var full: float = k._tq if k._kind == KartSpecs.ELECTRIC else 20.0
 	data[LOAD] = clampf(k.drive_torque / full, -1.0, 1.0)
 	data[SPEED] = k.speed()
@@ -51,10 +52,13 @@ func update(k: KartPhysicsSolver, active: bool) -> void:
 	elif native:
 		native.write(data)
 
-static func inside_helmet(d: PackedFloat32Array) -> void:
+## Motor tone for an axle speed in m/s.
+static func motor_hz(v: float) -> float:
+	return 320.0 + 590.0 * (1.0 - exp(-v / 9.5))
+
+static func tune(d: PackedFloat32Array) -> void:
 	for o in range(0, W, TyreAudioModel.STRIDE):
-		d[o + TyreAudioModel.ROLL_F] *= TREAD
-		d[o + TyreAudioModel.SCRUB_F] *= TEAR
+		d[o + TyreAudioModel.SCRUB_F] = HISS * clampf(d[o + TyreAudioModel.SCRUB_F] / 2300.0, 0.85, 1.2)
 		d[o + TyreAudioModel.SQUEAL_F] *= SING
 
 func beep(high: bool) -> void:
