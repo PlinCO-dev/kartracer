@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Sealed concrete and moulded barrier faces, drawn at high resolution to match photographs of a real
-indoor kart hall: warm beige slab, cloudy sealer, trowel scuffs, exposed grain and pores; HDPE with
-smeared rubber. Everything here is generated, no photo pixels. Run: python3 godot/tools/concrete.py"""
+indoor kart hall: warm beige slab, cloudy sealer, trowel scuffs, exposed grain and pores; HDPE as new,
+since the marks come from the karts (world/barrier_wear.gd). Everything here is generated, no photo pixels. Run: python3 godot/tools/concrete.py"""
 import os
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -51,15 +51,11 @@ Image.fromarray(normal(nd.gaussian_filter(.30 * fine + .35 * grain - 2.2 * np.cl
 m = 1024; g = cloud(m, 2, 5, .2) * .5 + cloud(m, 5, 18, .6) * .6; d = 128 * (1 + .11 * g) * (1 - .55 * np.clip(dots(m, 700, .8, 2.6), 0, 1)) + dots(m, 500, 1, 3) * 26 + nd.gaussian_filter(strokes(m, 700, 40, 1), .5, mode='wrap') * 24
 Image.fromarray(d.clip(0, 255).astype(np.uint8)).save(A + 'concrete-d.jpg', quality=88)
 
-# ---- barrier faces, 1024 x 512 over one block: bump rubber smeared along the lower half, in the direction of travel
-def face(col, rub, scuff, name, panel=False):
+# ---- barrier faces, 1024 x 512 over one block: clean moulded plastic, a little uneven in tone
+def face(col, name, panel=False):
     h, w = 512, 1024; f = np.ones((h, w, 3), np.float32) * np.array(col, np.float32); yy, xx = np.mgrid[0:h, 0:w]; soft = nd.gaussian_filter(rng.standard_normal((h, w)), (14, 40)); soft /= soft.std()
-    f *= (1 + .018 * soft + .010 * rng.standard_normal((h, w)))[..., None]; f *= (1 - .16 * sm(.80, 1, yy / h))[..., None]
+    f *= (1 + .012 * soft + .008 * rng.standard_normal((h, w)))[..., None]; f *= (1 - .10 * sm(.80, 1, yy / h))[..., None]
     if panel: k = sm(0, 3, 330 - abs(xx - w * .52)) * sm(0, 3, 105 - abs(yy - h * .62)); f = f * (1 - k[..., None]) + np.array([24, 25, 28]) * k[..., None]
-    sk = nd.gaussian_filter(rng.standard_normal((h, w)), (.9, 46)); sk /= sk.std(); br = nd.gaussian_filter(rng.standard_normal((h, w)), (26, 120)); br /= br.std()
-    band = np.exp(-((yy - h * (.62 + .06 * np.sin(xx / 260 + rng.uniform(0, 6)))) / (h * .20)) ** 2) * sm(.02, .12, xx / w) * sm(.99, .86, xx / w)
-    a = np.clip(sm(.1, 1.5, sk + .8 * br + 1.7 * band - .7) * band * 1.25, 0, 1) * scuff; f = f * (1 - a[..., None]) + np.array(rub, np.float32) * a[..., None]
-    sk2 = nd.gaussian_filter(rng.standard_normal((h, w)), (.7, 60)); sk2 /= sk2.std(); f += (sm(1.9, 3.2, sk2) * 34)[..., None] * (.6 if sum(col) > 300 else 1)
     Image.fromarray(f.clip(0, 255).astype(np.uint8)).save(A + name, quality=90, subsampling=0)
-face((233, 203, 18), (30, 28, 24), .92, 'barrier-yellow.jpg'); face((27, 28, 31), (58, 59, 62), .50, 'barrier-black.jpg'); face((233, 203, 18), (30, 28, 24), .7, 'barrier-panel.jpg', True)
+face((233, 203, 18), 'barrier-yellow.jpg'); face((27, 28, 31), 'barrier-black.jpg'); face((233, 203, 18), 'barrier-panel.jpg', True)
 print('concrete %d px over 4 m, three barrier faces' % n)

@@ -8,7 +8,6 @@ var world: BarrierWorld
 var track_i := -1
 var env_node := WorldEnvironment.new()
 var baked_env: Environment          # what the karts reflect in the baked hall
-var flex := BarrierFlexManager.new()
 var racers: Array[Racer] = []
 var me: Racer                       # the player
 var solver: KartPhysicsSolver       # and their kart
@@ -23,6 +22,7 @@ var ui := CanvasLayer.new()
 var hud := Hud.new()
 var bar: Control
 var director := RaceDirector.new()
+var flags := FlagControl.new()
 var tower := TimingTower.new()
 var strip := DashStrip.new()
 var banner := MarshalBanner.new()
@@ -35,6 +35,7 @@ var started := false
 var demo := true
 var kart_i := 0
 var _cam_yaw := 0.0
+var glance := LookAround.new()
 var _cam_pos := Vector3.ZERO
 var _shake := 0.0
 var _clock := 0.0
@@ -45,16 +46,19 @@ const FEEL := {"steering": [0.0, 100.0, 2.5], "grip": [0.0, 100.0, 2.5], "power"
 var feel: Dictionary = KartSpecs.TIERS.average.duplicate()
 var _feel_l := {}
 const SAVE := "user://feel3.json"
+const SAVE_WALLS := "user://barriers.json"
+var barrier_kg: float = BarrierWorld.WEIGHT[3]
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		var p := a.split("=")
 		_args[p[0]] = p[1] if p.size() > 1 else "1"
 	menu.opt.track = clampi(int(_args.get("track", "0")), 0, GameMenu.TRACKS.size() - 1)
-	add_child(flex)
 	_light()
 	add_child(input)
 	add_child(audio)
+	add_child(flags)
+	flags.director = director
 	_open(menu.opt.track)
 	cam.fov = 78
 	cam.near = 0.04
@@ -67,6 +71,8 @@ func _ready() -> void:
 	tower.director = director
 	banner.director = director
 	banner.audio = audio
+	banner.flags = flags
+	marshal.flags = flags
 	director.alert.connect(banner.on_alert)
 	tower.field = racers
 	_wire()
@@ -85,8 +91,15 @@ func _ready() -> void:
 	input.order_pressed.connect(tower.toggle)
 	input.touch_mode.connect(func(_on: bool) -> void: _screens())
 	input.feel_step.connect(_feel)
+	menu.barrier.connect(_barrier_weight)
+	input.barrier_step.connect(func(d: float) -> void: _barrier_weight(barrier_kg + d))
 	menu.tier.connect(_tier)
+	menu.helmet.connect(func(k: int) -> void: view.set_helmet(k))
 	_load_feel()
+	if FileAccess.file_exists(SAVE_WALLS):
+		var kg := FileAccess.get_file_as_string(SAVE_WALLS)
+		if kg.is_valid_float():
+			_barrier_weight(float(kg), false)
 	_buttons()
 	get_window().focus_exited.connect(func() -> void:
 		if playing and not demo: _pause())
@@ -98,6 +111,7 @@ func _ready() -> void:
 	if _args.has("play"):
 		menu.opt.kart = int(_args.get("kart", "0"))
 		menu.opt.floor = int(_args.get("floor", "0"))
+		menu.opt.helmet = clampi(int(_args.get("helmet", "0")), 0, KartView.HELMETS.size() - 1)
 		menu.opt.rivals = int(_args.get("rivals", str(menu.opt.rivals)))
 		_go()
 		_count = 0.0
@@ -132,11 +146,10 @@ func _open(i: int) -> void:
 	hall.build(track)
 	world = BarrierWorld.new()
 	add_child(world)
+	world.weight = barrier_kg
 	world.build(track, hall)
 	hall.barriers()
-	flex.clear()
-	flex.materials = hall.dents
-	flex.single = hall.single_dents
+	flags.place(track, hall)
 	var own := hall.environment()
 	env_node.environment = own if own else baked_env
 	sun.light_energy = hall.sun_energy()
@@ -222,6 +235,7 @@ func _buttons() -> void:
 				b.pressed.connect(func() -> void: _feel(d if q == "steering" else 0.0, d if q == "grip" else 0.0, d if q == "power" else 0.0))
 				row.add_child(b)
 		v.add_child(row)
+	v.add_child(menu.weight_slider(false))
 	ui.add_child(v)
 	ui.move_child(v, 2)
 	_feel(0, 0, 0)
@@ -252,6 +266,16 @@ func _feel(ds: float, dg: float, dp: float) -> void:
 		if f:
 			f.store_string(JSON.stringify(feel))
 
+## kg for each 2 m of barrier. Heavy ones hardly move and dent more; light ones are shoved aside.
+func _barrier_weight(kg: float, save := true) -> void:
+	barrier_kg = clampf(kg, BarrierWorld.WEIGHT[0], BarrierWorld.WEIGHT[1])
+	world.set_weight(barrier_kg)
+	menu.show_weight(barrier_kg)
+	if save:
+		var f := FileAccess.open(SAVE_WALLS, FileAccess.WRITE)
+		if f:
+			f.store_string(str(barrier_kg))
+
 func _load_feel() -> void:
 	var got := {}
 	if OS.has_feature("web"):
@@ -280,7 +304,7 @@ func _screens() -> void:
 	if not playing: marshal.visible = false
 	touch.visible = playing and input.touch_ui
 	ui.get_node("Bar").visible = playing
-	menu.set_mode(started, input.touch_ui)
+	menu.set_mode(started, input.touch_ui, director.finished.has(me))
 
 func _apply() -> void:
 	input.help = menu.opt.help
@@ -288,6 +312,7 @@ func _apply() -> void:
 	audio.on = menu.opt.sound
 	hall.line_mesh.visible = menu.opt.line
 	view.set_wheel(menu.opt.wheel)
+	view.set_helmet(menu.opt.helmet)
 	hall.set_floor(menu.opt.floor == 1)
 
 func _go() -> void:
@@ -297,7 +322,8 @@ func _go() -> void:
 		_open(menu.opt.track)
 		_wire()
 	_apply()
-	if moved or not started or menu.opt.kart != kart_i or rivals() != racers.size() - 1:
+	director.laps = GameMenu.LAPS[menu.opt.laps]
+	if moved or not started or director.finished.has(me) or menu.opt.kart != kart_i or rivals() != racers.size() - 1:
 		kart_i = menu.opt.kart
 		_field()
 		demo = false
@@ -318,7 +344,6 @@ func _racer(n: int) -> Racer:
 	var q := Racer.new()
 	add_child(q)
 	q.setup(n, track, kart_i)
-	q.body.barrier_impact.connect(flex.on_barrier_impact)
 	var snd := KartCollisionAudio.new()
 	snd.slot = n
 	snd.ear = cam
@@ -361,6 +386,7 @@ func _reset() -> void:
 	world.reset()
 	hall.reset()
 	director.reset()
+	flags.reset()
 	banner.clear()
 	best_of = [0.0, 0.0, 0.0]
 	_count = 3.0
@@ -409,10 +435,10 @@ func _physics_process(_dt: float) -> void:
 			q.body.solver.brake = q.ai.brake
 		if go or demo:
 			q.tick(h, best_of)
-			if q == me or Vector2(q.body.solver.px - solver.px, q.body.solver.py - solver.py).length() < 12.0:
-				hall.skid(q.body.solver)
-	if go and started and not (demo and not playing):
-		director.tick(h)
+			hall.skid(q.body.solver)
+	if started and not (demo and not playing):
+		if go: director.tick(h)
+		flags.tick(h, go)
 
 func _process(dt: float) -> void:
 	_clock += dt
@@ -437,6 +463,7 @@ func _process(dt: float) -> void:
 			hud.note = ""
 	for q in racers:
 		q.pose(dt, cam.position, _look() if q == me else 0.0)
+	flags.show_frame(dt if run else 0.0, cam.position)
 	audio.update(solver, playing)
 	audio.rivals(racers, me, cam, playing)
 	for q in racers:
@@ -460,6 +487,7 @@ func _process(dt: float) -> void:
 		JavaScriptBridge.get_interface("window").set("kartJson", JSON.stringify({"v": solver.u, "steer": solver.steer, "wheel": rad_to_deg(solver.wheel_a), "thr": solver.throttle, "brk": solver.brake, "load": Array(solver.load), "slip": Array(solver.slip_raw), "src": input.source, "touch": input.touch_ui, "playing": playing, "steering": solver.steering_pct, "grip": solver.grip_pct, "power": solver.power_pct, "count": _count, "fps": Engine.get_frames_per_second(), "cpu": Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, "phys": Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, "karts": racers.size(), "order": tower.order().map(func(q): return q.title), "log": director.log, "best": me.best, "at": racers.map(func(q): return snappedf(q.progress(), 0.1)), "rpm": solver.rpm(), "regrips": view.rig.regrips}))
 
 func _move_camera(dt: float) -> void:
+	glance.step(input.look if playing and not demo else Vector2.ZERO, dt)
 	var p := view.position
 	var yaw := -view.rotation.y
 	var f := Vector3(cos(yaw), 0, sin(yaw))
@@ -472,8 +500,12 @@ func _move_camera(dt: float) -> void:
 			var rig := view.rig
 			var e := view.eye + (rig.head - Vector3(-0.4, 0.72, 0)) * Vector3(0.35, 0.0, 0.55)
 			cam.position = view.body.to_global(Vector3(view.eye.x + rig.sway.y * 0.3, view.eye.y, rig.sway.x * 0.5))
-			var y := yaw + rig.view_yaw * 0.42
+			var y := yaw + (rig.view_yaw * 0.42 if not glance.rear else 0.0) + glance.turn()
 			var d := Vector3(cos(y), -0.20 + rig.view_pitch * 0.25, sin(y))
+			if glance.rear:
+				# Over the shoulder: up and back a little, clear of the seat.
+				cam.position += Vector3(0, 0.06, 0) - f * 0.12
+				d.y = -0.14
 			cam.look_at(cam.position + d, Vector3.UP.rotated(f, rig.view_roll * 0.22 + view.body.rotation.x))
 			cam.fov = lerpf(cam.fov, 76.0 + 9.0 * clampf(solver.speed() / 24.0, 0, 1), minf(1.0, dt * 4.0))
 		Cam.CHASE:
@@ -481,10 +513,10 @@ func _move_camera(dt: float) -> void:
 			if not started:
 				side = 0.55 + 0.35 * sin(_clock * 0.22)
 			_cam_yaw = lerp_angle(_cam_yaw, yaw, 1.0 - exp(-dt * 6.0))
-			var cy := _cam_yaw + side
+			var cy := _cam_yaw + side + glance.turn()
 			var back := Vector3(cos(cy), 0, sin(cy))
 			cam.position = p - back * 2.75 + Vector3(0, 1.32, 0)
-			cam.look_at(p + f * 0.6 + Vector3(0, 0.42, 0))
+			cam.look_at(p + f * (0.6 * cos(glance.turn())) + Vector3(0, 0.42, 0))
 			cam.fov = 62.0
 			if not started and get_viewport().get_visible_rect().size.x >= 900:
 				cam.h_offset = -0.75

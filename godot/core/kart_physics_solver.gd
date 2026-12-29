@@ -290,11 +290,11 @@ func setup(s: Dictionary, t: TrackData = null) -> void:
 	_sag[RL] = nr / _kt
 	_sag[RR] = nr / _kt
 	# Points on the bodywork that can meet a barrier.
-	var w: float = s.half_w
-	var n: float = s.nose - _b
-	var q: float = s.tail + _b
-	_bx = PackedFloat64Array([n, n, n - 0.32, n - 0.32, 0.0, 0.0, -q, -q])
-	_by = PackedFloat64Array([-0.3, 0.3, -w * 0.96, w * 0.96, -w, w, -w * 0.95, w * 0.95])
+	_bx = PackedFloat64Array()
+	_by = PackedFloat64Array()
+	for p: Array in s.outline:
+		_bx.append_array([p[0], p[0]])
+		_by.append_array([-p[1], p[1]])
 
 func place(x: float, y: float, heading: float, speed := 0.0) -> void:
 	px = x

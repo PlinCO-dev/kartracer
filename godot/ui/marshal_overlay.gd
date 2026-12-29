@@ -20,6 +20,13 @@ class Map extends Control:
 			var y := PackedVector2Array()
 			for i in range(int(z.x / t.ds), int(z.y / t.ds) + 1): y.append(at.call(i))
 			if y.size() > 1: draw_polyline(y, Color(RaceStyle.AMBER, 0.85), 5.4 * s, true)
+		if m.flags:
+			for q in m.flags.posts:
+				var i := int(q.at / t.ds)
+				var p: Vector2 = at.call(i) + Vector2(t.tx[i], t.ty[i]).orthogonal() * 5.2 * s
+				if q.man: p = Vector2(q.man.position.x, q.man.position.z) * s + off
+				draw_circle(p, 3.5, Color("#f0560f"))
+				if q.kind: FlagControl.paint(self, q.kind, Rect2(p + Vector2(-1, -19), Vector2(21, 13)))
 		var h := t.heading(0)
 		var n := Vector2(-sin(h), cos(h)) * 3.4 * s
 		draw_line(at.call(0) - n, at.call(0) + n, Color.WHITE, 2.5)
@@ -34,6 +41,7 @@ class Map extends Control:
 			RaceStyle.txt(self, RaceStyle.f7, str(q.number), p + Vector2(0, 4.6), 13, Color("#0b1220") if q.body.ghost or q.color.get_luminance() > 0.55 else Color.WHITE, 1)
 
 var director: RaceDirector
+var flags: FlagControl
 var track: TrackData
 var box := Rect2()
 var right := 0.0

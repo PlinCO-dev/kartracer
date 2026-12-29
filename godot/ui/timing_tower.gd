@@ -29,7 +29,11 @@ class Row extends Control:
 			draw_rect(Rect2(x + s * 10 * k, h * 0.30, 8 * k, h * 0.40), RaceStyle.MARK[q.marks[s]])
 		x += 36 * k
 		var n := t.director.note(q)
-		if n.cut > 0.0:
+		if t.director.finished.has(q):
+			FlagControl.paint(self, FlagControl.CHEQUERED, Rect2(x + 6 * k, h * 0.2, 24 * k, h * 0.55))
+		elif n.order != "":
+			FlagControl.paint(self, FlagControl.BLACK if n.order == "black" else FlagControl.MECHANICAL, Rect2(x + 6 * k, h * 0.2, 24 * k, h * 0.55))
+		elif n.cut > 0.0:
 			RaceStyle.tag(self, "50% PWR", Vector2(x, h * 0.16), int(14 * k), RaceStyle.RED)
 		elif q.body.ghost:
 			RaceStyle.tag(self, "GHOST", Vector2(x, h * 0.16), int(14 * k), RaceStyle.CYAN)
@@ -72,7 +76,12 @@ func order() -> Array[Racer]:
 			if (a.best > 0.0) != (b.best > 0.0): return a.best > 0.0
 			return a.best < b.best if a.best > 0.0 and a.best != b.best else a.progress() > b.progress())
 	else:
-		l.sort_custom(func(a: Racer, b: Racer) -> bool: return a.progress() > b.progress())
+		l.sort_custom(func(a: Racer, b: Racer) -> bool:
+			# Places are settled at the chequered flag.
+			var fa := director.finished.find(a) if director else -1
+			var fb := director.finished.find(b) if director else -1
+			if fa >= 0 or fb >= 0: return fa >= 0 and (fb < 0 or fa < fb)
+			return a.progress() > b.progress())
 	return l
 
 func _process(dt: float) -> void:
@@ -83,7 +92,7 @@ func _process(dt: float) -> void:
 	k = RaceStyle.scale_of(self)
 	var w := ((210.0 if small else 276.0) + 76.0) * k
 	var h := 25.0 * k
-	_head.text = ("Best lap" if by_best else "Position") + ("" if small else "     Lap %d" % maxi(1, field.map(func(q): return q.laps).max() + 1))
+	_head.text = ("Best lap" if by_best else "Position") + ("" if small else _lap())
 	_head.add_theme_font_size_override("font_size", int(17 * k))
 	_head.custom_minimum_size = Vector2(w, 28 * k)
 	while _rows.size() < field.size():
@@ -110,12 +119,19 @@ func _process(dt: float) -> void:
 		r.gap = _gap(l, first + i)
 		r.queue_redraw()
 
+func _lap() -> String:
+	var lap: int = maxi(1, field.map(func(q): return q.laps).max() + 1)
+	if director.laps <= 0: return "     Lap %d" % lap
+	return "     Finished" if director.finished.size() > 0 else "     Lap %d of %d" % [lap, director.laps]
+
 func _gap(l: Array[Racer], i: int) -> String:
 	var q := l[i]
 	if by_best:
 		if q.best <= 0.0: return "–"
 		return Hud.time_text(q.best) if i == 0 else "+%.2f" % (q.best - l[0].best)
 	if i == 0: return "Leader"
+	if director.finished.has(q): return "+%.1f" % (director.times[q] - director.times[l[0]])
+	if director.finished.size() > 0: return ""
 	var d := l[0].progress() - q.progress()
 	if d >= q.track.n: return "+%d lap%s" % [int(d / q.track.n), "" if d < q.track.n * 2 else "s"]
 	return "+%.1f" % (d * q.track.ds / 11.8)      # seconds at a typical lap's average speed

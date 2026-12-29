@@ -1,7 +1,8 @@
 class_name BarrierWorld
 extends Node3D
-## Everything karts can hit, as Jolt bodies. Walls are chains of convex segments at bumper height, each
-## with ends that fall back at a shallow angle, so no seam ever offers an edge to catch on. The outsides of the corners are separate sprung blocks that give up to 15 cm. Tyre
+## Everything karts can hit, as Jolt bodies. Every barrier that is drawn is a
+## body (BarrierBlock) that gives, slides and dents. Its shape follows the edge of the track in short
+## pieces with ends that fall back at a shallow angle, so no seam ever offers an edge to catch on. Tyre
 ## stacks and bollards are tethered to the floor.
 
 const PRIMARY := KartContactSolver.LAYER_PRIMARY_BARRIER
@@ -9,13 +10,21 @@ const SECONDARY := KartContactSolver.LAYER_SECONDARY_OBSTACLE
 const KART := KartContactSolver.LAYER_KART
 const LOW := KartContactSolver.LOW
 const HIGH := KartContactSolver.HIGH
-const PER_CORNER := 4                    # sprung blocks on the outside of each turn
+const WORN := 80                         # barriers that may be marked, dented or shoved at once
+const TIDY := 300.0                      # seconds after the last touch until a barrier is put right
+const WEIGHT := [10.0, 500.0, 10.0, 60.0]   # kg for each 2 m of wall: least, most, step, to begin with
 
 var track: TrackData
 var hall: Hall
 var hdpe := PhysicsMaterial.new()
 var rubber := PhysicsMaterial.new()
-var sprung: Array[RigidBody3D] = []
+var walls: Array[BarrierBlock] = []
+var weight: float = WEIGHT[3]
+var clock := 0.0
+var worn := {}                           # blocks that are not as new, the only ones that take up memory
+var _sweep := 0.0
+var _busy := {}                          # blocks whose looks are still changing
+var _tyres := {}                         # block -> tyres that lean on it
 var stacks: Array[RigidBody3D] = []
 var bollards: Array[RigidBody3D] = []
 var homes := {}                          # body -> resting transform
@@ -30,17 +39,63 @@ func build(t: TrackData, h: Hall) -> void:
 	rubber.friction = 0.65
 	rubber.bounce = 0.22
 	_floor()
-	var taken := _corners()
-	_walls(taken)
+	_walls()
 	_stacks()
 	_bollards()
 
 ## Put everything back where it stood, for a restart.
 func reset() -> void:
+	for w in walls:
+		_renew(w)
+	_busy.clear()
 	for b: RigidBody3D in homes:
 		b.linear_velocity = Vector3.ZERO
 		b.angular_velocity = Vector3.ZERO
 		b.global_transform = homes[b]
+
+## As new, and what was kept for its looks is let go.
+func _renew(w: BarrierBlock) -> void:
+	w.put_back()
+	if w.look:
+		hall.mend(w.source, w.look)
+		w.look = null
+	for i in _tyres.get(w, []):
+		hall.shift_tyre(i, Vector3.ZERO)
+	_tyres.erase(w)
+	_busy.erase(w)
+	worn.erase(w)
+
+## Now and then: barriers nobody has touched for a long time are put right, and when too many are worn, the
+## ones left alone the longest. Never in front of the camera or next to a kart. Shoved ones hang together,
+## so they go back together.
+func tidy() -> void:
+	var list := worn.keys()
+	list.sort_custom(func(a: BarrierBlock, b: BarrierBlock) -> bool: return a.last < b.last)
+	var karts := get_tree().get_nodes_in_group("kart")
+	var cam := get_viewport().get_camera_3d()
+	for w: BarrierBlock in list:
+		if not worn.has(w):
+			continue
+		var old := clock - w.last > TIDY
+		if not old and worn.size() <= WORN:
+			break
+		var group: Array[BarrierBlock] = [w]
+		var i := 0
+		while i < group.size():
+			for l in group[i].links:
+				var o: BarrierBlock = l[0]
+				if not group.has(o) and o.moved() > 0.002: group.append(o)
+			i += 1
+		if group.all(func(b: BarrierBlock) -> bool: return _can_renew(b, karts, cam, old)):
+			for b in group: _renew(b)
+
+func _can_renew(w: BarrierBlock, karts: Array, cam: Camera3D, old: bool) -> bool:
+	if not w.sleeping or clock - w.last < (TIDY if old else 10.0):
+		return false
+	var at := w.home.origin
+	if cam and cam.global_position.distance_to(at) < 45.0 and (cam.is_position_in_frustum(at) or cam.global_position.distance_to(at) < 5.0):
+		return false
+	return karts.all(func(k: Node3D) -> bool: return k.global_position.distance_to(at) > 6.0)
 
 func _static(layer: int, mat: PhysicsMaterial) -> StaticBody3D:
 	var b := StaticBody3D.new()
@@ -67,74 +122,126 @@ func _floor() -> void:
 func face(i: int, side: float) -> Vector3:
 	return hall._at(i % track.n, track.wall * side, 0.0)
 
-## The blocks karts run into hardest: outside of each turn, from its middle to its end. Returns the
-## stretches of wall they stand in for, as [side, first sample, last sample].
-func _corners() -> Array:
-	var taken: Array = []
-	var blocks: Array = hall.info.blocks
-	for t in track.turns:
-		var side := -signf(t.sg)
-		var mid := face(int(t.mid) + int(2.0 / track.ds), side)
-		# Nearest whole blocks to that point on that side.
-		var near: Array = []
-		for b in blocks:
-			var i := track.nearest(b[0], b[1])
-			if signf(track.offset(b[0], b[1], i)) != side:
-				continue
-			var d := Vector2(b[0] - mid.x, b[1] - mid.z).length()
-			if d < 4.0:
-				near.append([d, b, i])
-		near.sort_custom(func(a, b) -> bool: return a[0] < b[0])
-		var lo := 1 << 30
-		var hi := -1
-		for q in near.slice(0, PER_CORNER):
-			var b: Array = q[1]
-			if hall.loose.has(b):
-				continue
-			hall.loose[b] = true
-			sprung.append(_sprung(b, side, q[2]))
-			var half := int(ceil(b[3] * 0.5 / track.ds))
-			lo = mini(lo, q[2] - half)
-			hi = maxi(hi, q[2] + half)
-		if hi >= 0 and hi - lo < 40:
-			taken.append([side, lo, hi])
-	return taken
+## kg for each 2 m of wall.
+func set_weight(kg: float) -> void:
+	weight = clampf(kg, WEIGHT[0], WEIGHT[1])
+	for w in walls:
+		w.weigh(weight)
 
-func _sprung(b: Array, side: float, i: int) -> RigidBody3D:
-	# Local x points away from the track, z along the wall.
-	var out := Vector3(-track.ty[i] * side, 0, track.tx[i] * side)
-	var along := Vector3(cos(b[2]), 0, sin(b[2]))
-	along = (along - out * along.dot(out)).normalized()
-	out = Vector3.UP.cross(along) * signf(Vector3.UP.cross(along).dot(out))
-	var bs := Basis(out, Vector3.UP, out.cross(Vector3.UP))
-	var at := Vector3(b[0], 0.0, b[1])
-	var body := RigidBody3D.new()
-	body.mass = 45.0
-	body.can_sleep = true
+func _side_point(s: float, side: float) -> Vector3:
+	var i := int(floor(s))
+	return face(posmod(i, track.n), side).lerp(face(posmod(i + 1, track.n), side), s - i)
+
+## One body for each barrier the hall draws, reaching half way to the next one on either side.
+func _walls() -> void:
+	var rows := {-1.0: [], 1.0: []}
+	for b: Array in hall.blocks():
+		var at: Vector3 = b[0]
+		var i := track.nearest(at.x, at.z)
+		var s := i + ((at.x - track.x[i]) * track.tx[i] + (at.z - track.y[i]) * track.ty[i]) / track.ds
+		rows[signf(track.offset(at.x, at.z, i))].append([s, b])
+	for side: float in rows:
+		var row: Array = rows[side]
+		row.sort_custom(func(a, b) -> bool: return a[0] < b[0])
+		var made: Array[BarrierBlock] = []
+		var n := row.size()
+		for q in n:
+			var s: float = row[q][0]
+			var s0: float = (row[(q - 1 + n) % n][0] - (track.n if q == 0 else 0) + s) / 2.0
+			var s1: float = (row[(q + 1) % n][0] + (track.n if q == n - 1 else 0) + s) / 2.0
+			made.append(_wall(row[q][1], side, s0, s1))
+		for q in n:
+			var a := made[q]
+			var b := made[(q + 1) % n]
+			var at: Vector3 = a.get_meta("end")
+			var mine := a.home.affine_inverse() * at
+			var its := b.home.affine_inverse() * at
+			a.links.append([b, mine, its])
+			b.links.append([a, its, mine])
+
+func _wall(from: Array, side: float, s0: float, s1: float) -> BarrierBlock:
+	var a := _side_point(s0, side)
+	var b := _side_point(s1, side)
+	var z := (b - a).normalized()
+	var out := Vector3(-z.z, 0, z.x) * side
+	var body := BarrierBlock.new()
+	body.length = (b - a).length()
+	body.source = from[2]
 	body.collision_layer = PRIMARY
 	body.collision_mask = KART
 	body.physics_material_override = hdpe
-	body.gravity_scale = 0.0
-	body.center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	body.center_of_mass = Vector3(0, (LOW + HIGH) / 2, 0)
-	_shape(body, _segment(b[3]), Transform3D(Basis(), Vector3(-0.24, 0, 0)))
-	var m := MeshInstance3D.new()
-	m.mesh = Hall.block_mesh()
-	m.material_override = hall.block_mat(int(b[4]))
-	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	m.transform = Transform3D(bs.inverse(), Vector3.ZERO) * Transform3D(Basis(Vector3.UP, -b[2]).scaled_local(Vector3(b[3], 1, 1)), Vector3.ZERO)
-	body.add_child(m)
+	body.home = Transform3D(Basis(out, Vector3.UP, out.cross(Vector3.UP)), (a + b) / 2 + out * 0.24)
+	body.set_meta("end", b + out * 0.24)
+	var back := body.home.affine_inverse()
+	var n := maxi(1, int(ceil((s1 - s0) * track.ds / 1.05)))
+	for i in n:
+		var p := _side_point(lerpf(s0, s1, float(i) / n), side)
+		var q := _side_point(lerpf(s0, s1, float(i + 1) / n), side)
+		var zz := (q - p).normalized()
+		var o := Vector3(-zz.z, 0, zz.x) * side
+		_shape(body, _segment((q - p).length()), back * Transform3D(Basis(o, Vector3.UP, o.cross(Vector3.UP)), (p + q) / 2))
+	body.weigh(weight)
 	add_child(body)
-	body.global_transform = Transform3D(bs, at)
-	homes[body] = body.global_transform
-	var j := _joint(body, Transform3D(bs, at))
-	for ax in ["y", "z"]:
-		_limit(j, "linear", ax, 0.0, 0.0)
-	for ax in ["x", "y", "z"]:
-		_limit(j, "angular", ax, 0.0, 0.0)
-	_limit(j, "linear", "x", 0.0, 0.15)
-	_spring(j, "linear", "x", 12000.0, 1250.0)
+	body.global_transform = body.home
+	body.sleeping = true
+	body.touched.connect(func(w: BarrierBlock) -> void: _busy[w] = true)
+	body.sleeping_state_changed.connect(func() -> void: if not body.sleeping: _busy[body] = true)
+	walls.append(body)
 	return body
+
+## Looks follow the bodies. Only barriers that have been touched cost anything.
+func _process(dt: float) -> void:
+	clock += dt
+	_sweep += dt
+	if _sweep > 5.0:
+		_sweep = 0.0
+		tidy()
+	for w: BarrierBlock in _busy.keys():
+		w.fresh += dt
+		w.mark(dt)
+		if not w.sleeping: w.last = clock
+		if w.look == null:
+			if w.moved() < 0.002 and w.dents.is_empty() and w.wear == null:
+				if w.sleeping: _busy.erase(w)
+				continue
+			worn[w] = true
+			w.look = hall.loosen(w.source)
+			if w.look == null:             # nothing is drawn, as in some tests
+				_busy.erase(w)
+				continue
+			w.look.set_meta("at", w.home.affine_inverse() * w.look.global_transform)
+			w.look.reparent(w)
+			w.look.transform = w.look.get_meta("at")
+			if not _tyres.has(w):
+				_tyres[w] = hall.tyres_by(w.home.origin + w.home.basis.x * 0.45, w.length * 0.5 + 0.12)
+			w.changed = true
+		for i in _tyres[w]:
+			hall.shift_tyre(i, w.global_position - w.home.origin)
+		var m: ShaderMaterial = w.look.material_override
+		if w.wear and w.wear.show(dt):
+			m.set_shader_parameter("wear_tex", w.wear.texture)
+			m.set_shader_parameter("wear_face", -signf((w.look.get_meta("at") as Transform3D).basis.z.x))
+			m.set_shader_parameter("wear_turn", signf((w.look.get_meta("at") as Transform3D).basis.x.z))
+		if w.changed:
+			w.changed = false
+			_show_dents(w, m)
+		var spring := 0.7 * exp(-w.fresh * 9.0) * cos(w.fresh * 38.0)
+		m.set_shader_parameter("dent_spring", spring if w.fresh < 0.6 else 0.0)
+		if w.sleeping and w.fresh > 0.7 and w._rubs.is_empty() and not (w.wear and w.wear.dirty):
+			_busy.erase(w)
+
+## From the body's axes to the mesh's: the long side is x there, the thickness z.
+func _show_dents(w: BarrierBlock, m: ShaderMaterial) -> void:
+	var list: Array[Vector4] = [Vector4(), Vector4(), Vector4(), Vector4()]
+	var at: Transform3D = w.look.get_meta("at")
+	var ax := at.basis.x.normalized()
+	var az := at.basis.z.normalized()
+	for i in w.dents.size():
+		var d := w.dents[i]
+		var p := Vector3(0, 0, d.x) - Vector3(at.origin.x, 0, at.origin.z)
+		list[i] = Vector4(p.dot(ax), d.y, d.z * signf(az.x), d.w)
+	m.set_shader_parameter("dents", list)
 
 func _joint(body: RigidBody3D, at: Transform3D) -> Generic6DOFJoint3D:
 	var anchor := _static(0, null)
@@ -157,27 +264,6 @@ func _spring(j: Generic6DOFJoint3D, kind: String, ax: String, k: float, c: float
 	j.set("%s_spring_%s/stiffness" % [kind, ax], k)
 	j.set("%s_spring_%s/damping" % [kind, ax], c)
 	j.set("%s_spring_%s/equilibrium_point" % [kind, ax], 0.0)
-
-func _walls(taken: Array) -> void:
-	for side: float in [-1.0, 1.0]:
-		var wall := _static(PRIMARY, hdpe)
-		var i := 0
-		while i < track.n:
-			var j := mini(i + 2, track.n)
-			var skip := false
-			for t in taken:
-				if t[0] == side:
-					for w in [-track.n, 0, track.n]:
-						skip = skip or (i + w >= t[1] and j + w <= t[2])
-			if not skip:
-				var a := face(i, side)
-				var b := face(j, side)
-				var d := b - a
-				if d.length() > 0.02:
-					var z := d.normalized()
-					var out := Vector3(-z.z, 0, z.x) * side
-					_shape(wall, _segment(d.length()), Transform3D(Basis(out, Vector3.UP, out.cross(Vector3.UP)), (a + b) / 2))
-			i = j
 
 ## A length of wall seen from above: face at x = 0, body behind it, both ends tapered back.
 static func _segment(l: float, h0 := LOW, h1 := HIGH) -> ConvexPolygonShape3D:

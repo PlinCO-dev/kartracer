@@ -14,7 +14,7 @@ const FLEX := 70.0             # wrist flexion and extension
 const DEVIATE := 25.0          # wrist radial and ulnar deviation
 const ROLL := 0.8             # how far a closed hand may roll round the tube
 static var WRIST_AT := Vector3(0.0320, -0.0580, 0.0580)
-static var ELBOW_OUT := 0.72       # radians out from straight down
+static var ELBOW_OUT := 0.85       # radians out from straight down; the upper arms flare 20 degrees
 const PIVOT := 78.0                # palm may swing this far behind fingers that stay closed
 const SETTLE := 9.0               # wrist bend it accepts before the palm starts to follow   # wrist in rim space, right hand
 const REGRIP_AT := 2.0071286   # 115 degrees
@@ -28,6 +28,12 @@ const REST_HIPS := 0.57595865     # 33 degrees back
 const REST_LUMBAR := 0.57595865
 const REST_THORAX := 0.27925268   # 16
 const REST_NECK := -0.31415927    # 18 forward
+## How the body is drawn against the pose the physics knows: the pelvis tucks back into the seat shell
+## and the chest rounds forward over it, a relaxed C, and the helmet sits down into the collar (forward
+## and down, metres).
+const TUCK := 0.1047198           # 6 degrees
+const SLUMP := -0.0698132         # 4 degrees
+const HEAD_SEAT := Vector3(0.015, -0.025, 0.0)
 const REST_HEAD := 0.0            # helmet level with the horizon
 const REST_FOOT := 1.06465084
 const REST_PRESS := 0.36651914
@@ -86,7 +92,7 @@ var _swivel := PackedFloat32Array([1.1, 1.1])   # elbow angle round the shoulder
 var _wheel := 0.0
 var kart_roll := 0.0
 var twist := PackedFloat32Array([0.0, 0.0])        # hand roll about the forearm, radians
-const TWIST_SHARE := 0.6
+const TWIST_SHARE := 0.5              # half at the forearm twist bone, the rest at the cuff
 var _groll := PackedFloat32Array([0.0, 0.0])
 var info := {"hand": 0.0, "heel": 0.0, "flex": 0.0, "dev": 0.0, "rib": 9.0, "elbow_y": 9.0, "elbow_min": 999.0, "elbow_max": 0.0, "knee_min": 999.0, "knee_max": 0.0, "hips": 0.0}
 var bio: DriverBiomechanics     # how the body answers the forces; without one it only sways a little
@@ -112,6 +118,8 @@ var s_seat := Spring.new(75, 0.35, -0.006, 0.006)
 var s_thr := Spring.new(26, 0.9, 0, 1)
 var s_brk := Spring.new(26, 0.9, 0, 1)
 var _rest_thorax := Vector3.ZERO
+var _lean_at := Vector3.ZERO      # neck in the pose the weight shift is worked out from
+var _rest_lean := Vector3.ZERO
 var _mid := Vector3.ZERO
 var _end := Vector3.ZERO
 
@@ -139,6 +147,7 @@ func setup(f: Dictionary, s: Skeleton3D, rest := Quaternion.IDENTITY) -> void:
 		update(0.016, rest, 0, 0, 0, 0, 0, 0, 0, 0)
 	reset_info()
 	_rest_thorax = at[idx.Neck]
+	_rest_lean = _lean_at
 
 func reset_info() -> void:
 	for q in info:
@@ -351,28 +360,35 @@ func update(dt: float, wheel_q: Quaternion, wheel_a: float, torque: float, throt
 	_place(iT)
 	ab[iT] = _yxz(roll, -yaw * 0.1, REST_THORAX + pitch)
 	_place(iN)
-	var move := at[iN] - _rest_thorax
+	_lean_at = at[iN]
+	var move := _lean_at - _rest_lean
 	lean = Vector2(move.z, move.x) * 0.75
 	head = at[iN] + _yxz(roll * 0.5, -yaw * 0.45, REST_NECK + pitch * 0.5 + hp * 0.3) * off[iHd]
+	ab[iH] = _yxz(0, 0, REST_HIPS + TUCK)
 	if bio:
 		# Rotations here are about x forward, y up, z right, so leaning back is positive.
 		var tr := bio.torso_roll
 		var tp := -bio.torso_pitch
 		var np := -bio.head_pitch
 		var hy := bio.head_yaw
-		ab[iL] = _yxz(tr * DriverBiomechanics.SPINE_SHARE, 0, REST_LUMBAR + tp * DriverBiomechanics.SPINE_SHARE)
+		ab[iL] = _yxz(tr * DriverBiomechanics.SPINE_SHARE, 0, REST_LUMBAR + TUCK + tp * DriverBiomechanics.SPINE_SHARE)
 		_place(iT)
 		at[iT] += Vector3(bio.chest_shift.z, bio.chest_shift.y, bio.chest_shift.x)
-		ab[iT] = _yxz(tr + bio.chest_shake_roll, -hy * 0.1, REST_THORAX + tp)
+		ab[iT] = _yxz(tr + bio.chest_shake_roll, -hy * 0.1, REST_THORAX + SLUMP + tp)
 		_place(iN)
 		var hr := tr + bio.head_roll
-		ab[iN] = _yxz(lerpf(tr, hr, 0.5), -hy * 0.45, REST_NECK + tp * 0.5 + np * DriverBiomechanics.NECK_SHARE)
+		ab[iN] = _yxz(lerpf(tr, hr, 0.5) + bio.neck_roll, -hy * 0.45, REST_NECK + tp * 0.5 + np * DriverBiomechanics.NECK_SHARE - bio.neck_pitch)
 		_place(iHd)
-		at[iHd] += Vector3(bio.head_shift.z, bio.head_shift.y, bio.head_shift.x)
-		ab[iHd] = _yxz(hr - kart_roll, -hy, REST_HEAD + tp * 0.25 + np)
+		at[iHd] += HEAD_SEAT + Vector3(bio.head_shift.z, bio.head_shift.y, bio.head_shift.x)
+		ab[iHd] = _yxz(hr - kart_roll + bio.neck_roll * DriverBiomechanics.HEAD_FOLLOW, -hy, REST_HEAD + tp * 0.25 + np - bio.neck_pitch * DriverBiomechanics.HEAD_FOLLOW)
 	else:
+		ab[iL] = _yxz(roll * 0.45, 0, REST_LUMBAR + TUCK + pitch * 0.45)
+		_place(iT)
+		ab[iT] = _yxz(roll, -yaw * 0.1, REST_THORAX + SLUMP + pitch)
+		_place(iN)
 		ab[iN] = _yxz(roll * 0.5, -yaw * 0.45, REST_NECK + pitch * 0.5 + hp * 0.3)
 		_place(iHd)
+		at[iHd] += HEAD_SEAT
 		# The eyes keep the horizon: the neck takes out the lean, whatever the body does.
 		ab[iHd] = _yxz(-kart_roll, -yaw, REST_HEAD + hp * 0.25)
 	move = at[iN] - _rest_thorax

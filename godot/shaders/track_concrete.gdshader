@@ -1,12 +1,15 @@
 shader_type spatial;
-// Sealed concrete with a rubbered racing line, lit by the scene. Everything is placed in world
-// space, so it needs no UVs. COLOR.r is the racing line mask painted by generate_blender_track.py.
+// Sealed concrete, lit by the scene. Everything is placed in world space, so it needs no UVs. Rubber comes
+// from the karts; the racing line that generate_blender_track.py paints in COLOR.r is not used.
+#include "slab.gdshaderinc"
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
 uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D orm_tex : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
+uniform sampler2D detail_tex : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
+uniform float slabs : hint_range(0.0, 1.0) = 1.0;           // 0 for asphalt, which has none
 uniform vec3 tint : source_color = vec3(1.0);
-uniform float tile_metres : hint_range(0.25, 16.0) = 3.0;
+uniform float tile_metres : hint_range(0.25, 16.0) = 4.0;
 uniform float normal_strength : hint_range(0.0, 2.0) = 1.0;
 uniform float rough_clean : hint_range(0.0, 1.0) = 0.26;   // glossy sealed concrete
 uniform float rough_rubber : hint_range(0.0, 1.0) = 0.74;  // matte rubber groove
@@ -62,11 +65,10 @@ void stochastic(vec2 uv, vec2 dx, vec2 dy, float w, inout vec3 albedo, inout vec
 }
 
 void fragment() {
-	float racing_line_mask = clamp(COLOR.r, 0.0, 1.0);
 	vec3 n = normalize(world_normal);
 	vec3 p = world_pos / tile_metres;
-	vec3 dx = dFdx(p);
-	vec3 dy = dFdy(p);
+	vec3 dx = dFdx(p) * exp2(CRISP);
+	vec3 dy = dFdy(p) * exp2(CRISP);
 	vec3 w = pow(abs(n), vec3(6.0));
 	w /= w.x + w.y + w.z;
 
@@ -97,14 +99,22 @@ void fragment() {
 	orm /= used;
 	bump /= used;
 
+	// Large soft clouds, the slabs, and the joints between them, filled with mortar that has crumbled in places.
+	float grain = texture(detail_tex, world_pos.xz * 0.9).r;
+	albedo *= 0.86 + 0.28 * smoothstep(0.30, 0.50, texture(albedo_tex, world_pos.xz * 0.043).g);
+	albedo *= mix(1.0, pow(grain * 2.0, 1.2), smoothstep(6.0, 1.2, length(world_pos - CAMERA_POSITION_WORLD)));
+	float joint = slab_joint(world_pos.xz) * slabs;
+	albedo = mix(albedo, albedo * mix(0.30, 0.80, smoothstep(0.36, 0.52, grain)), joint * 0.8);
+
 	// Rubber fills the pores: darker, smoother underfoot, but matte.
-	albedo = mix(albedo, vec3(0.05), racing_line_mask * 0.7);
-	bump *= normal_strength * mix(1.0, 0.35, racing_line_mask);
+	float black = rubber_cover(rubber(world_pos.xz), grain);
+	albedo = mix(albedo, albedo * 0.10 + vec3(0.012), black * 0.88);
+	bump *= normal_strength * mix(1.0, 0.35, black);
 	n = normalize(n + bump);
 
 	ALBEDO = albedo;
 	AO = orm.r;
-	ROUGHNESS = clamp(mix(rough_clean, rough_rubber, racing_line_mask) + (orm.g - 0.5) * rough_detail * (1.0 - racing_line_mask), 0.04, 1.0);
+	ROUGHNESS = clamp(mix(rough_clean, rough_rubber, black) + (orm.g - 0.5) * rough_detail * (1.0 - black), 0.04, 1.0);
 	METALLIC = 0.0;
 	SPECULAR = 0.5;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);

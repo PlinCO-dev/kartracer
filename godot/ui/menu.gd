@@ -4,8 +4,11 @@ extends Control
 
 signal go
 signal tier(name: String)
+signal helmet(kind: int)
+signal barrier(kg: float)
 const TRACKS := [["Indoor 350", "indoor350", "Indoor, 350 m"], ["Home Twelve", "home12", "Indoor, 313 m"]]   # name, data file, note
-var opt := {"track": 0, "kart": 0, "floor": 0, "wheel": 0, "rivals": 2, "help": true, "line": false, "tilt": false, "sound": true}
+const LAPS := [5, 10, 20, 0]
+var opt := {"track": 0, "kart": 0, "helmet": 0, "floor": 0, "wheel": 0, "rivals": 2, "laps": 1, "help": true, "line": false, "tilt": false, "sound": true}
 var _panel: PanelContainer
 var _btns := {}
 var _go: Button
@@ -14,6 +17,9 @@ var _title: Label
 var _note: Label
 var _where: Label
 var _hint: Label
+var _helmet: Button
+var _paused := false
+var _weights: Array = []       # [label, slider] here and beside the track
 const YE := Color("#f0d312")
 
 func _style(c: Color, r := 8, pad := 14) -> StyleBoxFlat:
@@ -29,17 +35,31 @@ func _style(c: Color, r := 8, pad := 14) -> StyleBoxFlat:
 func _btn(txt: String, big := false) -> Button:
 	var b := Button.new()
 	b.text = txt
-	b.focus_mode = Control.FOCUS_NONE      # menus must never swallow driving keys
+	b.focus_mode = Control.FOCUS_NONE      # buttons shown while driving must never swallow driving keys
 	b.custom_minimum_size = Vector2(0, 60 if big else 48)
 	b.size_flags_horizontal = SIZE_EXPAND_FILL
 	b.add_theme_font_override("font", load("res://assets/saira-condensed-latin-%s-normal.woff2" % ("900" if big else "700")))
 	b.add_theme_font_size_override("font_size", 32 if big else 22)
 	return b
 
+## A button of the menu itself. These take focus, so a gamepad or the arrow keys can move between them.
+## Hiding the menu drops the focus, so nothing is held back from the driving.
+func _pick(txt: String, big := false) -> Button:
+	var b := _btn(txt, big)
+	b.focus_mode = Control.FOCUS_ALL
+	var ring := StyleBoxFlat.new()
+	ring.draw_center = false
+	ring.border_color = Color.WHITE
+	ring.set_border_width_all(3)
+	ring.set_corner_radius_all(11)
+	ring.set_expand_margin_all(3)
+	b.add_theme_stylebox_override("focus", ring)
+	return b
+
 func _paint(b: Button, on: bool) -> void:
 	for st in ["normal", "hover", "pressed"]:
 		b.add_theme_stylebox_override(st, _style((YE if st == "normal" else YE.lightened(0.15)) if on else (Color("#2a2c31") if st == "normal" else Color("#3a3d43"))))
-	for st in ["font_color", "font_hover_color", "font_pressed_color"]:
+	for st in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		b.add_theme_color_override(st, Color("#141518") if on else Color("#f2f2ee"))
 
 func _label(txt: String, fs: int, c: Color, w := "600") -> Label:
@@ -56,7 +76,7 @@ func _choice(box: VBoxContainer, key: String, labels: Array) -> void:
 	box.add_child(h)
 	_btns[key] = []
 	for i in labels.size():
-		var b := _btn(labels[i])
+		var b := _pick(labels[i])
 		b.pressed.connect(func() -> void:
 			opt[key] = i
 			refresh())
@@ -91,38 +111,76 @@ func _ready() -> void:
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_note)
 	_choice(v, "rivals", ["Alone", "3 rivals", "5 rivals", "9 rivals"])
+	_choice(v, "laps", ["5 laps", "10 laps", "20 laps", "No limit"])
 	_choice(v, "floor", ["Sealed concrete", "Grippy asphalt"])
 	_choice(v, "wheel", ["Round-top wheel", "Flat-top wheel"])
+	var hr := HBoxContainer.new()
+	hr.add_theme_constant_override("separation", 8)
+	v.add_child(hr)
+	for d: int in [-1, 0, 1]:
+		var b := _pick(["\u2039", "", "\u203a"][d + 1])
+		if d == 0:
+			_helmet = b
+		else:
+			b.size_flags_horizontal = SIZE_FILL
+			b.custom_minimum_size.x = 56
+		_paint(b, d == 0)
+		b.pressed.connect(func() -> void:
+			opt.helmet = posmod(opt.helmet + (d if d else 1), KartView.HELMETS.size())
+			refresh()
+			helmet.emit(opt.helmet))
+		hr.add_child(b)
 	var h := GridContainer.new()
 	h.columns = 2
 	h.add_theme_constant_override("h_separation", 8)
 	h.add_theme_constant_override("v_separation", 8)
 	v.add_child(h)
 	for q in [["help", "Grip help"], ["line", "Racing line"], ["tilt", "Tilt to steer"], ["sound", "Sound"]]:
-		var b := _btn(q[1])
+		var b := _pick(q[1])
 		b.pressed.connect(func() -> void:
 			opt[q[0]] = not opt[q[0]]
 			refresh())
 		h.add_child(b)
 		_btns[q[0]] = b
 	for n: String in KartSpecs.TIERS:
-		var b := _btn("")
+		var b := _pick("")
 		b.pressed.connect(func() -> void: tier.emit(n))
 		v.add_child(b)
 		_tiers[n] = b
+	v.add_child(weight_slider(true))
 	show_tier(KartSpecs.TIERS.average)
-	_go = _btn("Drive", true)
+	_go = _pick("Drive", true)
 	_go.pressed.connect(func() -> void: go.emit())
 	v.add_child(_go)
-	_hint = _label("Arrows or WASD drive. C camera, M map, L order, T tyre data, R back on track, Esc pause. Hold brake to reverse. Keys 1 2 steering, 3 4 grip, 5 6 power", 17, Color(1, 1, 1, 0.7))
+	_hint = _label("Arrows or WASD drive. C camera, M map, L order, T tyre data, R back on track, Esc pause. Hold brake to reverse. Keys 1 2 steering, 3 4 grip, 5 6 power, 7 8 barrier weight", 17, Color(1, 1, 1, 0.7))
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_hint)
 	refresh()
+	# Godot moves the focus with a gamepad by itself, but has no gamepad button that presses.
+	var a := InputEventJoypadButton.new()
+	a.button_index = JOY_BUTTON_A
+	a.device = -1                          # any gamepad
+	if not InputMap.action_has_event("ui_accept", a):
+		InputMap.action_add_event("ui_accept", a)
+	visibility_changed.connect(_focus)
+	_focus()
 
-func set_mode(paused: bool, touch: bool) -> void:
-	_title.text = "Paused" if paused else "Kartracer"
-	_go.text = "Carry on" if paused else "Drive"
-	_hint.text = "Left thumb steers. Slide up a pedal for more. Hold Brake when stopped to reverse" if touch else "Arrows or WASD drive. C camera, M map, L order, T tyre data, R back on track, Esc pause. Hold brake to reverse. Keys 1 2 steering, 3 4 grip, 5 6 power"
+## Start on the Drive button. The ring stays hidden until it is needed if no gamepad is plugged in.
+func _focus() -> void:
+	if is_visible_in_tree():
+		_go.grab_focus(Input.get_connected_joypads().is_empty())
+
+func _unhandled_input(e: InputEvent) -> void:
+	# B goes back to the race from the pause screen.
+	if _paused and is_visible_in_tree() and e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_B:
+		get_viewport().set_input_as_handled()
+		go.emit()
+
+func set_mode(paused: bool, touch: bool, over := false) -> void:
+	_paused = paused
+	_title.text = "Race over" if over else "Paused" if paused else "Kartracer"
+	_go.text = "Race again" if over else "Carry on" if paused else "Drive"
+	_hint.text = "Left thumb steers. Slide up a pedal for more. Hold Brake when stopped to reverse" if touch else "Arrows or WASD drive. C camera, M map, L order, T tyre data, R back on track, Esc pause. Hold brake to reverse. Keys 1 2 steering, 3 4 grip, 5 6 power, 7 8 barrier weight"
 	_btns.tilt.visible = touch
 
 ## Lit while the dials match the tier. Pressing it puts them back.
@@ -135,9 +193,54 @@ func show_tier(feel: Dictionary) -> void:
 		_tiers[n].text = "%s setup: steering %s, grip %s, power %s" % [n.capitalize(), str(t.steering).trim_suffix(".0"), str(t.grip).trim_suffix(".0"), str(t.power).trim_suffix(".0")]
 		_paint(_tiers[n], on)
 
+## A slider for the weight of the barriers. focus: a gamepad or the arrow keys can get to it.
+func weight_slider(focus: bool) -> Control:
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", _style(Color("#2a2c31") if focus else Color(0.055, 0.06, 0.07, 0.88)))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 14)
+	pc.add_child(h)
+	var l := _label("", 22, YE, "700")
+	l.custom_minimum_size.x = 188
+	h.add_child(l)
+	var s := HSlider.new()
+	s.min_value = BarrierWorld.WEIGHT[0]
+	s.max_value = BarrierWorld.WEIGHT[1]
+	s.step = BarrierWorld.WEIGHT[2]
+	s.custom_minimum_size = Vector2(120, 34)
+	s.size_flags_horizontal = SIZE_EXPAND_FILL
+	s.size_flags_vertical = SIZE_SHRINK_CENTER
+	s.focus_mode = Control.FOCUS_ALL if focus else Control.FOCUS_NONE
+	for st: String in ["slider", "grabber_area", "grabber_area_highlight"]:
+		var b := StyleBoxFlat.new()
+		b.bg_color = Color("#4a4d55") if st == "slider" else YE
+		b.set_corner_radius_all(4)
+		b.content_margin_top = 4
+		b.content_margin_bottom = 4
+		s.add_theme_stylebox_override(st, b)
+	if focus:
+		# The slider has no ring of its own, so the box round it lights up.
+		var plain := pc.get_theme_stylebox("panel")
+		var lit := plain.duplicate() as StyleBoxFlat
+		lit.border_color = Color.WHITE
+		lit.set_border_width_all(3)
+		s.focus_entered.connect(func() -> void: pc.add_theme_stylebox_override("panel", lit))
+		s.focus_exited.connect(func() -> void: pc.add_theme_stylebox_override("panel", plain))
+	h.add_child(s)
+	_weights.append([l, s])
+	show_weight(BarrierWorld.WEIGHT[3])
+	s.value_changed.connect(func(kg: float) -> void: barrier.emit(kg))
+	return pc
+
+func show_weight(kg: float) -> void:
+	for w in _weights:
+		w[0].text = "Barriers %d kg" % int(kg)
+		w[1].set_value_no_signal(kg)
+
 func refresh() -> void:
 	_where.text = TRACKS[opt.track][2]
-	for k in ["track", "kart", "rivals", "floor", "wheel"]:
+	_helmet.text = "Helmet: " + KartView.HELMETS[opt.helmet][0]
+	for k in ["track", "kart", "rivals", "laps", "floor", "wheel"]:
 		for i in _btns[k].size():
 			_paint(_btns[k][i], opt[k] == i)
 	for k in ["help", "line", "tilt", "sound"]:

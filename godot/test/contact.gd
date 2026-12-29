@@ -1,6 +1,6 @@
 extends SceneTree
 ## godot --headless --path godot -s test/contact.gd
-## Karts against walls, sprung blocks, stacks, bollards and each other, in the real physics engine.
+## Karts against barriers, stacks, bollards and each other, in the real physics engine.
 var fails := 0
 var tr: TrackData
 var hall: Hall
@@ -43,9 +43,10 @@ func go() -> void:
 	root.add_child(world)
 	world.build(tr, hall)
 	await ticks(30)
-	print("%d sprung blocks, %d tyre stacks, %d bollards" % [world.sprung.size(), world.stacks.size(), world.bollards.size()])
-	ok(world.sprung.size() >= 40 and world.stacks.size() >= 4 and world.bollards.size() == 36, "obstacles in place")
+	print("%d barriers, %d tyre stacks, %d bollards" % [world.walls.size(), world.stacks.size(), world.bollards.size()])
+	ok(world.walls.size() == hall.blocks().size() and world.stacks.size() >= 4 and world.bollards.size() == 36, "obstacles in place")
 	var still := 0.0
+	for b in world.walls: still = maxf(still, b.moved())
 	for b in world.homes: still = maxf(still, (b.global_position - world.homes[b].origin).length())
 	ok(still < 0.002, "nothing moves by itself", "%.2f mm" % (still * 1000))
 
@@ -84,24 +85,34 @@ func go() -> void:
 		var out := Vector3(-tr.ty[24], 0, tr.tx[24]) * side
 		ok(hits.size() > 0 and a.solver.speed() > 7.5 and most < 0.3 and y < 0.001 and into.dot(out) > 0.95, "glances off the %s wall and runs on" % ["left", "right"][int(side > 0)], "%.1f of 13 m/s left, worst angle %.0f deg, impulse %.0f N s" % [a.solver.speed(), rad_to_deg(most), hits.map(func(q): return q[0]).max() if hits else 0.0])
 
-	# Hard into a sprung corner.
-	var t: Dictionary = tr.turns[0]
+	# Head-on into a barrier, light, ordinary and heavy.
 	var best := 0.0
-	var push := 0.0
-	hits.clear()
-	var i0 := int(t.mid) - int(7.0 / tr.ds)
-	await throw(a, i0, 0.0, 0.0, 9.0)
-	for i in 480:
-		await physics_frame
-		for b in world.sprung:
-			best = maxf(best, (b.global_position - world.homes[b].origin).length())
-	for h in hits: push = maxf(push, h[0])
-	ok(best > 0.01 and best < 0.165, "corner blocks give and stop inside 15 cm", "%.0f mm, impulse %.0f N s" % [best * 1000, push])
+	var gave := []
+	var stays := []
+	var folds := []
+	for kg: float in [20.0, 60.0, 400.0]:
+		world.reset()
+		world.set_weight(kg)
+		await throw(a, 20, 0.0, 1.35, 9.0)
+		best = 0.0
+		for i in 480:
+			a.solver.throttle = 0.0
+			await physics_frame
+			for b in world.walls:
+				if not b.sleeping: best = maxf(best, b.moved())
+		gave.append(best)
+		stays.append(world.walls.map(func(b): return b.moved()).max())
+		folds.append(world.walls.map(func(b): return b.dents.map(func(d): return absf(d.z)).max() if b.dents else 0.0).max())
+	var mm := func(l: Array) -> String: return " / ".join(l.map(func(q): return "%.0f" % (q * 1000)))
+	ok(gave[0] > gave[1] and gave[1] > gave[2] and gave[2] > 0.02 and gave[0] < 0.7, "barriers give, the light ones most", "%s mm at 20 / 60 / 400 kg" % mm.call(gave))
+	ok(stays[1] > 0.05 and stays[1] < gave[1], "spring back a little and stay shoved", "%s mm" % mm.call(stays))
+	ok(folds[2] > folds[0] and folds[0] > 0.01, "and dent, the heavy ones most", "%s mm" % mm.call(folds))
 	a.place(tr.x[300], tr.y[300], tr.heading(300))
-	await ticks(480)
-	var back := 0.0
-	for b in world.sprung: back = maxf(back, (b.global_position - world.homes[b].origin).length())
-	ok(back < 0.01, "and spring back", "%.1f mm left" % (back * 1000))
+	await ticks(720)
+	ok(world.walls.all(func(b): return b.sleeping), "then lie still")
+	world.reset()
+	world.set_weight(60.0)
+	ok(world.walls.all(func(b): return b.moved() < 0.001 and b.dents.is_empty()), "a restart puts them back")
 
 	# Bollard: folds, comes up again, does not steer the kart.
 	var post: RigidBody3D = world.bollards[3]
