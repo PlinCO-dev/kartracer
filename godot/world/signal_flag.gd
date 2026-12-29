@@ -24,6 +24,8 @@ var stick := Transform3D()       # world; y up the stick, origin at its foot
 var corner := Vector3.INF        # world; where a hand holds the top free corner, INF for free
 var body_at := Vector3.ZERO      # world; the marshal, for the cloth to stay off
 var wind := Vector3.ZERO
+var tip_velocity := Vector3.ZERO     # of the end of the stick, m/s; from whoever swings it
+var tip_spin := Vector3.ZERO         # and the stick's angular acceleration, rad/s2
 var p := PackedVector3Array()    # points, world
 var _q := PackedVector3Array()   # and one step ago
 var _mesh := MeshInstance3D.new()
@@ -145,10 +147,16 @@ func advance(dt: float, fine := true) -> void:
 	_left = minf(_left + dt, 0.05)
 	var n := int(_left / h)
 	_left -= n * h
+	# The stick does not move in straight pieces from frame to frame: it speeds up and slows down on the way.
+	var bow := (tip_spin * 0.5 * pow(n * h, 2.0)).limit_length(0.10)
 	for s in n:
 		_clock += h
 		var w := float(s + 1) / n
-		_step(h, _was.interpolate_with(stick, w))
+		var at := _was.interpolate_with(stick, w)
+		var turn := bow * (w * w - w)
+		if turn.length_squared() > 1e-10:
+			at.basis = Basis(turn.normalized(), turn.length()) * at.basis
+		_step(h, at)
 	if n > 0:
 		_was = stick
 	draw()
@@ -200,6 +208,10 @@ func _step(h: float, at: Transform3D) -> void:
 			var was := p[k]
 			p[k] = was + (was - _q[k]) * 0.997 + (acc[k] * share + down) * hh
 			_q[k] = was
+	# Nothing hangs through the floor.
+	for k in COUNT:
+		if p[k].y < body_at.y - 0.20:
+			p[k] = Vector3(lerpf(p[k].x, _q[k].x, 0.4), body_at.y - 0.20, lerpf(p[k].z, _q[k].z, 0.4))
 	var held := corner != Vector3.INF
 	var ties := links(size)
 	var ta: PackedInt32Array = ties[0]

@@ -2,9 +2,8 @@ class_name FlagControl
 extends Node3D
 ## Puts marshals round the track and decides which flag each of them shows, and to whom. The meanings are
 ## those of the usual racing flags. Rivals act on a flag once they are close enough to see it.
-## Yellow is waved at the last post before the trouble and held still at the one before that. The passing flag is held
-## when a faster kart is close behind and waved when it is about to come by. Black and mechanical come with the
-## kart's number.
+## Yellow is waved at the last post before the trouble and held still at the one before that. The passing flag, black
+## and mechanical are held out still, turned to the kart they are for; the last two with its number.
 
 enum { NONE, GREEN, YELLOW, RED, PASSING, BLACK, MECHANICAL, WHITE, CHEQUERED }
 const TITLE := ["", "GREEN FLAG", "YELLOW FLAG", "RED FLAG", "PASSING FLAG", "BLACK FLAG", "MECHANICAL FLAG", "WHITE FLAG", "CHEQUERED FLAG"]
@@ -45,7 +44,7 @@ func place(t: TrackData, hall: Hall, draw := true) -> void:
 		posts.append(p)
 		if not draw:
 			continue
-		p.man = Marshal.new()
+		p.man = Marshal.make()
 		add_child(p.man)
 		var i: int = s[0]
 		var o: float = (t.wall + OFF) * s[1]
@@ -55,6 +54,8 @@ func place(t: TrackData, hall: Hall, draw := true) -> void:
 		var d := Vector2(t.x[j], t.y[j]) - Vector2(p.man.position.x, p.man.position.z)
 		p.man.rotation.y = -d.angle()
 		p.man.build(posts.size(), hall)
+		# Which hand the track is on.
+		p.man.body.track_side = signf((p.man.transform.affine_inverse() * Vector3(t.x[i], 0, t.y[i])).z)
 	reset()
 
 ## [sample, side] for every post: clear of the other lanes, the walls and the columns, and in plain view of
@@ -234,7 +235,7 @@ func _decide(i: int, dt: float, racing: bool) -> void:
 					kind = PASSING
 					who = q
 					after = f[0]
-					wave = f[1] < 8.0 or p.waved and was == PASSING and p.who == q
+					wave = false                          # held out at the kart it is for
 					break
 	if coming.is_empty():
 		hurry = 0.6                               # nobody to see it: a slow wave will do
@@ -246,11 +247,19 @@ func _decide(i: int, dt: float, racing: bool) -> void:
 	p.after = after
 	if p.man:
 		p.man.signal_flag(kind, wave, hurry, who.number if who else 0)
-		if coming:
-			var b := (who if who else coming[0]).body.solver
-			p.man.watch = Vector3(b.px, 0.6, b.py)
-		else:
-			p.man.watch = Vector3.INF
+		# To look at: everyone on the way here, and those just going by.
+		var karts := PackedVector3Array()
+		var gust := Vector3.ZERO
+		for q in director.field:
+			var b := q.body.solver
+			var at := Vector3(b.px, 0.6, b.py)
+			if q in coming or _to(p.at, q.at()) < 2.5:
+				karts.append(at)
+				var v := q.body.linear_velocity
+				gust += Vector3(v.x, 0, v.z) * 0.25 * exp(-at.distance_to(p.man.position) / 2.0)
+		p.man.body.watch(karts)
+		p.man.flag.wind = gust
+		p.man.body.point_at = Vector3(who.body.solver.px, 0.6, who.body.solver.py) if who else karts[0] if karts else Vector3.INF
 
 ## What each driver can see, and what the rivals do about it.
 func _tell() -> void:

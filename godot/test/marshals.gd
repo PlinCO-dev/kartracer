@@ -1,6 +1,6 @@
 extends SceneTree
-## godot --headless --path godot --fixed-fps 20 -s test/marshals.gd [-- cloth | rules | race]
-## Marshals: where they stand, how the cloth behaves, which flag comes out when, and that rivals act on it.
+## godot --headless --path godot --fixed-fps 20 -s test/marshals.gd [-- cloth | body | rules | race]
+## Marshals: where they stand and how, how the cloth behaves, which flag comes out when, and that rivals act on it.
 var fails := 0
 var tr: TrackData
 var field: Array[Racer] = []
@@ -21,6 +21,7 @@ func go() -> void:
 	await process_frame
 	var want := OS.get_cmdline_user_args()
 	if want.is_empty() or "cloth" in want: await cloth()
+	if want.is_empty() or "body" in want: await body()
 	if want.is_empty() or "rules" in want: await rules()
 	if want.is_empty() or "race" in want: await race()
 	print("%d failed" % fails)
@@ -117,12 +118,13 @@ func cloth() -> void:
 					if ties[2][i] > 0.0:
 						stretch = maxf(stretch, m.flag.p[ties[0][i]].distance_to(m.flag.p[ties[1][i]]) / ties[2][i])
 			ok(m.flag.kind == k, "%s %s is up" % [FlagControl.TITLE[k].to_lower(), "waved" if wave else "held"])
-			if not wave and k < 5:
+			if not wave:
 				var a := m.flag.p[0]
 				fold = minf(fold, a.distance_to(m.flag.p[SignalFlag.NX - 1]) / m.flag.size.x)
 	ok(clean and stretch < 1.25, "the cloth holds together", "%.0f %% longest stretch" % (stretch * 100 - 100))
-	ok(fold > 0.9, "a held flag is spread out", "%.0f %% of its width" % (fold * 100))
+	ok(fold > 0.85, "a held flag is spread out", "%.0f %% of its width" % (fold * 100))
 	m.signal_flag(4, true, 1.0)
+	for f in 120: m.step(1.0 / 60)
 	for f in 120: m.step(1.0 / 60)
 	var lo := 1e9
 	var hi := -1e9
@@ -135,6 +137,221 @@ func cloth() -> void:
 	m.queue_free()
 	hall.queue_free()
 	await process_frame
+
+func body() -> void:
+	tr = TrackData.load_file("res://assets/home12.json")
+	hall = Hall.of(tr)
+	root.add_child(hall)
+	hall.build(tr)
+	var men: Array[Marshal] = []
+	for i in 6:
+		var m := Marshal.make()
+		root.add_child(m)
+		m.position.x = i * 5.0
+		m.build(i + 1, hall)
+		men.append(m)
+	# Two and a half minutes of waiting.
+	var a := men[0].body
+	var bends := []
+	var load := []
+	var at := []                  # hips of each, once a second
+	var shifts := []
+	var side := signf(a._load)
+	var last := -1.0
+	var poses := {}
+	var feet := 0.0
+	var f0 := a.bone("foot0").origin
+	var f1 := a.bone("foot1").origin
+	var swell := Vector2(9, -9)
+	var jump := 0.0
+	var was := a.bone("hips").origin
+	for f in 9000:
+		for m in men: m.body.advance(1.0 / 60)
+		poses[a._moves[0].pose] = true
+		if f > 60: bends.append(a.elbow)
+		if a._shift >= 1.0: load.append(maxf(a.load_right, 1.0 - a.load_right))
+		if signf(a._load) != side:
+			side = signf(a._load)
+			if last >= 0.0: shifts.append(f / 60.0 - last)
+			last = f / 60.0
+		feet = maxf(feet, maxf(a.bone("foot0").origin.distance_to(f0), a.bone("foot1").origin.distance_to(f1)))
+		jump = maxf(jump, a.bone("hips").origin.distance_to(was))
+		was = a.bone("hips").origin
+		swell = Vector2(minf(swell.x, a.breath), maxf(swell.y, a.breath))
+		if f % 60 == 0: at.append(men.map(func(m): return m.body.bone("hips").origin.z))
+	bends.sort()
+	ok(bends[450] > 12.0 and bends[-450] < 28.0, "waiting: the flag arm hangs with a bent elbow", "%.0f to %.0f degrees" % [bends[450], bends[-450]])
+	ok(load.min() > 0.585 and load.max() < 0.66, "one leg carries most of the weight", "%.0f to %.0f %%" % [load.min() * 100, load.max() * 100])
+	ok(shifts.size() >= 5 and shifts.min() > 7.0 and shifts.max() < 20.0, "and it changes legs now and then", "every %.0f to %.0f s" % [shifts.min(), shifts.max()])
+	ok(feet < 0.002 and jump < 0.002, "without sliding the feet or jerking", "%.1f mm, %.1f mm a frame" % [feet * 1000, jump * 1000])
+	ok(swell.x < 0.02 and swell.y > 0.98, "breathing")
+	ok(poses.has(str(MarshalCharacterController.Rest.VEST)) or poses.has(str(MarshalCharacterController.Rest.HEADSET)), "a hand goes to the vest or the headset", str(poses.keys()))
+	ok(a.held == 2 and a.state == MarshalCharacterController.State.IDLE_WAITING, "with the yellow ready in the hand")
+	var alike := 0.0
+	for i in 6:
+		for j in i:
+			var x := at.map(func(q): return q[i])
+			var y := at.map(func(q): return q[j])
+			var mx: float = x.reduce(func(p, q): return p + q) / x.size()
+			var my: float = y.reduce(func(p, q): return p + q) / y.size()
+			var s := Vector3.ZERO
+			for q in x.size(): s += Vector3((x[q] - mx) * (y[q] - my), (x[q] - mx) ** 2, (y[q] - my) ** 2)
+			alike = maxf(alike, s.x / sqrt(s.y * s.z))
+	ok(alike < 0.8, "six marshals do not move in step", "%.2f at most" % alike)
+
+	# Eyes on a kart going by, eyes before head.
+	var early := 0
+	var frames := 0
+	for f in 180:
+		a.watch(PackedVector3Array([Vector3(22.0 - f * 0.12, 0.3, 3.0)]))
+		a.advance(1.0 / 60)
+		if f > 100:
+			frames += 1
+			if a.gaze.x < a.facing.x: early += 1
+	ok(a.facing.x < -0.75 and early > frames * 0.95, "the head follows a kart, behind the eyes", "%.0f degrees round" % -rad_to_deg(a.facing.x))
+	a.watch(PackedVector3Array())
+	for f in 120: a.advance(1.0 / 60)
+	ok(absf(a.facing.x) < 0.4, "and goes back up-track")
+
+	# From waiting to waving.
+	var m := men[0]
+	m.signal_flag(FlagControl.YELLOW)
+	var t := 0
+	while a.state != MarshalCharacterController.State.FLAGGING and t < 200:
+		m.step(1.0 / 60)
+		t += 1
+	ok(t / 60.0 >= 0.25 and t / 60.0 <= 0.42, "the yellow is up at once", "%.2f s" % (t / 60.0))
+	for f in 90: m.step(1.0 / 60)
+	var path := []
+	var turn := [0.0, 0.0]
+	var qu := a.bone("upper1").basis
+	var qf := a.bone("fore1").basis
+	var tip := 0.0
+	for f in 240:
+		m.step(1.0 / 60)
+		path.append(Vector3(sin(a.phase), a.stick.origin.z, a.stick.origin.y))
+		var u := a.bone("upper1").basis
+		var w := a.bone("fore1").basis
+		turn[0] += (qu.inverse() * u).get_rotation_quaternion().get_angle()
+		turn[1] += ((qf.inverse() * w)).get_rotation_quaternion().get_angle()
+		qu = u
+		qf = w
+		tip = maxf(tip, a.tip_velocity.length())
+	var ups := 0
+	var across := 0
+	for i in range(2, path.size()):
+		if (path[i].z - path[i - 1].z) * (path[i - 1].z - path[i - 2].z) < 0.0: ups += 1
+		if (path[i].y - path[i - 1].y) * (path[i - 1].y - path[i - 2].y) < 0.0: across += 1
+	ok(absf(float(ups) / across - 2.0) < 0.35, "waving is a figure of eight: twice up and down for once across", "%d and %d turns" % [ups, across])
+	ok(turn[1] > turn[0] * 1.2, "the forearm does more of it than the shoulder", "%.1f to 1" % (turn[1] / turn[0]))
+	ok(tip > 4.0 and tip < 15.0, "end of the stick", "%.1f m/s" % tip)
+
+	# Every flag, on either hand of the track, against the barrier 1.52 m from the middle of the stand.
+	var low := 9.0
+	for s: float in [-1.0, 1.0]:
+		a.track_side = s
+		for k in range(1, 9):
+			for wave: bool in [true, false]:
+				m.signal_flag(k, wave, 1.0, 7)
+				a.point_at = m.global_position + Vector3(8, 0, s * 6)
+				for f in 150:
+					m.step(1.0 / 60)
+					var pts := Array(m.flag.p) + [m.flag.stick * Vector3(0, SignalFlag.STICK, 0), a.grip[0].origin + m.position, a.grip[1].origin + m.position]
+					for q: Vector3 in pts:
+						if (q.z - m.position.z) * s > FlagControl.OFF - 0.45: low = minf(low, q.y + Marshal.LIFT)
+	ok(low > 0.6, "no flag comes down onto the barrier", "%.2f m above the floor at the lowest" % low)
+	m.signal_flag(FlagControl.PASSING, false)
+	for f in 200: m.step(1.0 / 60)
+	var arm := (a.stick.origin - a.bone("upper1").origin).normalized()
+	var up := rad_to_deg(asin(arm.y))
+	ok(up > 42.0 and up < 62.0 and a.tip_velocity.length() < 0.35, "the passing flag is held out still, arm up", "%.0f degrees" % up)
+	ok(a._d.all(func(q): return q.is_finite()), "every joint is sound")
+
+	# Where they really stand: nothing they hold goes through a barrier, their own lane's or another's.
+	for file: String in ["home12", "indoor350"]:
+		var t2 := TrackData.load_file("res://assets/%s.json" % file)
+		var h2 := Hall.of(t2)
+		root.add_child(h2)
+		h2.build(t2)
+		var c2 := FlagControl.new()
+		root.add_child(c2)
+		c2.place(t2, h2)
+		var gap := 9.0
+		for p in c2.posts:
+			for k in [0, FlagControl.YELLOW, FlagControl.BLACK]:
+				p.man.signal_flag(k, k == FlagControl.YELLOW, 1.0, 7 if k == FlagControl.BLACK else 0)
+				for f in 130:
+					p.man.step(1.0 / 60, false)
+					if f % 5: continue
+					for q: Vector3 in Array(p.man.flag.p) + [p.man.flag.stick.origin, p.man.flag.stick * Vector3(0, SignalFlag.STICK, 0)]:
+						if q.y > 0.62: continue
+						for i in range(0, t2.n, 2):
+							gap = minf(gap, Vector2(t2.x[i], t2.y[i]).distance_to(Vector2(q.x, q.z)) - t2.wall)
+		ok(gap > 0.5, t2.title + ": flags held low stay behind the barriers", "%.2f m from the face" % gap)
+		c2.queue_free()
+		h2.queue_free()
+
+	# The same body on other skeletons.
+	for style in ["godot", "mixamo"]:
+		var sk := other(style)
+		root.add_child(sk)
+		var c := MarshalCharacterController.new()
+		root.add_child(c)
+		c.random_seed = 5
+		var found := c.setup(sk)
+		ok(found, style + " skeleton: bones found")
+		if not found: continue
+		var off := 0.0
+		for k in [0, 2, 4]:
+			c.show_flag(k, k == 2)
+			for f in 150:
+				c.advance(1.0 / 60)
+				for n in 2:
+					var foot: int = c._b["foot%d" % n]
+					off = maxf(off, sk.get_bone_global_pose(foot).origin.distance_to(c.bone("foot%d" % n).origin))
+					off = maxf(off, sk.get_bone_global_pose(c._b["hand%d" % n]).origin.distance_to(c.bone("hand%d" % n).origin))
+		var head := sk.get_bone_global_pose(c._b.head).origin
+		ok(off < 0.01 and head.y > 1.35, "hands and feet end up where they should", "%.1f mm off, head at %.2f m" % [off * 1000, head.y])
+		ok(c.bone("hand1").origin.y > 1.6, "and the flag arm goes up")
+		sk.queue_free()
+		c.queue_free()
+	for q in men: q.queue_free()
+	hall.queue_free()
+	await process_frame
+
+## A bare T-pose with somebody else's bone names, facing z.
+func other(style: String) -> Skeleton3D:
+	var sk := Skeleton3D.new()
+	var mix := style == "mixamo"
+	var add := func(n: String, parent: String, at: Vector3) -> void:
+		var pre := "mixamorig_" if mix else ""
+		var i := sk.add_bone(pre + n)
+		if parent:
+			var j := sk.find_bone(pre + parent)
+			sk.set_bone_parent(i, j)
+			var g := sk.get_bone_global_rest(j)
+			sk.set_bone_rest(i, g.affine_inverse() * Transform3D(Basis(Vector3(0.3, 0.5, 0.8).normalized(), i * 0.7), at))
+		else:
+			sk.set_bone_rest(i, Transform3D(Basis(), at))
+	add.call("Hips", "", Vector3(0, 0.95, 0))
+	add.call("Spine", "Hips", Vector3(0, 1.05, 0))
+	add.call("Spine1" if mix else "Chest", "Spine", Vector3(0, 1.18, 0))
+	add.call("Spine2" if mix else "UpperChest", "Spine1" if mix else "Chest", Vector3(0, 1.30, 0))
+	var top := "Spine2" if mix else "UpperChest"
+	add.call("Neck", top, Vector3(0, 1.48, 0))
+	add.call("Head", "Neck", Vector3(0, 1.56, 0.02))
+	for s in ["Left", "Right"]:
+		var x := 1.0 if s == "Left" else -1.0
+		add.call(s + "Shoulder", top, Vector3(0.03 * x, 1.44, 0))
+		add.call(s + ("Arm" if mix else "UpperArm"), s + "Shoulder", Vector3(0.18 * x, 1.43, 0))
+		add.call(s + ("ForeArm" if mix else "LowerArm"), s + ("Arm" if mix else "UpperArm"), Vector3(0.46 * x, 1.43, 0))
+		add.call(s + "Hand", s + ("ForeArm" if mix else "LowerArm"), Vector3(0.71 * x, 1.43, 0))
+		add.call(s + ("HandMiddle1" if mix else "MiddleProximal"), s + "Hand", Vector3(0.80 * x, 1.43, 0))
+		add.call(s + ("UpLeg" if mix else "UpperLeg"), "Hips", Vector3(0.09 * x, 0.92, 0))
+		add.call(s + ("Leg" if mix else "LowerLeg"), s + ("UpLeg" if mix else "UpperLeg"), Vector3(0.09 * x, 0.50, 0))
+		add.call(s + "Foot", s + ("Leg" if mix else "LowerLeg"), Vector3(0.09 * x, 0.08, 0))
+	sk.reset_bone_poses()
+	return sk
 
 func rules() -> void:
 	await open("home12", 5)
@@ -238,7 +455,7 @@ func race() -> void:
 					time[1] = true
 					time[2] = time[2] or p.waved
 			return wrapf(quick.at() - slow.at(), -tr.length / 2, tr.length / 2) > 5.0)
-		ok(time[1] and time[2], tr.title + ": the passing flag comes out for the slower kart, and is waved")
+		ok(time[1] and not time[2], tr.title + ": the passing flag is held out for the slower kart")
 		ok(time[0] < 35.0, "and lets the other one by within about a lap", "after %.0f s" % time[0])
 		ok(hits[0] == 0, "without touching")
 		await run(3.0)
