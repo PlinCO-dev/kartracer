@@ -286,7 +286,7 @@ func write(a: PackedFloat32Array) -> void:
 	chain.to(0.01 * n)
 	wind.to(0.06 * n * n)
 	rubv.to(a[KartAudio.RUB])
-	bed.to(1.3 * sqrt(a[0] + a[S] + a[S * 2] + a[S * 3]))
+	bed.to(0.8 * sqrt(a[0] + a[S] + a[S * 2] + a[S * 3]))
 	var hd := a[KartAudio.HEAD] > 0.5
 	veil[0].cutoff_hz = 3400.0 if hd else 20000.0
 	veil[1].cutoff_hz = 6000.0 if hd else 20000.0
