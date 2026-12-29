@@ -122,7 +122,10 @@ func update(dt: float, k: KartPhysicsSolver) -> void:
 	var rate := 1.7 if signf(want) == signf(_ks) or _ks == 0.0 else 4.0
 	_ks = move_toward(_ks, want, (rate if want != 0.0 else 2.4) * dt)
 	_kt = move_toward(_kt, _any(GAS), (5.0 if _any(GAS) > 0.0 else 12.0) * dt)
-	_kb = move_toward(_kb, _any(BRAKE), (4.0 if _any(BRAKE) > 0.0 else 14.0) * dt)
+	# A key cannot be pressed by halves, so held down it means a firm press just short of locking,
+	# and less while turning. Analogue pedals keep their whole travel and can lock the axle.
+	var firm := 0.38 * (1.0 - 0.6 * minf(1.0, absf(steer) * 1.6))
+	_kb = move_toward(_kb, _any(BRAKE) * firm, (2.2 if _any(BRAKE) > 0.0 else 8.0) * dt)
 
 	var pad_s := 0.0
 	var pad_t := 0.0
@@ -172,7 +175,7 @@ func update(dt: float, k: KartPhysicsSolver) -> void:
 		_:
 			steer = _ks
 	# Held brake at a standstill backs the kart off a barrier.
-	_back = _back + dt if absf(k.u) < 0.6 + 1.6 * float(reverse) and maxf(_kb, maxf(pad_b, touch_brake)) > 0.5 and maxf(_kt, maxf(pad_t, touch_throttle)) < 0.1 else 0.0
+	_back = _back + dt if absf(k.u) < 0.6 + 1.6 * float(reverse) and maxf(_any(BRAKE), maxf(pad_b, touch_brake)) > 0.5 and maxf(_kt, maxf(pad_t, touch_throttle)) < 0.1 else 0.0
 	reverse = _back > 0.35
 	throttle = maxf(_kt, maxf(pad_t, touch_throttle))
 	brake = maxf(_kb, maxf(pad_b, touch_brake))

@@ -5,9 +5,12 @@ extends SceneTree
 var fails := 0
 func _init() -> void:
 	var verbose := "-v" in OS.get_cmdline_user_args()
-	for floor in 2:
-		for i in 2:
-			for eager in [0.80, 0.95]:
+	for run in 12:
+		var floor := run & 1
+		var i := (run >> 1) & 1
+		var help := run < 8
+		if true:
+			for eager in ([0.80] if run < 4 or not help else [0.95]):
 				var tr := TrackData.load_file("res://assets/home12.json")
 				tr.set_floor(floor) if tr.has_method("set_floor") else null
 				var k := KartPhysicsSolver.new()
@@ -17,6 +20,7 @@ func _init() -> void:
 				k.place(tr.x[s0], tr.y[s0], tr.heading(s0))
 				var p := KartInputProvider.new()
 				p.source = KartInputProvider.Source.KEYS
+				p.help = help
 				var q: Array = []
 				var spins := 0
 				var hits := 0
@@ -83,7 +87,7 @@ func _init() -> void:
 						k.place(tr.line_x(k.track_i), tr.line_y(k.track_i), tr.heading(k.track_i))
 				var good := spins == 0 and hits <= 3 * laps and laps >= 5
 				if not good: fails += 1
-				print("  %s %-9s %-12s pace %.2f  laps %d best %.1f s  spins %d  hard hits %d  sliding %.1f s  resets %d" % ["ok  " if good else "FAIL", ["concrete", "asphalt"][floor], k.spec.name, eager, laps, best, spins, hits, slide, resets])
+				print("  %s %-8s %-9s %-12s pace %.2f  laps %d best %.1f s  spins %d  hard hits %d  sliding %.1f s  resets %d" % ["ok  " if good else "FAIL", "help on" if help else "help off", ["concrete", "asphalt"][floor], k.spec.name, eager, laps, best, spins, hits, slide, resets])
 				p.free()
 	print("%d failed" % fails)
 	quit(1 if fails else 0)
