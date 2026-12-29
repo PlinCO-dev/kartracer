@@ -31,9 +31,9 @@ var _slow := 0.0
 var _count := 0.0
 var _args := {}
 const FEEL := {"steering": [0.0, 100.0, 2.5], "grip": [0.0, 100.0, 2.5], "power": [50.0, 500.0, 10.0]}   # least, most, step
-var feel := {"steering": 55.0, "grip": 62.5, "power": 100.0}
+var feel: Dictionary = KartSpecs.TIERS.average.duplicate()
 var _feel_l := {}
-const SAVE := "user://feel2.json"
+const SAVE := "user://feel3.json"
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -66,6 +66,7 @@ func _ready() -> void:
 	input.telemetry_pressed.connect(func() -> void: hud.telemetry = not hud.telemetry)
 	input.touch_mode.connect(func(_on: bool) -> void: _screens())
 	input.feel_step.connect(_feel)
+	menu.tier.connect(_tier)
 	_load_feel()
 	_buttons()
 	get_window().focus_exited.connect(func() -> void:
@@ -159,6 +160,10 @@ func _buttons() -> void:
 	ui.move_child(v, 2)
 	_feel(0, 0, 0)
 
+func _tier(n: String) -> void:
+	var t: Dictionary = KartSpecs.TIERS[n]
+	_feel(t.steering - feel.steering, t.grip - feel.grip, t.power - feel.power)
+
 func _feel(ds: float, dg: float, dp: float) -> void:
 	feel.steering += ds
 	feel.grip += dg
@@ -168,6 +173,7 @@ func _feel(ds: float, dg: float, dp: float) -> void:
 		_feel_l[q].text = "%s %s%%" % [q.capitalize(), String.num(feel[q], 1).trim_suffix(".0")]
 	solver.set_feel(feel.steering, feel.grip)
 	solver.set_power(feel.power)
+	menu.show_tier(feel)
 	if ds == 0 and dg == 0 and dp == 0:
 		return
 	if OS.has_feature("web"):
@@ -179,7 +185,6 @@ func _feel(ds: float, dg: float, dp: float) -> void:
 		if f:
 			f.store_string(JSON.stringify(feel))
 
-## Saves from before the power dial hold two values and still load.
 func _load_feel() -> void:
 	var got := {}
 	if OS.has_feature("web"):

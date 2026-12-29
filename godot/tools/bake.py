@@ -23,13 +23,18 @@ for sg in (-1, 1):
     for i in range(n):
         a, c = Q[i], Q[i + 1]; d = c - a; l = float(np.hypot(*d)); an = math.atan2(d[1], d[0]) + (math.pi if sg < 0 else 0); m = (a + c) / 2
         blocks.append([round(float(m[0]), 3), round(float(m[1]), 3), round(an + rng.uniform(-.012, .012), 4), round(max(.3, l * 1.005), 3), 2 if rng.random() < .012 else i % 2])
-        nx, ny = -d[1] / (l or 1) * sg, d[0] / (l or 1) * sg; q = m + np.array([nx, ny]) * .56
-        if l > .6 and dist(*q) > hw + .65: tyres.append([round(float(q[0]), 2), round(float(q[1]), 2), round(an + rng.uniform(-.15, .15), 3)])
+        # Kart slicks stand in rows behind the blocks, overlapping, two deep where there is room.
+        nx, ny = -d[1] / (l or 1) * sg, d[0] / (l or 1) * sg
+        for k in range(3):
+            for deep in ((0, 1) if k != 1 else (0,)):
+                q = a + d * ((k + .5 * deep + .25) / 3) + np.array([nx, ny]) * (.40 + .235 * deep)
+                if dist(*q) > hw + .56 + .235 * deep: tyres.append([round(float(q[0]), 2), round(float(q[1]), 2), round(an + rng.uniform(-.16, .16), 3), round(float(rng.uniform(.86, 1.04)), 2)])
 
 # ---- LED high-bays on a regular grid, so the floor shader can reflect them exactly
 nx_, ny_ = max(2, round(W / 10.4)), max(2, round(D / 8.6)); sx, sy = W / nx_, D / ny_; LH = 5.9; hx, hy = 1.3, .2
 lights = [(X0 + sx * (i + .5), Y0 + sy * (j + .5)) for i in range(nx_) for j in range(ny_)]
-cols = [[round(X0 + sx * i * 2, 2), round(Y0 + sy * j * 2, 2)] for i in range(1, nx_ // 2 + 1) for j in range(1, ny_ // 2 + 1) if X0 + sx * i * 2 < X1 - 1 and Y0 + sy * j * 2 < Y1 - 1 and dist(X0 + sx * i * 2, Y0 + sy * j * 2) > hw + .85]
+cols = [[round(X0 + sx * i, 2), round(Y0 + sy * j, 2)] for i in range(1, nx_) for j in range(1, ny_) if dist(X0 + sx * i, Y0 + sy * j) > hw + .85]
+big = [c + [round(float(rng.uniform(0, 6)), 2)] for c in cols if hw + 1.75 < dist(*c) < hw + 6]      # tractor tyres round the columns nearest the track
 
 # ---- barrier mask and colour, seen from above
 S = 2; im = Image.new('RGBA', (w, h)); dr = ImageDraw.Draw(im); pal = [(236, 208, 24, 255), (26, 27, 30, 255), (176, 34, 42, 255)]
@@ -128,5 +133,5 @@ for i_, (s_, z_) in enumerate((('51', 190), ('KR', 170))): f_ = ImageFont.truety
 gp.save(A + 'glove_print.png')
 # glass-fibre weave of the seat, as a normal map
 q = 256; yy, xx = np.mgrid[0:q, 0:q]; hgt = np.sin(xx / q * 2 * math.pi * 16) * .5 + .12 * np.sin(yy / q * 2 * math.pi * 32); gx_, gy_ = np.gradient(hgt, axis=1), np.gradient(hgt, axis=0); nn = np.dstack([-gx_ * 2.2, gy_ * 2.2, np.ones_like(hgt)]); nn /= np.linalg.norm(nn, axis=2, keepdims=True); Image.fromarray(((nn * .5 + .5) * 255).astype(np.uint8)).save(A + 'seat_n.png')
-json.dump({'rect': [X0, Y0, W, D], 'h': H, 'led_h': LH, 'grid': [nx_, ny_], 'led': [hx, hy], 'blocks': blocks, 'tyres': tyres, 'columns': cols}, open(A + 'hall.json', 'w'))
+json.dump({'rect': [X0, Y0, W, D], 'h': H, 'led_h': LH, 'grid': [nx_, ny_], 'led': [hx, hy], 'blocks': blocks, 'tyres': tyres, 'columns': cols, 'big': big}, open(A + 'hall.json', 'w'))
 print('hall %.0f x %.0f m, %d fixtures, %d blocks, %d tyres, %d columns, map %dx%d' % (W, D, len(lights), len(blocks), len(tyres), len(cols), w, h), FONT)

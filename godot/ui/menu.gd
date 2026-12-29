@@ -3,10 +3,12 @@ extends Control
 ## Start and pause screen.
 
 signal go
+signal tier(name: String)
 var opt := {"kart": 0, "floor": 0, "wheel": 0, "help": true, "line": false, "tilt": false, "sound": true}
 var _panel: PanelContainer
 var _btns := {}
 var _go: Button
+var _tiers := {}
 var _title: Label
 var _note: Label
 var _hint: Label
@@ -96,6 +98,12 @@ func _ready() -> void:
 			refresh())
 		h.add_child(b)
 		_btns[q[0]] = b
+	for n: String in KartSpecs.TIERS:
+		var b := _btn("")
+		b.pressed.connect(func() -> void: tier.emit(n))
+		v.add_child(b)
+		_tiers[n] = b
+	show_tier(KartSpecs.TIERS.average)
 	_go = _btn("Drive", true)
 	_go.pressed.connect(func() -> void: go.emit())
 	v.add_child(_go)
@@ -109,6 +117,16 @@ func set_mode(paused: bool, touch: bool) -> void:
 	_go.text = "Carry on" if paused else "Drive"
 	_hint.text = "Left thumb steers. Slide up a pedal for more. Hold Brake when stopped to reverse" if touch else "Arrows or WASD drive. C camera, T tyre data, R back on track, Esc pause. Hold brake to reverse. Keys 1 2 steering, 3 4 grip, 5 6 power"
 	_btns.tilt.visible = touch
+
+## Lit while the dials match the tier. Pressing it puts them back.
+func show_tier(feel: Dictionary) -> void:
+	for n: String in _tiers:
+		var t: Dictionary = KartSpecs.TIERS[n]
+		var on := true
+		for q in t:
+			on = on and absf(t[q] - feel[q]) < 0.01
+		_tiers[n].text = "%s setup: steering %s, grip %s, power %s" % [n.capitalize(), str(t.steering).trim_suffix(".0"), str(t.grip).trim_suffix(".0"), str(t.power).trim_suffix(".0")]
+		_paint(_tiers[n], on)
 
 func refresh() -> void:
 	for k in ["kart", "floor", "wheel"]:

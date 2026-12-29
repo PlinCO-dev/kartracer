@@ -24,6 +24,8 @@ func build(t: TrackData) -> void:
 	_shell()
 	_start()
 	_racing_line()
+	_cracks()
+	_tvs()
 
 func _share(m: ShaderMaterial) -> ShaderMaterial:
 	m.set_shader_parameter("hall_light", load("res://assets/hall_light.png"))
@@ -78,9 +80,9 @@ func _many(mesh: Mesh, m: Material, xf: Array[Transform3D], parent: Node3D = sel
 func set_floor(asphalt: bool) -> void:
 	floor_mat.set_shader_parameter("albedo_tex", load("res://assets/asphalt.jpg" if asphalt else "res://assets/concrete.jpg"))
 	floor_mat.set_shader_parameter("normal_tex", load("res://assets/asphalt-n.jpg" if asphalt else "res://assets/concrete-n.jpg"))
-	floor_mat.set_shader_parameter("tile", 3.2 if asphalt else 5.5)
+	floor_mat.set_shader_parameter("tile", 3.2 if asphalt else 4.0)
 	floor_mat.set_shader_parameter("gloss", 0.12 if asphalt else 1.0)
-	floor_mat.set_shader_parameter("tint", Vector3(0.62, 0.62, 0.64) if asphalt else Vector3(0.92, 0.91, 0.90))
+	floor_mat.set_shader_parameter("tint", Vector3(0.62, 0.62, 0.64) if asphalt else Vector3(0.86, 0.84, 0.80))
 	track.set_floor(1 if asphalt else 0)
 
 func _floor() -> void:
@@ -90,64 +92,123 @@ func _floor() -> void:
 	floor_mat.set_shader_parameter("light_tex", load("res://assets/floor_light.png"))
 	floor_mat.set_shader_parameter("wear_tex", load("res://assets/floor_wear.png"))
 	floor_mat.set_shader_parameter("barrier_tex", load("res://assets/barrier_map.png"))
+	floor_mat.set_shader_parameter("detail_tex", load("res://assets/concrete-d.jpg"))
 	set_floor(false)
 	var p := PlaneMesh.new()
 	p.size = Vector2(_rect.z, _rect.w)
 	_mesh(p, floor_mat, Vector3(_rect.x + _rect.z / 2, 0, _rect.y + _rect.w / 2))
 
 func _barriers() -> void:
-	# One moulded unit: a box with softened edges, so the light catches its lip.
-	var sides := _unit(0.5, 0.46, 0.03)
-	var lists: Array = [[], [], []]
+	var lists: Array = [[], [], [], []]
+	var n := 0
 	for b in info.blocks:
 		var bs := Basis(Vector3.UP, -b[2]).scaled_local(Vector3(b[3], 1, 1))
-		lists[int(b[4])].append(Transform3D(bs, Vector3(b[0], 0, b[1])))
-	var ye: Texture2D = load("res://assets/barrier-yellow.jpg")
-	var bk: Texture2D = load("res://assets/barrier-black.jpg")
-	var mats := [solid(Color.WHITE, ye, 0.7), solid(Color.WHITE, bk, 0.8), solid(Color(1, 0.16, 0.12), ye, 0.7)]
-	for k in 3:
+		var k := int(b[4])
+		n += 1
+		if k == 0 and n % 11 == 3:
+			k = 3
+		lists[k].append(Transform3D(bs, Vector3(b[0], 0, b[1])))
+	var unit := block_mesh()
+	for k in 4:
 		var a: Array[Transform3D] = []
 		a.assign(lists[k])
-		_many(sides, mats[k], a)
+		_many(unit, block_mat(k), a)
+	# Worn kart slicks stand behind the blocks; tractor tyres lie round the columns.
 	var ty: Array[Transform3D] = []
 	for q in info.tyres:
-		ty.append(Transform3D(Basis(Vector3.UP, -q[2]) * Basis(Vector3.RIGHT, PI / 2), Vector3(q[0], 0.27, q[1])))
-	_many(_tyre(0.28, 0.17, 0.2, 14), solid(Color("#1b1b1d"), null, 0.25), ty)
+		ty.append(Transform3D((Basis(Vector3.UP, -q[2]) * Basis(Vector3.RIGHT, PI / 2)).scaled(Vector3.ONE * q[3]), Vector3(q[0], 0.2 * q[3], q[1])))
+	_many(_tyre([Vector2(0.12, -0.10), Vector2(0.19, -0.10), Vector2(0.20, -0.07), Vector2(0.187, 0.0), Vector2(0.20, 0.07), Vector2(0.19, 0.10)], 11), solid(Color("#1d1d1f"), null, 0.3), ty)
+	var bt: Array[Transform3D] = []
+	for q in info.big:
+		bt.append(Transform3D(Basis(Vector3.UP, q[2]), Vector3(q[0], 0.24, q[1])))
+	_many(_tyre([Vector2(0.36, -0.20), Vector2(0.62, -0.24), Vector2(0.76, -0.20), Vector2(0.80, 0.0), Vector2(0.76, 0.20), Vector2(0.62, 0.24), Vector2(0.36, 0.20), Vector2(0.33, 0.0), Vector2(0.36, -0.20)], 36, 0.045), solid(Color("#19191b"), null, 0.2), bt)
 
-## Chamfered block, one metre long, uv on the long faces covering the photo.
-func _unit(h: float, d: float, c: float) -> ArrayMesh:
+static var _block: ArrayMesh
+var _block_mats := {}
+
+## 0 yellow, 1 black, 2 red, 3 yellow with a dark panel.
+func block_mat(k: int) -> ShaderMaterial:
+	if not _block_mats.has(k):
+		var tex: Texture2D = load("res://assets/barrier-%s.jpg" % ["yellow", "black", "yellow", "panel"][k])
+		_block_mats[k] = solid(Color(1, 0.16, 0.12) if k == 2 else Color.WHITE, tex, 0.8 if k == 1 else 0.65)
+	return _block_mats[k]
+
+## One moulded HDPE unit, a metre long: sides that lean in, a softened lip, and a top whose rounded tongue
+## laps over the next block. A raised badge with a hand hole sits in the middle.
+static func block_mesh() -> ArrayMesh:
+	if _block:
+		return _block
 	var s := SurfaceTool.new()
 	s.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var x := 0.5
-	var z := d / 2
-	var quad := func(a: Vector3, b: Vector3, e: Vector3, f: Vector3, u0: Vector2, u1: Vector2) -> void:
-		var n := (e - a).cross(b - a).normalized()
-		var pts := [a, b, e, a, e, f]
-		var uv := [Vector2(u0.x, u1.y), Vector2(u1.x, u1.y), Vector2(u1.x, u0.y), Vector2(u0.x, u1.y), Vector2(u1.x, u0.y), Vector2(u0.x, u0.y)]
-		for i in [0, 2, 1, 3, 5, 4]:
-			s.set_normal(-n)
+	var h := 0.47
+	var tri := func(p: Array, uv: Array, c: Color) -> void:
+		var n: Vector3 = (p[2] - p[0]).cross(p[1] - p[0]).normalized()
+		for i in 3:
+			s.set_color(c)
+			s.set_normal(n)
 			s.set_uv(uv[i])
-			s.add_vertex(pts[i])
-	var g := 0.012
+			s.add_vertex(p[i])
+	var quad := func(a: Vector3, b: Vector3, c: Vector3, d: Vector3, u0: Vector2, u1: Vector2, col := Color.WHITE) -> void:
+		var t := [Vector2(u0.x, u1.y), Vector2(u1.x, u1.y), Vector2(u1.x, u0.y), Vector2(u0.x, u0.y)]
+		tri.call([a, c, b], [t[0], t[2], t[1]], col)
+		tri.call([a, d, c], [t[0], t[3], t[2]], col)
+	# Wall profile, half width against height.
+	var prof := [Vector2(0.24, 0.0), Vector2(0.222, h - 0.045), Vector2(0.214, h - 0.014), Vector2(0.196, h)]
+	var vs := [0.99, 0.12, 0.07, 0.03]
 	for q in [1.0, -1.0]:
-		quad.call(Vector3(-x * q + g * q, 0, z * q), Vector3(x * q - g * q, 0, z * q), Vector3(x * q - g * q, h - c, z * q), Vector3(-x * q + g * q, h - c, z * q), Vector2(0.02, 0.08), Vector2(0.98, 0.98))
-		quad.call(Vector3(-x * q + g * q, h - c, z * q), Vector3(x * q - g * q, h - c, z * q), Vector3(x * q - g * q, h, (z - c) * q), Vector3(-x * q + g * q, h, (z - c) * q), Vector2(0.1, 0.12), Vector2(0.9, 0.16))
-		quad.call(Vector3((x - g) * q, 0, z * q), Vector3((x - g) * q, 0, -z * q), Vector3((x - g) * q, h - 0.01, -z * q), Vector3((x - g) * q, h - 0.01, z * q), Vector2(0.3, 0.2), Vector2(0.6, 0.9))
-	quad.call(Vector3(-x + g, h, z - c), Vector3(x - g, h, z - c), Vector3(x - g, h, -z + c), Vector3(-x + g, h, -z + c), Vector2(0.1, 0.14), Vector2(0.9, 0.3))
-	return s.commit()
+		for i in 3:
+			var g := 0.006 if i == 0 else 0.004
+			var lo: Vector2 = prof[i]
+			var hi: Vector2 = prof[i + 1]
+			quad.call(Vector3((-0.5 + g) * q, lo.y, lo.x * q), Vector3((0.5 - g) * q, lo.y, lo.x * q), Vector3((0.5 - g) * q, hi.y, hi.x * q), Vector3((-0.5 + g) * q, hi.y, hi.x * q), Vector2(0.01, vs[i + 1]), Vector2(0.99, vs[i]))
+		quad.call(Vector3((0.5 - 0.006) * q, 0, 0.24 * q), Vector3((0.5 - 0.006) * q, 0, -0.24 * q), Vector3((0.5 - 0.006) * q, h - 0.01, -0.2 * q), Vector3((0.5 - 0.006) * q, h - 0.01, 0.2 * q), Vector2(0.02, 0.1), Vector2(0.06, 0.9), Color(0.5, 0.5, 0.5))
+	var w := 0.196
+	var steps := 10
+	var bow := func(z: float) -> float: return 0.105 * (1.0 - (z / w) * (z / w))
+	for i in steps:
+		var z0 := -w + 2.0 * w * i / steps
+		var z1 := -w + 2.0 * w * (i + 1) / steps
+		var a := Vector3(-0.5 + bow.call(z0) - 0.004, h, z0)
+		var b := Vector3(-0.5 + bow.call(z1) - 0.004, h, z1)
+		var c := Vector3(0.5 + bow.call(z1), h + 0.007, z1)
+		var d := Vector3(0.5 + bow.call(z0), h + 0.007, z0)
+		quad.call(b, c, d, a, Vector2(0.06, 0.01), Vector2(0.94, 0.11))
+		# Edge of the tongue.
+		quad.call(c, c - Vector3(0, 0.03, 0), d - Vector3(0, 0.03, 0), d, Vector2(0.1, 0.02), Vector2(0.2, 0.06), Color(0.72, 0.72, 0.72))
+	var ring := func(rx: float, rz: float, y: float, c: Color) -> void:
+		var pts: Array = []
+		for i in 20:
+			var t := TAU * i / 20
+			pts.append(Vector3(0.05 + signf(cos(t)) * (rx - rz) + cos(t) * rz, y, sin(t) * rz))
+		for i in 20:
+			tri.call([Vector3(0.05, y, 0), pts[i], pts[(i + 1) % 20]], [Vector2(0.3, 0.05), Vector2(0.35, 0.03), Vector2(0.35, 0.06)], c)
+	ring.call(0.205, 0.082, h + 0.009, Color(0.80, 0.80, 0.80))
+	ring.call(0.190, 0.069, h + 0.0105, Color(1.0, 1.0, 1.0))
+	ring.call(0.085, 0.036, h + 0.012, Color(0.035, 0.032, 0.03))
+	_block = s.commit()
+	return _block
 
-func _tyre(r: float, inner: float, w: float, seg: int) -> ArrayMesh:
+## Turned shape from a profile of (radius, height); lug lifts every other segment into a tread bar.
+func _tyre(prof: Array, seg: int, lug := 0.0) -> ArrayMesh:
 	var s := SurfaceTool.new()
 	s.begin(Mesh.PRIMITIVE_TRIANGLES)
 	s.set_smooth_group(0)
-	var prof := [Vector2(inner, -w * 0.4), Vector2(r * 0.9, -w / 2), Vector2(r, -w * 0.3), Vector2(r, w * 0.3), Vector2(r * 0.9, w / 2), Vector2(inner, w * 0.4), Vector2(inner, -w * 0.4)]
+	var rmax := 0.0
+	for p in prof: rmax = maxf(rmax, p.x)
 	for i in seg:
 		var a := TAU * i / seg
 		var b := TAU * (i + 1) / seg
+		var ea := 1.0 + (lug if i % 4 < 2 else 0.0)
+		var eb := 1.0 + (lug if (i + 1) % 4 < 2 else 0.0)
 		for k in prof.size() - 1:
 			var p: Vector2 = prof[k]
 			var q: Vector2 = prof[k + 1]
-			var v := [Vector3(cos(a) * p.x, p.y, sin(a) * p.x), Vector3(cos(b) * p.x, p.y, sin(b) * p.x), Vector3(cos(b) * q.x, q.y, sin(b) * q.x), Vector3(cos(a) * q.x, q.y, sin(a) * q.x)]
+			var rim := rmax * 0.93
+			var pa := p.x * (ea if p.x > rim else 1.0)
+			var pb := p.x * (eb if p.x > rim else 1.0)
+			var qa := q.x * (ea if q.x > rim else 1.0)
+			var qb := q.x * (eb if q.x > rim else 1.0)
+			var v := [Vector3(cos(a) * pa, p.y, sin(a) * pa), Vector3(cos(b) * pb, p.y, sin(b) * pb), Vector3(cos(b) * qb, q.y, sin(b) * qb), Vector3(cos(a) * qa, q.y, sin(a) * qa)]
 			for j in [0, 1, 2, 0, 2, 3]:
 				s.add_vertex(v[j])
 	s.generate_normals()
@@ -210,7 +271,9 @@ func _shell() -> void:
 		_box(Vector3(len, h, 0.2), red, Vector3(0, h / 2, 0), g)
 		_box(Vector3(len, 1.5, 0.06), grey, Vector3(0, 2.0, 0.12), g)
 		_box(Vector3(len, 1.7, 0.08), solid(Color("#34353a"), null, 0.1, 0.0), Vector3(0, h - 0.85, 0.12), g)
-		_box(Vector3(len - 1, 0.06, 0.2), steel, Vector3(0, 1.05, 2.4), g)
+		_box(Vector3(len - 1, 0.05, 0.34), solid(Color("#8f9296"), null, 1.0), Vector3(0, 1.06, 2.4), g)
+		_box(Vector3(len - 1, 0.09, 0.30), solid(Color("#141518"), null, 0.6), Vector3(0, 0.99, 2.4), g)
+		_dress(g, len, k)
 		var rails: Array[Transform3D] = []
 		var pil: Array[Transform3D] = []
 		var q := -len / 2 + 1
@@ -242,20 +305,46 @@ func _shell() -> void:
 	_many(lb, led, fx, roof)
 	var beam := StandardMaterial3D.new()
 	beam.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	beam.albedo_color = Color("#3a1216")
+	beam.albedo_color = Color("#3c0f14")
 	for j in range(1, ny):
-		_box(Vector3(w, 0.4, 0.4), beam, Vector3(cx, h - 0.25, _rect.y + d * j / ny), roof)
+		_box(Vector3(w, 0.5, 0.26), beam, Vector3(cx, h - 0.92, _rect.y + d * j / ny), roof)
+	for j in range(1, nx, 2):
+		_box(Vector3(0.26, 0.42, d), beam, Vector3(_rect.x + w * j / nx, h - 0.88, cz), roof)
 	var joist: Array[Transform3D] = []
+	var web: Array[Transform3D] = []
 	var x := _rect.x
 	while x < _rect.x + w:
-		joist.append(Transform3D(Basis(), Vector3(x, h - 0.08, cz)))
-		x += 2.2
+		joist.append(Transform3D(Basis(), Vector3(x, h - 0.05, cz)))
+		joist.append(Transform3D(Basis(), Vector3(x, h - 0.62, cz)))
+		var z := _rect.y
+		var up_ := true
+		while z < _rect.y + d:
+			web.append(Transform3D(Basis(Vector3(0, 0, 1), Vector3(0, 0.57, 0.62 if up_ else -0.62), Vector3(1, 0, 0)), Vector3(x, h - 0.335, z + 0.31)))
+			z += 0.62
+			up_ = not up_
+		x += 2.6
 	var jb := BoxMesh.new()
-	jb.size = Vector3(0.07, 0.12, d)
+	jb.size = Vector3(0.07, 0.05, d)
 	var jm := StandardMaterial3D.new()
 	jm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	jm.albedo_color = Color("#24252a")
+	jm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_many(jb, jm, joist, roof)
+	var wq := QuadMesh.new()
+	wq.size = Vector2(0.03, 1.0)
+	_many(wq, jm, web, roof)
+	# Air ducts and a sprinkler main run the length of the hall under the joists.
+	var pale := StandardMaterial3D.new()
+	pale.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pale.albedo_color = Color("#4b4a4a")
+	for q in [[0.27, 0.32], [0.71, 0.32], [0.46, 0.06], [0.93, 0.06]]:
+		var c := CylinderMesh.new()
+		c.top_radius = q[1]
+		c.bottom_radius = q[1]
+		c.height = w
+		c.radial_segments = 12
+		var i := _mesh(c, pale if q[1] > 0.1 else beam, Vector3(cx, h - 0.75 - q[1], _rect.y + d * q[0]), roof)
+		i.rotation.z = PI / 2
 	var lo: Array[Transform3D] = []
 	var up: Array[Transform3D] = []
 	for c in info.columns:
@@ -267,6 +356,96 @@ func _shell() -> void:
 	var c2 := BoxMesh.new()
 	c2.size = Vector3(0.28, h - 1.8, 0.28)
 	_many(c2, solid(Color("#c9cacb"), null, 0.2, 0.0), up, roof)
+
+## Banners in black frames, notices, a roller door and screens: the wall as the photographs show it, with
+## this game's own names on it.
+func _dress(g: Node3D, len: float, k: int) -> void:
+	var black := solid(Color("#101114"), null, 0.35, 0.0)
+	var frame := solid(Color("#2c2e33"), null, 0.5, 0.0)
+	var words := [["KARTRACER", "HOME TWELVE", "SLOW DOWN", "PIT ENTRY"], ["KARTRACER", "KEEP LEFT", "HOME TWELVE"], ["HOME TWELVE", "KARTRACER", "NO CONTACT", "START  FINISH"], ["KARTRACER", "SLOW DOWN", "HOME TWELVE"]][k] as Array
+	var n := words.size()
+	for i in n:
+		var x := len * ((i + 0.5) / n - 0.5) + (1.7 if i % 2 else -1.2)
+		var bw := 7.4 if i % 2 == 0 else 5.6
+		_box(Vector3(bw, 1.45, 0.05), black, Vector3(x, 3.75, 0.24), g)
+		for s in [-1.0, 1.0]:
+			_box(Vector3(bw + 0.2, 0.07, 0.12), frame, Vector3(x, 3.75 + s * 0.79, 0.27), g)
+			_box(Vector3(0.07, 1.65, 0.12), frame, Vector3(x + s * (bw / 2 + 0.07), 3.75, 0.27), g)
+		var warn: bool = words[i] in ["SLOW DOWN", "NO CONTACT", "KEEP LEFT"]
+		var l := Label3D.new()
+		l.text = words[i]
+		l.font = load("res://assets/saira-condensed-latin-900-normal.woff2")
+		l.font_size = 150
+		l.pixel_size = 0.0055
+		l.modulate = YELLOW if warn else Color("#d9d9d4") if i % 2 else Color("#d2343c")
+		l.outline_size = 0
+		l.position = Vector3(x, 3.75, 0.34)
+		g.add_child(l)
+		# Framed notices at eye level.
+		for q in 3:
+			var px := x + (q - 1) * 1.7
+			_box(Vector3(0.62, 0.86, 0.03), black, Vector3(px, 1.95, 0.17), g)
+			_box(Vector3(0.52, 0.76, 0.035), solid([Color("#3a4a5e"), Color("#a9aaa6"), Color("#7b2a2e")][(q + i) % 3], null, 0.3, 0.0), Vector3(px, 1.95, 0.175), g)
+	if k % 2 == 0:
+		var white := solid(Color("#c4c5c3"), null, 0.4, 0.15)
+		_box(Vector3(3.6, 2.9, 0.06), white, Vector3(len * 0.12, 1.45, 0.16), g)
+		var slats: Array[Transform3D] = []
+		for i in 14:
+			slats.append(Transform3D(Basis(), Vector3(len * 0.12, 0.12 + i * 0.2, 0.2)))
+		var sb := BoxMesh.new()
+		sb.size = Vector3(3.6, 0.02, 0.02)
+		_many(sb, solid(Color("#7d7e7d"), null, 0.2, 0.0), slats, g)
+
+## Timing screens hung on a few columns near the track.
+func _tvs() -> void:
+	var at := 0
+	for i in info.columns.size():
+		if i % 7 != 2:
+			continue
+		var c: Array = info.columns[i]
+		at += 1
+		for s in [-1.0, 1.0]:
+			_box(Vector3(1.24, 0.74, 0.05), solid(Color("#0b0c0e"), null, 0.8, 0.0), Vector3(c[0], 2.75, c[1] + s * 0.22), roof)
+			var m := StandardMaterial3D.new()
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m.albedo_color = Color(0.05, 0.16, 0.34) if at % 2 else Color(0.09, 0.10, 0.13)
+			_box(Vector3(1.16, 0.66, 0.05), m, Vector3(c[0], 2.75, c[1] + s * 0.226), roof)
+			var l := Label3D.new()
+			l.text = "HOME TWELVE\nLIVE TIMING" if at % 2 else "KARTRACER\nNEXT HEAT"
+			l.font = load("res://assets/saira-condensed-latin-700-normal.woff2")
+			l.font_size = 64
+			l.pixel_size = 0.0036
+			l.outline_size = 0
+			l.position = Vector3(c[0], 2.75, c[1] + s * 0.254)
+			l.rotation.y = 0.0 if s > 0 else PI
+			roof.add_child(l)
+
+## Hairline cracks: thin dark ribbons that wander across the slab and fade at both ends.
+func _cracks() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var s := SurfaceTool.new()
+	s.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for n in 46:
+		var i := rng.randi() % track.n
+		var p := _at(i, rng.randf_range(-track.half, track.half), 0.0035)
+		var a := rng.randf() * TAU
+		var steps := rng.randi_range(12, 44)
+		for k in steps:
+			a += rng.randfn(0.0, 0.22)
+			var q := p + Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.05, 0.14)
+			var side := Vector3(-sin(a), 0, cos(a)) * rng.randf_range(0.0012, 0.0032)
+			var f := 0.62 * sin(PI * (k + 0.5) / steps)
+			for v in [p - side, q - side, q + side, p - side, q + side, p + side]:
+				s.set_color(Color(0.07, 0.065, 0.06, f))
+				s.add_vertex(v)
+			p = q
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.vertex_color_use_as_albedo = true
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_mesh(s.commit(), m)
 
 func _start() -> void:
 	var g := Node3D.new()

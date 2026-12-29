@@ -7,7 +7,7 @@ var FEEL := [100.0, 100.0]
 func _init() -> void:
 	var verbose := "-v" in OS.get_cmdline_user_args()
 	for run in 16:
-		FEEL = [100.0, 100.0] if run < 12 else [[55.0, 62.5], [55.0, 62.5], [55.0, 62.5], [55.0, 62.5]][run - 12]
+		FEEL = [100.0, 100.0] if run < 12 else [KartSpecs.TIERS.average.steering, KartSpecs.TIERS.average.grip]
 		var floor := run & 1
 		var i := (run >> 1) & 1
 		var help := run < 8 or run > 11
@@ -18,6 +18,7 @@ func _init() -> void:
 				var k := KartPhysicsSolver.new()
 				k.setup(KartSpecs.all()[i], tr)
 				k.set_feel(FEEL[0], FEEL[1])
+				k.set_power(100.0 if run < 12 else KartSpecs.TIERS.average.power)
 				var s0 := tr.n - 12
 				for m in tr.n: tr.line_o[m] *= 0.7     # leaves a margin to the wall
 				k.place(tr.x[s0], tr.y[s0], tr.heading(s0))

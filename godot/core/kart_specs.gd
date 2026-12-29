@@ -11,6 +11,11 @@ const TWO_STROKE := 1
 ## Crank torque of an open 125 cc water-cooled two-stroke, N·m at 1000 rpm steps from 0 to 15000.
 const TORQUE_125: PackedFloat32Array = [0.0, 6.0, 8.5, 9.5, 10.5, 11.8, 13.4, 15.6, 17.8, 19.4, 20.4, 20.0, 18.2, 15.0, 10.5, 5.0]
 
+## Set-ups by level of driver, as dial percentages. Average is what a new player starts with.
+const TIERS := {
+	"average": {"steering": 42.5, "grip": 52.5, "power": 130.0},
+}
+
 static func all() -> Array[Dictionary]:
 	return [electric(), two_stroke()]
 
