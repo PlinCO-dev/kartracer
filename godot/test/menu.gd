@@ -61,7 +61,7 @@ func _run() -> void:
 	root.add_child(main)
 	for i in 5: await process_frame
 	var menu: GameMenu = main.menu
-	check(at() == menu._go, "starts on Drive")
+	check(at() == menu._tiles[0], "starts on Race")
 
 	# The advanced settings stay out of sight, and their keys dead, until the passcode has been given.
 	var tuned := func() -> Array: return [main.feel.duplicate(), main.barrier_kg, main.barrier_push, main.hud.telemetry]
@@ -89,13 +89,17 @@ func _run() -> void:
 	for c: Key in [KEY_2, KEY_3, KEY_5, KEY_7, KEY_0]: await key(c)
 	check(tuned.call() == kept, "and back %s %s" % [tuned.call(), kept])
 	# Walk everywhere the d-pad can go, on every page.
-	for p: String in ["", "options", "advanced"]:
+	var perfect := LapBook.perfect("indoor350", 0, 0)
+	main.coach.setup(main.track, perfect)
+	main.laps_done.assign([perfect, perfect])
+	main.lap_numbers.assign([1, 2])
+	for p: String in ["", "setup", "paused", "results", "review", "options", "advanced"]:
 		menu.turn_to(p)
 		var seen := await walk(menu._first[p])
 		var missed := []
 		for b: Button in menu.find_children("*", "Button", true, false):
 			if b.is_visible_in_tree() and b not in seen: missed.append(b.text)
-		check(missed.is_empty() and seen.size() > 8, "d-pad reaches all %d buttons of page \"%s\" %s" % [seen.size(), p, missed])
+		check(missed.is_empty() and seen.size() > 2, "d-pad reaches all %d buttons of page \"%s\" %s" % [seen.size(), p, missed])
 	menu.turn_to("options")
 	menu._btns.engine.grab_focus()
 	await tap(JOY_BUTTON_A)
@@ -105,19 +109,22 @@ func _run() -> void:
 	check(main.audio.engine_on and not main.audio.on, "the others off, engine sound on")
 	menu._btns.sound.pressed.emit()
 	await tap(JOY_BUTTON_B)
-	check(menu.page == "" and at() == menu._go, "B goes back to the first page")
+	check(menu.page == "results", "B goes back to the page it came from")
+	await tap(JOY_BUTTON_B)
+	check(menu.page == "" and at() == menu._tiles[0], "and to the first page")
+	main.laps_done.clear()
 	menu.turn_to("advanced")
 	for i in 3: await process_frame
 
 	# Tilt steering: level is straight, 30 degrees is full lock, and the thumb wheel stays until a sensor answers.
 	var st := KartInputProvider.tilt_steer
 	check(st.call(0.0) == 0.0 and st.call(0.02) == 0.0 and is_equal_approx(st.call(0.6), 1.0) and is_equal_approx(st.call(-0.6), -1.0) and st.call(0.2) > 0.3 and st.call(0.2) < 0.4, "tilt angle to steering")
-	menu.set_mode(false, true)
+	menu.set_touch(true)
 	menu._btns.tilt.pressed.emit()
 	check(main.input.tilt and not main.input.tilting() and menu.opt.tilt, "tilt switched on, thumb wheel kept without a sensor")
 	menu._btns.tilt.pressed.emit()
 	check(not main.input.tilt, "tilt switched off")
-	menu.set_mode(false, false)
+	menu.set_touch(false)
 
 	var was: float = main.barrier_push
 	menu._pushes[0][1].value = 100.0
@@ -159,7 +166,9 @@ func _run() -> void:
 	menu.lock()
 	check(not menu.open and menu.page == "" and not main._dials.visible and not main.input.advanced and main.feel.steering == steer, "locked again, settings kept")
 
-	menu._go.grab_focus()
+	menu._tiles[0].grab_focus()
+	await tap(JOY_BUTTON_A)
+	check(menu.page == "setup" and at() == menu._go, "A on Race leads to its page, on Drive")
 	await stick(JOY_AXIS_LEFT_Y, -1.0)
 	check(at() != menu._go and menu.is_ancestor_of(at()), "left stick moves")
 	menu._btns.track[0].grab_focus()
@@ -174,9 +183,9 @@ func _run() -> void:
 	await key(KEY_ESCAPE)
 	check(menu.page == "" and not main.playing, "Esc goes back a page")
 	await tap(JOY_BUTTON_B)
-	check(not main.playing, "B does nothing before the first race")
+	check(not main.playing and menu.page == "", "B does nothing before the first race")
 
-	menu._go.grab_focus()
+	await tap(JOY_BUTTON_A)
 	await tap(JOY_BUTTON_A)
 	check(main.playing and main.track_i == 1, "A on Drive starts the picked track")
 	check(at() == null, "nothing holds focus while driving")
@@ -184,11 +193,18 @@ func _run() -> void:
 	await tap(JOY_BUTTON_A)
 	check(at() == null and main.playing, "driving buttons stay with the kart")
 	await tap(JOY_BUTTON_START)
-	check(not main.playing and at() == menu._go, "Start pauses, on Carry on")
+	check(not main.playing and at() == menu._on, "Start pauses, on Carry on")
 	await tap(JOY_BUTTON_B)
 	check(main.playing, "B carries on")
 	await tap(JOY_BUTTON_START)
 	await tap(JOY_BUTTON_A)
 	check(main.playing, "A carries on")
+	await key(KEY_ESCAPE)
+	check(not main.playing and menu.page == "paused", "Esc pauses")
+	menu.turn_to("")
+	check(menu._back_to_it.visible, "from the first page there is a way back to the race")
+	await key(KEY_ESCAPE)
+	await key(KEY_ESCAPE)
+	check(main.playing, "Esc twice carries on")
 	print("menu: %d failures" % fails)
 	quit(1 if fails else 0)

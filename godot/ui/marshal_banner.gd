@@ -28,6 +28,13 @@ func on_alert(t: String, d: String, seconds: float, who: Racer) -> void:
 	left = seconds if seconds > 0.0 else 2.6
 	if audio: audio.chime()
 
+## For the player's own laps: no sound, up for `seconds`.
+func tell(t: String, d: String, seconds: float) -> void:
+	title = t
+	detail = d
+	full = 0.0
+	left = seconds
+
 func clear() -> void:
 	left = 0.0
 	_drop = 0.0
@@ -65,14 +72,20 @@ func _draw() -> void:
 	RaceStyle.txt(self, RaceStyle.f7, words, Vector2(size.x / 2, h * 0.72), int(17 * k), RaceStyle.RED if stop else Color("#1c1204") if mine else (RaceStyle.AMBER if any else RaceStyle.GREEN), 1)
 	_draw_flag(k, h)
 	if _drop < 0.02: return
+	# Long words go on more lines.
 	var w := 400.0 * k
-	var ch := 74.0 * k
+	var lines := PackedStringArray([""])
+	for word in detail.split(" "):
+		var longer := (lines[-1] + " " + word).strip_edges()
+		if RaceStyle.f5.get_string_size(longer, HORIZONTAL_ALIGNMENT_LEFT, -1, int(17 * k)).x > w - 36 * k: lines.append(word)
+		else: lines[-1] = longer
+	var ch := (54.0 + 20.0 * lines.size()) * k
 	var y0 := maxf(h, under) + (62.0 * k if _flag else 0.0)
 	var o := Vector2((centre if centre > 0.0 else size.x / 2) - w / 2, y0 + 10 * k - (1.0 - _drop) * (y0 + ch + 20 * k))
 	RaceStyle.box(self, Rect2(o, Vector2(w, ch)), Color(0.16, 0.05, 0.06, 0.94 * _drop) if full > 0.0 else Color(0.17, 0.12, 0.03, 0.94 * _drop), 10 * k)
 	var c := RaceStyle.RED if full > 0.0 else RaceStyle.AMBER
 	RaceStyle.txt(self, RaceStyle.f9, title, o + Vector2(18, 32) * k, int(25 * k), c)
-	RaceStyle.txt(self, RaceStyle.f5, detail, o + Vector2(18, 56) * k, int(17 * k))
+	for i in lines.size(): RaceStyle.txt(self, RaceStyle.f5, lines[i], o + Vector2(18, 56 + 20 * i) * k, int(17 * k))
 	if full > 0.0:
 		RaceStyle.txt(self, RaceStyle.f9, "%.1f" % left, o + Vector2(w - 18 * k, 40 * k), int(32 * k), RaceStyle.INK, 2)
 		draw_rect(Rect2(o.x + 18 * k, o.y + ch - 10 * k, w - 36 * k, 4 * k), Color(1, 1, 1, 0.15))

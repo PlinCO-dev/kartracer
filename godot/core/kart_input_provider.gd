@@ -24,6 +24,7 @@ var look := Vector2.ZERO     # right stick, down is positive
 var source := Source.NONE
 var help := true             # eases wheelspin and lock-up
 var advanced := false        # keys for the settings used in testing
+var drift := false           # drift mode: the front wheels catch the slide by themselves
 var tilt := false:
 	set(on):
 		tilt = on
@@ -56,6 +57,11 @@ const LEAST := 13.0 / 30.0   # share of full lock left there
 const TURN := 1.36           # key held: full lock takes three quarters of a second
 const CROSS := 3.2           # swapping sides
 const BACK := 1.95           # let go
+
+const SLIDE := 0.60          # radians the tail hangs out with full steering, in drift mode
+const SLIDE_FROM := 0.35     # share of the steering where a slide begins
+const SLIDE_SURE := 0.65     # and where nothing else is left
+
 
 const STEER_L := [KEY_LEFT, KEY_A]
 const STEER_R := [KEY_RIGHT, KEY_D]
@@ -161,6 +167,35 @@ static func max_steer(k: KartPhysicsSolver) -> float:
 		m += absf(atan2(k.v, sp)) / k._smax
 	return minf(m, 1.0)
 
+## Drift mode. A little steering is ordinary steering. More of it asks for a slide, and says how far the tail should
+## hang out and to which side. A drifter's hands do the rest: the front wheels point where the kart is going, and
+## just enough off it to get to that angle and stay.
+static func drift_steer(want: float, k: KartPhysicsSolver) -> float:
+	var sp := k.speed()
+	var plain := want * max_steer(k)
+	k.slide_hold = 0.0
+	if k.u < 1.5 or sp < 2.0:
+		return plain
+	var out := -atan2(k.v, k.u)                                     # nose to the right of where it goes
+	var asked := smoothstep(SLIDE_FROM, SLIDE_SURE, absf(want))
+	k.slide_aim = signf(want) * asked * lerpf(0.5, 1.0, inverse_lerp(SLIDE_FROM, 1.0, absf(want))) * SLIDE
+	k.slide_hold = maxf(asked, smoothstep(0.10, 0.2, absf(out)))
+	var path := (k.u * k.ay - k.v * k.ax) / (sp * sp)               # how fast that way turns
+	var turn := path + clampf((k.slide_aim - out) * 6.0, -2.4, 2.4)
+	# Side force the front tyres have to give: balance the rear ones and turn the kart.
+	var rear: float = (k.fy[2] + k.fy[3]) * k._b + k._y[2] * k.fx[2] + k._y[3] * k.fx[3]
+	var need: float = (rear + (turn - k.r) * k._izz * 10.0) / k._a
+	var most: float = maxf(1.0, k._mu_f * k._mu_scale * (k.load[0] + k.load[1]))
+	var slip: float = tan(asin(clampf(need / most, -0.96, 0.96)) / k.MF_C) / k._mfb * k._ap_f
+	# The hands are a moment late, so they go for where the front will be heading by then.
+	var catch: float = (atan2(k.v + k._a * k.r, k.u) + (path - k.r) * 0.03 + slip) / k._smax
+	return clampf(lerpf(plain * 0.6, catch, k.slide_hold), -1.0, 1.0)
+
+## And the right foot keeps the rear wheels spinning just enough.
+static func drift_gas(want: float, k: KartPhysicsSolver) -> float:
+	var over: float = k.axle_w * k._rr - k.u - absf(k.v - k._b * k.r) - 1.2
+	return want * clampf(1.0 - over * 0.7, 0.0, 1.0)
+
 ## How fast a held key moves the steering, in shares of full lock per second.
 static func key_rate(k: KartPhysicsSolver, useful: float, base: float) -> float:
 	return base * k.response * lerpf(1.0, clampf(useful * 1.25, 0.75, 1.0), k.hold_on)
@@ -191,10 +226,10 @@ func _analogue(v: float, k: KartPhysicsSolver, dt: float) -> float:
 	return _as
 
 func update(dt: float, k: KartPhysicsSolver) -> void:
-	var useful := max_steer(k)
+	var useful := 1.0 if drift else max_steer(k)
 	# Keyboard: ramped so a tap is a small correction and a hold is a full corner.
 	var want := (_any(STEER_R) - _any(STEER_L)) * useful
-	var rate := TURN if signf(want) == signf(_ks) or _ks == 0.0 else CROSS
+	var rate := TURN if not drift and (signf(want) == signf(_ks) or _ks == 0.0) else CROSS
 	_ks = move_toward(_ks, want, key_rate(k, useful, rate if want != 0.0 else BACK) * dt)
 	_kt = move_toward(_kt, _any(GAS), (5.0 if _any(GAS) > 0.0 else 12.0) * dt)
 	# A key cannot be pressed by halves, so held down it means a firm press just short of locking,
@@ -271,6 +306,12 @@ func update(dt: float, k: KartPhysicsSolver) -> void:
 	if reverse:
 		throttle = -0.45
 		brake = 0.0
+		return
+	if drift:
+		# Somebody at a real wheel catches it alone.
+		k.slide_hold = 0.0
+		if source != Source.WHEEL: steer = drift_steer(steer, k)
+		if help: throttle = drift_gas(throttle, k)
 		return
 	if help and k.hold_on < 0.95:
 		# Catch the tail: if the kart turns more than the wheels ask for, wind some lock off.

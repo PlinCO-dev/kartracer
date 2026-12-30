@@ -48,6 +48,7 @@ var zones: Array[Vector2] = []   # from, to; may run past the line
 var log: Array[String] = []
 var clock := 0.0
 var laps := 0                    # length of the race, 0 for no end
+var strict := true               # damaged karts have to pull over; not when nobody is racing
 var finished: Array[Racer] = []
 var won := 0.0                   # when the winner crossed the line
 var times := {}                  # Racer -> time at the finish
@@ -139,7 +140,7 @@ func fault(q: Racer, o: Racer) -> void:
 		alert.emit("Contact warning %d of %d" % [n.points, STRIKES], "You hit %s from behind" % o.title, 0.0, q)
 
 func _on_wall(impulse: float, _slide: float, _what: String, _at: Vector3, _n: Vector3, q: Racer) -> void:
-	if impulse < DAMAGE or red > 0.0:
+	if impulse < DAMAGE or red > 0.0 or not strict:
 		return
 	var n: Note = notes[q]
 	n.knocks += 1
@@ -212,7 +213,10 @@ func _line(q: Racer, n: Note) -> void:
 		q.ai.let_by = null
 	n.order = ""
 	_say("%s %s %s" % [q.title, "finishes" if q.ai else "finish", place_text(finished.size())])
-	alert.emit("Race over", "You finished %s of %d. Open the menu to race again" % [place_text(finished.size()), field.size()], 8.0, q)
+	if field.size() > 1:
+		alert.emit("Race over", "You finished %s of %d" % [place_text(finished.size()), field.size()], 0.0, q)
+	else:
+		alert.emit("Finished", "%d lap%s done" % [laps, "" if laps == 1 else "s"], 0.0, q)
 
 static func place_text(p: int) -> String:
 	return "%d%s" % [p, "th" if p % 100 in [11, 12, 13] else {1: "st", 2: "nd", 3: "rd"}.get(p % 10, "th")]
@@ -326,6 +330,8 @@ func tick(dt: float) -> void:
 			if n.ghost > GHOST_LEAST and sp > 4.0 and facing > 0.0 and _clear(q):
 				_solid(q)
 				_say("%s back in the race" % q.title)
+		elif field.size() == 1:
+			pass                             # nobody there to get in the way of
 		elif n.sideways > 2.0:
 			ghost(q, "stranded sideways")
 		elif n.pile > 1.5:

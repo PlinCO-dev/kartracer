@@ -1,10 +1,14 @@
 class_name GameMenu
 extends Control
-## Start and pause screen. The race comes first; options and the advanced settings have pages of their own.
-## The advanced ones are for testing the kart and the barriers. A passcode keeps them out of the way, and only
-## that: anybody can read the code of this game.
+## All the pages outside the driving: what to play, how, pause, results, the lap review, options and the advanced
+## settings. The advanced ones are for testing the kart and the barriers. A passcode keeps them out of the way, and
+## only that: anybody can read the code of this game.
 
-signal go
+signal go                      # start what has been picked
+signal carry_on
+signal again                   # the same once more
+signal opened(page: String)
+signal picked                  # another track, kart or number of laps
 signal helmet(kind: int)
 signal full_screen
 signal tilt(on: bool)
@@ -19,22 +23,40 @@ const PASS := "a5e7c002443743c5836758c7d1cd8ddefd9fcf2061daa0efaac683fb99966057"
 const PASS_LENGTH := 4
 const TRACKS := [["Indoor 350", "indoor350", "Indoor, 350 m"], ["Home Twelve", "home12", "Indoor, 313 m"]]   # name, data file, note
 const LAPS := [5, 10, 20, 0]
-var opt := {"track": 0, "kart": 0, "helmet": 0, "floor": 0, "wheel": 0, "rivals": 2, "laps": 1, "help": true, "line": false, "tilt": false, "engine": true, "sound": true, "tyres": false, "dials": true}
+const RUNS := [1, 3, 5]        # laps of a drift run
+enum { RACE, DUEL, ATTACK, DRIFT, COACH }
+const MODES := [["Race", "Against up to 9 rivals"], ["1 v 1", "One rival, no excuses"], ["Time attack", "You, the clock, a ghost"],
+		["Drift", "Points for sliding"], ["Lap coach", "Learn the perfect lap"]]
+const LEVELS := [["Easy", 0.86], ["Medium", 0.94], ["Hard", 1.0], ["Expert", 1.035]]    # and how fast the rivals go
+## How many there are of everything that is picked from a row.
+const MANY := {"mode": 5, "track": 2, "kart": 2, "floor": 2, "wheel": 2, "rivals": 4, "level": 4, "laps": 4, "runs": 3, "ghost": 3, "assist": 3, "units": 2}
+var opt := {"mode": 0, "level": 2, "runs": 1, "ghost": 1, "assist": 0, "units": 0, "track": 0, "kart": 0, "helmet": 0, "floor": 0, "wheel": 0, "rivals": 2, "laps": 1, "help": true, "line": false, "tilt": false, "engine": true, "sound": true, "tyres": false, "dials": true}
 var _panel: PanelContainer
 var _btns := {}
 var _go: Button
 var _tiers := {}
 var _title: Label
-var _name := "Kartracer"      # title of the first page
+var _about: Label
 var _note: Label
-var _where: Label
-var _hint: Label
+var _record: Label
+var _hints: Array[Label] = []
+var _rows := {}                # the boxes made by _choice()
+var _tiles: Array[Button] = []
+var _on: Button                # Carry on
+var _more: Button              # Race again
+var _back_to_it: Button
+var _reviews: Array[Button] = []
+var result := "Race over"
+var results := ResultsList.new()
+var _result: Label
+var review := ReviewPage.new()
 var full: Button               # full screen, beside the title
 var _touch := false
 var _trouble := ""
 var _helmet: Button
-var _paused := false
-var page := ""                 # "" the race, "options", "lock" or "advanced"
+var running := false           # there is something to carry on with
+var page := ""                 # "" what to play, then "setup", "paused", "results", "review", "options", "lock" or "advanced"
+var _base := ""                # where Back leads to from the last four
 var open := false              # the passcode has been given
 var _pages := {}
 var _first := {}               # where the focus goes on each page
@@ -109,11 +131,13 @@ func _choice(box: VBoxContainer, key: String, labels: Array) -> void:
 	h.add_theme_constant_override("separation", 8)
 	box.add_child(h)
 	_btns[key] = []
+	_rows[key] = h
 	for i in labels.size():
 		var b := _pick(labels[i])
 		b.pressed.connect(func() -> void:
 			opt[key] = i
-			refresh())
+			refresh()
+			picked.emit())
 		h.add_child(b)
 		_btns[key].append(b)
 
@@ -150,33 +174,64 @@ func _ready() -> void:
 	v.add_child(top)
 	var col := v
 	v = _page(col, "")
-	_where = _label("", 20, Color(1, 1, 1, 0.75))
-	v.add_child(_where)
+	_tiles.append(_tile(v, RACE))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	v.add_child(grid)
+	for i in range(1, MODES.size()): _tiles.append(_tile(grid, i))
+	_side_pages(v)
+	_back_to_it = _plain(v, "Back to the race", back)
+
+	v = _page(col, "setup")
+	_about = _label("", 20, Color(1, 1, 1, 0.75))
+	v.add_child(_about)
 	_choice(v, "track", TRACKS.map(func(t: Array) -> String: return t[0]))
 	_choice(v, "kart", ["Volt electric", "Stroker 125"])
 	_note = _label("", 18, Color(1, 1, 1, 0.75))
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_note)
 	_choice(v, "rivals", ["Alone", "3 rivals", "5 rivals", "9 rivals"])
+	_choice(v, "level", LEVELS.map(func(l: Array) -> String: return l[0]))
 	_choice(v, "laps", ["5 laps", "10 laps", "20 laps", "No limit"])
-	var more := HBoxContainer.new()
-	more.add_theme_constant_override("separation", 8)
-	v.add_child(more)
-	for q: Array in [["Options", "options"], ["Advanced settings", "advanced"]]:
-		var b := _pick(q[0])
-		b.pressed.connect(func() -> void: turn_to(q[1]))
-		_paint(b, false)
-		more.add_child(b)
-		_btns[q[1]] = b
-	_go = _pick("Drive", true)
-	_go.pressed.connect(func() -> void: go.emit())
-	v.add_child(_go)
-	_first[""] = _go
-	_hint = _label("", 17, Color(1, 1, 1, 0.7))
-	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	v.add_child(_hint)
+	_choice(v, "runs", RUNS.map(func(n: int) -> String: return "1 lap" if n == 1 else "%d laps" % n))
+	_choice(v, "ghost", ["No ghost", "Your best lap", "Perfect lap"])
+	_record = _label("", 20, YE)
+	_record.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(_record)
+	_go = _big(v, "Drive", go.emit)
+	_first.setup = _go
+	_back(v)
+	_hints.append(_small(v))
+
+	v = _page(col, "paused")
+	_on = _big(v, "Carry on", carry_on.emit)
+	_first.paused = _on
+	_plain(v, "Start again", again.emit)
+	_reviews.append(_plain(v, "Review my laps", func() -> void: turn_to("review")))
+	_plain(v, "Change race", func() -> void: turn_to(""))
+	_side_pages(v)
+	_hints.append(_small(v))
+
+	v = _page(col, "results")
+	_result = _label("", 22, Color(1, 1, 1, 0.85))
+	_result.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(_result)
+	v.add_child(results)
+	_more = _big(v, "Race again", again.emit)
+	_first.results = _more
+	_reviews.append(_plain(v, "Review my laps", func() -> void: turn_to("review")))
+	_plain(v, "Change race", func() -> void: turn_to(""))
+
+	v = _page(col, "review")
+	v.add_child(review)
+	review.build(self)
+	_first.review = review._which
 
 	v = _page(col, "options")
+	_choice(v, "assist", ["No driving help", "Help braking", "Help braking and steering"])
+	_choice(v, "units", ["km/h", "mph"])
 	_choice(v, "wheel", ["Round-top wheel", "Flat-top wheel"])
 	var hr := HBoxContainer.new()
 	hr.add_theme_constant_override("separation", 8)
@@ -269,25 +324,101 @@ func _back(v: Control) -> HBoxContainer:
 	h.add_theme_constant_override("separation", 8)
 	v.add_child(h)
 	var b := _pick("Back")
-	b.pressed.connect(func() -> void: turn_to(""))
-	_paint(b, true)
+	b.pressed.connect(back)
+	_paint(b, v != _pages.get("setup"))
 	h.add_child(b)
 	return h
 
+## One of MODES, with a line below its name.
+func _tile(box: Control, i: int) -> Button:
+	var b := _pick("")
+	b.custom_minimum_size.y = 88
+	_paint(b, i == RACE)
+	b.pressed.connect(func() -> void:
+		opt.mode = i
+		refresh()
+		turn_to("setup"))
+	var ink := Color("#141518") if i == RACE else Color("#f2f2ee")
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", -6)
+	v.mouse_filter = MOUSE_FILTER_IGNORE
+	b.add_child(v)
+	v.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	for l: Label in [_label(MODES[i][0], 32, ink, "900"), _label(MODES[i][1], 18, Color(ink, 0.8))]:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.mouse_filter = MOUSE_FILTER_IGNORE
+		v.add_child(l)
+	box.add_child(b)
+	return b
+
+func _big(box: Control, txt: String, what: Callable) -> Button:
+	var b := _pick(txt, true)
+	b.pressed.connect(what)
+	_paint(b, true)
+	box.add_child(b)
+	return b
+
+func _plain(box: Control, txt: String, what: Callable) -> Button:
+	var b := _pick(txt)
+	b.pressed.connect(what)
+	_paint(b, false)
+	box.add_child(b)
+	return b
+
+func _small(box: Control) -> Label:
+	var l := _label("", 17, Color(1, 1, 1, 0.7))
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(l)
+	return l
+
+func _side_pages(box: Control) -> void:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	box.add_child(h)
+	for q: Array in [["Options", "options"], ["Advanced settings", "advanced"]]:
+		_btns[q[1] + ("" if box == _pages[""] else "2")] = _plain(h, q[0], func() -> void: turn_to(q[1]))
+
+## Where the B button, Esc and Back lead.
+func back() -> void:
+	match page:
+		"setup", "results": turn_to("")
+		"paused": carry_on.emit()
+		"":
+			if running: turn_to("paused")
+		_: turn_to(_base)
+
 ## Open a page. The advanced settings ask for the passcode first.
 func turn_to(name: String) -> void:
+	if name in ["", "paused", "results"]: _base = name
 	page = "lock" if name == "advanced" and not open else name
+	_first[""] = _tiles[opt.mode]
+	_back_to_it.visible = running
 	_typed = ""
 	_show_typed("Enter the passcode")
 	for q: String in _pages:
 		_pages[q].visible = q == page
-	_head()
+	_title.text = {"setup": MODES[opt.mode][0], "paused": "Paused", "results": result, "review": "Lap review", "options": "Options", "lock": "Advanced settings", "advanced": "Advanced settings"}.get(page, "Kartracer")
+	opened.emit(page)
 	_focus()
 
-func _head() -> void:
-	_title.text = {"options": "Options", "lock": "Advanced settings", "advanced": "Advanced settings"}.get(page, _name)
+## The line above Drive: your best here.
+func show_record(what: String) -> void:
+	_record.text = what
+	_record.visible = what != ""
 
-## Start on the Drive button, or on the first of another page. The ring stays hidden until it is needed if no
+## The page after a race or a run.
+func show_results(title: String, what: String, rows: Array) -> void:
+	result = title
+	_result.text = what
+	_result.visible = what != ""
+	results.fill(rows)
+	_more.text = "Race again" if rows else "Go again"
+
+func can_review(on: bool) -> void:
+	for b in _reviews: b.visible = on
+
+## Start on the biggest button of the page. The ring stays hidden until it is needed if no
 ## gamepad is plugged in.
 func _focus() -> void:
 	if is_visible_in_tree() and _first.has(page):
@@ -348,14 +479,14 @@ func lock() -> void:
 	opt.tyres = false
 	tyres.emit(false)
 	unlocked.emit(false)
-	turn_to("")
+	turn_to(_base)
 	refresh()
 
 func _input(e: InputEvent) -> void:
-	if page == "" or not is_visible_in_tree() or not e is InputEventKey or not e.pressed:
+	if page == "" and not running or not is_visible_in_tree() or not e is InputEventKey or not e.pressed:
 		return
 	if e.keycode == KEY_ESCAPE:
-		turn_to("")
+		back()
 	elif page == "lock" and e.keycode == KEY_BACKSPACE:
 		type("")
 	elif page == "lock" and e.keycode >= KEY_A and e.keycode <= KEY_Z:
@@ -365,31 +496,26 @@ func _input(e: InputEvent) -> void:
 	get_viewport().set_input_as_handled()      # not for the kart: P would start the race, S is the brake
 
 func _unhandled_input(e: InputEvent) -> void:
-	# B goes back: to the first page, and from there to the race.
-	if is_visible_in_tree() and e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_B and (page != "" or _paused):
+	# B goes back a page, and from the pause to the race.
+	if is_visible_in_tree() and e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_B:
 		get_viewport().set_input_as_handled()
-		if page != "": turn_to("")
-		else: go.emit()
+		back()
 
-func set_mode(paused: bool, touch: bool, over := false) -> void:
-	_paused = paused
-	_name = "Race over" if over else "Paused" if paused else "Kartracer"
-	_head()
-	_go.text = "Race again" if over else "Carry on" if paused else "Drive"
+func set_touch(touch: bool) -> void:
 	_touch = touch
 	_tell()
 	_btns.tilt.visible = touch
 	_keys.visible = not touch
 
 func _tell() -> void:
+	var t := "Left thumb steers. Slide up a pedal for more. Hold Brake when stopped to reverse"
 	if not _touch:
-		_hint.text = "Arrows or WASD drive. C camera, M map, L order, R back on track, Esc pause. Hold brake to reverse"
+		t = "Arrows or WASD drive. C camera, M map, L order, R back on track, Esc pause. Hold brake to reverse"
 	elif _trouble == "denied":
-		_hint.text = "The browser has blocked the motion sensors, so your left thumb steers. Allow motion for this site, then reload"
+		t = "The browser has blocked the motion sensors, so your left thumb steers. Allow motion for this site, then reload"
 	elif opt.tilt:
-		_hint.text = "Hold the phone level and turn it like a steering wheel. Slide up a pedal for more. Hold Brake when stopped to reverse"
-	else:
-		_hint.text = "Left thumb steers. Slide up a pedal for more. Hold Brake when stopped to reverse"
+		t = "Hold the phone level and turn it like a steering wheel. Slide up a pedal for more. Hold Brake when stopped to reverse"
+	for l in _hints: l.text = t
 
 ## Why tilt does not steer yet, from KartInputProvider.tilt_trouble().
 func tilt_trouble(why: String) -> void:
@@ -491,16 +617,19 @@ func remember() -> void:
 	for q: String in d:
 		if opt.has(q) and not q in ["floor", "tyres"]:
 			opt[q] = bool(d[q]) if opt[q] is bool else int(d[q])
-	opt.track = clampi(opt.track, 0, TRACKS.size() - 1)
+	for q: String in MANY: opt[q] = clampi(opt[q], 0, MANY[q] - 1)
 	opt.helmet = clampi(opt.helmet, 0, KartView.HELMETS.size() - 1)
 
 func refresh() -> void:
 	var now := JSON.stringify(opt)
 	if _was != "" and now != _was: Keep.write_all("options", opt)
 	_was = now
-	_where.text = TRACKS[opt.track][2]
+	_about.text = MODES[opt.mode][1]
+	var race: bool = opt.mode <= DUEL
+	for q: Array in [["rivals", opt.mode == RACE], ["level", race and (opt.mode == DUEL or opt.rivals > 0)], ["laps", race], ["runs", opt.mode == DRIFT], ["ghost", opt.mode == ATTACK]]:
+		_rows[q[0]].visible = q[1]
 	_helmet.text = "Helmet: " + KartView.HELMETS[opt.helmet][0]
-	for k in ["track", "kart", "rivals", "laps", "floor", "wheel"]:
+	for k: String in _rows:
 		for i in _btns[k].size():
 			_paint(_btns[k][i], opt[k] == i)
 	for k in ["help", "line", "tilt", "engine", "sound", "tyres", "dials"]:
@@ -508,13 +637,13 @@ func refresh() -> void:
 	_tell()
 	_paint(_go, true)
 	var sp: Dictionary = KartSpecs.all()[opt.kart]
-	_note.text = "%s. Kart %d kg, driver %d kg" % [sp.note, sp.mass_kart, sp.mass_driver]
+	_note.text = "%s. %s. Kart %d kg, driver %d kg" % [TRACKS[opt.track][2], sp.note, sp.mass_kart, sp.mass_driver]
 
 func _process(_d: float) -> void:
-	# One column that always fits: scales down on short phone screens.
+	# One column that always fits: scales down on short phone screens, and fills the width of an upright one.
 	var need := _panel.get_combined_minimum_size()
 	need.x = maxf(need.x, 440)
-	var s := minf(1.25, minf((size.y - 20) / need.y, (size.x - 20) / need.x))
+	var s := minf(2.6 if size.y > size.x else 1.25, minf((size.y - 20) / need.y, (size.x - 20) / need.x))
 	_panel.size = need
 	_panel.scale = Vector2(s, s)
-	_panel.position = Vector2(size.x * 0.5 - need.x * s / 2 if size.x < 900 else size.x * 0.06, (size.y - need.y * s) / 2)
+	_panel.position = Vector2(size.x * 0.5 - need.x * s / 2 if size.x < 900 or size.y > size.x or page == "review" else size.x * 0.06, (size.y - need.y * s) / 2)

@@ -568,25 +568,31 @@ func _start() -> void:
 		up.add_child(l)
 
 func _racing_line() -> void:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.vertex_color_use_as_albedo = true
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	line_mesh = _mesh(ArrayMesh.new(), m)
+	line_mesh.visible = false
+	draw_line_of(track.line_o, track.line_v)
+
+## The line on the floor: green for power, yellow for holding it, red for braking. For each sample of the track
+## off: metres right of the middle, v: speed there.
+func draw_line_of(off: Variant, v: Variant) -> void:
 	var s := SurfaceTool.new()
 	s.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in track.n:
 		var j := (i + 1) % track.n
 		if i % 4 > 1:
 			continue
-		var a := (track.line_v[(i + 4) % track.n] ** 2 - track.line_v[i] ** 2) / (8.0 * track.ds)
+		var a: float = (v[(i + 4) % track.n] ** 2 - v[i] ** 2) / (8.0 * track.ds)
 		var c := Color("#2fd26a") if a > 0.3 else Color("#ff4336") if a < -1.2 else Color("#f0d312")
 		c.a = 0.8
-		var o := track.line_o[i]
-		var p := track.line_o[j]
+		var o: float = off[i]
+		var p: float = off[j]
 		var q := [_at(i, o - 0.07, 0.03), _at(j, p - 0.07, 0.03), _at(j, p + 0.07, 0.03), _at(i, o - 0.07, 0.03), _at(j, p + 0.07, 0.03), _at(i, o + 0.07, 0.03)]
-		for v in q:
+		for at: Vector3 in q:
 			s.set_color(c)
-			s.add_vertex(v)
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.vertex_color_use_as_albedo = true
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	line_mesh = _mesh(s.commit(), m)
-	line_mesh.visible = false
+			s.add_vertex(at)
+	line_mesh.mesh = s.commit()

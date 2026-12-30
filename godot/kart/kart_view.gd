@@ -50,7 +50,8 @@ var paint := ShaderMaterial.new()
 var suits: Array[ShaderMaterial] = []
 var plates: Array[Label3D] = []
 var ghost := false
-static var _ghost_mat: ShaderMaterial
+var tint := Color(0.42, 0.98, 1.0)    # edge of the ghost
+var _ghost_mat: ShaderMaterial
 
 static func mat(n: String) -> StandardMaterial3D:
 	if _mats.has(n):
@@ -337,7 +338,7 @@ func set_team(main: Color, line: Color, number: int) -> void:
 	for l in plates:
 		l.text = str(number)
 
-## See-through with a cyan edge while the race director has taken the kart out of contact.
+## See-through with a bright edge while the race director has taken the kart out of contact, and for GhostKart.
 var _solid_mats := {}
 var _floor_shadow: MeshInstance3D
 
@@ -348,6 +349,8 @@ func set_ghost(on: bool) -> void:
 	if _ghost_mat == null:
 		_ghost_mat = ShaderMaterial.new()
 		_ghost_mat.shader = load("res://shaders/ghost.gdshader")
+	var c := tint.srgb_to_linear()
+	_ghost_mat.set_shader_parameter("edge", Vector3(c.r, c.g, c.b))
 	for m: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
 		if m == _floor_shadow:
 			m.visible = not on
@@ -358,6 +361,10 @@ func set_ghost(on: bool) -> void:
 			m.material_override = _solid_mats[m]
 	for l in plates:
 		l.visible = not on
+
+## 0 hides a ghost, 1 shows it.
+func fade(to: float) -> void:
+	if _ghost_mat: _ghost_mat.set_shader_parameter("fade", to)
 
 ## Cheap version for karts well away from the camera: body and wheels, driver as last posed.
 func pose_far(k: KartPhysicsSolver) -> void:
