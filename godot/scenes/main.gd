@@ -12,7 +12,6 @@ const OWN := Color("#ffffff")
 var track: TrackData
 var hall: Hall
 var world: BarrierWorld
-var track_i := -1
 var env_node := WorldEnvironment.new()
 var baked_env: Environment          # what the karts reflect in the baked hall
 var racers: Array[Racer] = []
@@ -36,6 +35,8 @@ var banner := MarshalBanner.new()
 var marshal := MarshalOverlay.new()
 var touch := TouchControls.new()
 var menu := GameMenu.new()
+var builder := TrackBuilder.new()
+var trial := {}                     # the drawing being tried out, {} otherwise
 var full := FullScreen.new()
 var _full_b: Button
 var _tilt_b: Button
@@ -84,13 +85,13 @@ func _ready() -> void:
 		_args[p[0]] = p[1] if p.size() > 1 else "1"
 	menu.remember()
 	if _args.has("track"):
-		menu.opt.track = clampi(int(_args.track), 0, GameMenu.TRACKS.size() - 1)
+		menu.opt.track = clampi(int(_args.track), 0, TrackStore.count() - 1)
 	_light()
 	add_child(input)
 	add_child(audio)
 	add_child(flags)
 	flags.director = director
-	_open(menu.opt.track)
+	_open(TrackStore.open(menu.opt.track))
 	cam.fov = 78
 	cam.near = 0.04
 	cam.far = 160
@@ -115,6 +116,15 @@ func _ready() -> void:
 	touch.input = input
 	ui.add_child(touch)
 	ui.add_child(menu)
+	builder.menu = menu
+	ui.add_child(builder)
+	builder.visible = false
+	menu.build.connect(_build)
+	builder.closed.connect(func() -> void: _built(""))
+	builder.drive.connect(_try)
+	builder.saved.connect(func(i: int) -> void:
+		menu.opt.track = i
+		menu.refresh())
 	menu.go.connect(_go)
 	menu.carry_on.connect(_carry_on)
 	menu.again.connect(_again)
@@ -187,15 +197,15 @@ func _ready() -> void:
 
 ## Swap the track, its hall and its walls, and put the player on it. The rest of the field follows
 ## in _field().
-func _open(i: int) -> void:
+func _open(t: TrackData) -> void:
 	for q in racers:
 		q.free()
 	racers.clear()
 	if hall:
 		world.free()
 		hall.free()
-	track_i = i
-	track = TrackData.load_file("res://assets/%s.json" % GameMenu.TRACKS[i][1])
+	track = t
+	TrackLine.fit(track, kart_i)
 	hall = Hall.of(track)
 	add_child(hall)
 	hall.build(track)
@@ -401,7 +411,8 @@ func _load_feel() -> void:
 			feel[q] = clampf(float(got[q]), FEEL[q][0], FEEL[q][1])
 
 func _screens() -> void:
-	menu.visible = not playing
+	menu.visible = not playing and not builder.visible
+	menu.can_build(not trial.is_empty())
 	hud.visible = playing
 	hud.touch = input.touch_ui
 	strip.visible = playing
@@ -429,18 +440,43 @@ func _apply() -> void:
 	view.set_helmet(menu.opt.helmet)
 	hall.set_floor(menu.opt.floor == 1)
 
+## Open the track builder.
+func _build(from: int) -> void:
+	builder.open(from)
+	_screens()
+
+## And leave it.
+func _built(page: String) -> void:
+	builder.visible = false
+	menu.refresh()
+	_screens()
+	menu.turn_to(page)
+
+## Alone on a drawing that may never have been saved.
+func _try(d: Dictionary) -> void:
+	builder.visible = false
+	trial = d
+	chosen = menu.opt.duplicate()
+	chosen.mode = GameMenu.ATTACK
+	_start(TrackMaker.id_of(d), func() -> TrackData: return TrackStore.make(d))
+
 ## Start what has been picked in the menu.
 func _go() -> void:
-	game = menu.opt.mode
+	trial = {}
 	chosen = menu.opt.duplicate()
-	if chosen.track != track_i:
+	_start(TrackStore.id_of(chosen.track), func() -> TrackData: return TrackStore.open(chosen.track))
+
+func _start(id: String, get_track: Callable) -> void:
+	game = chosen.mode
+	if id != track.id:
 		director.forget()
-		_open(chosen.track)
+		_open(get_track.call())
 		_wire()
 	kart_i = chosen.kart
+	TrackLine.fit(track, kart_i)
 	_apply()
 	_field()
-	coach.setup(track, LapBook.perfect(track.id, kart_i, chosen.floor))
+	coach.setup(track, LapBook.perfect(track, kart_i, chosen.floor))
 	var own := game == GameMenu.COACH
 	hall.draw_line_of(coach.ideal.n if own else track.line_o, coach.ideal.v if own else track.line_v)
 	var first := not started
@@ -478,7 +514,7 @@ func _page(name: String) -> void:
 ## The best here so far, for the page where a mode is set up.
 func _record() -> String:
 	var o := menu.opt
-	var id: String = GameMenu.TRACKS[o.track][1]
+	var id := TrackStore.id_of(o.track)
 	if o.mode == GameMenu.DRIFT:
 		var laps: int = GameMenu.RUNS[o.runs]
 		var most := LapBook.drift_best(LapBook.drift_key(id, o.kart, laps))
@@ -601,7 +637,7 @@ func _alone() -> void:
 	panel.drift = drift if game == GameMenu.DRIFT else null
 	if game == GameMenu.DRIFT:
 		panel.title = ""
-		panel.gold = roundi(track.length * director.laps * GOLD)
+		panel.gold = roundi(track.length * director.laps * GOLD * minf(1.0, KartSpecs.top(KartSpecs.all()[kart_i]) / 15.6))
 		return
 	var best := LapBook.best(_key())
 	if best:

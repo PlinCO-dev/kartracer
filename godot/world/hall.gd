@@ -18,7 +18,7 @@ var rubber := TyreRubber.new()
 
 ## The hall a track belongs in.
 static func of(t: TrackData) -> Hall:
-	return IndoorHall.new() if t.id == "indoor350" else Hall.new()
+	return BuiltHall.new() if t.made else IndoorHall.new() if t.id == "indoor350" else Hall.new()
 
 ## Surroundings for the karts' own lighting. Null: the baked hall's.
 func environment() -> Environment:

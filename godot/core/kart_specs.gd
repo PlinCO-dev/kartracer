@@ -25,7 +25,45 @@ const TIERS := {
 const FEEL := {"steering": [0.0, 100.0, 2.5], "grip": [0.0, 100.0, 2.5], "power": [50.0, 500.0, 10.0]}
 
 static func all() -> Array[Dictionary]:
-	return [electric(), two_stroke()]
+	return [electric(), two_stroke(),
+		_class("cadet", "Spark", "Cadet", "Gentle motor, sticks to the floor", 0.86, 78.0, 23.0, 2200.0, 420.0, 7.2, 1.0),
+		_class("junior", "Arc", "Junior", "Quick enough to need a brake pedal", 0.93, 96.0, 36.0, 4500.0, 640.0, 11.2, 1.0),
+		_class("club", "Fifty-One", "Club", "Sprint chassis, gold rims, chain drive", 1.0, 135.0, 76.0, 9000.0, 1050.0, 15.6, 1.0),
+		_class("pro", "Surge", "Pro", "Cooled packs, sharp nose", 1.0, 128.0, 76.0, 15000.0, 1450.0, 20.1, 1.06),
+		_class("super", "Tesla Coil", "Super", "Bare chassis, big wing, sixty flat out", 1.0, 122.0, 76.0, 26000.0, 2100.0, 26.8, 1.14)]
+
+## The speed class of a kart, "Hire" for the first two.
+static func class_of(s: Dictionary) -> String:
+	return s.get("class", "Hire")
+
+## Top speed with nothing in the way, m/s.
+static func top(s: Dictionary) -> float:
+	return s.get("vmax", 16.5)
+
+## The five electric karts of the original game, in classes from children to experts. power, force and vmax are what
+## the kart has at the average setup: W and N at the rear axle, and m/s where the governor stops it. size scales the
+## kart and the driver with it, so the small classes have small drivers.
+static func _class(id: String, name: String, level: String, note: String, size: float, kart: float, driver: float, power: float, force: float, vmax: float, grip: float) -> Dictionary:
+	var s := _chassis()
+	var m := (kart + driver) / 156.0
+	for q: String in ["wheelbase", "track_f", "track_r", "cg_kart", "cg_driver", "torso_h", "scrub", "r_f", "r_r"]: s[q] *= size
+	for q: String in ["izz", "ixx_f", "ixx_r", "iyy", "frame_k", "frame_c"]: s[q] *= m * size * size
+	for q: String in ["tyre_k", "tyre_c"]: s[q] *= m
+	s.brake_max *= m * size * grip
+	s.axle_i *= size * size
+	s.cda *= size * size
+	s.mu *= grip
+	s.outline = BUMPERS.map(func(p: Array) -> Array: return [p[0] * size, p[1] * size])
+	var dial: float = TIERS.average.power / 100.0
+	var rpm := 8000.0
+	var ratio: float = rpm * TAU / 60.0 * s.r_r / (vmax * 1.025)
+	s.merge({
+		"id": id, "name": name, "class": level, "kind": ELECTRIC, "note": note, "size": size, "vmax": vmax, "power": power, "force": force,
+		"mass_kart": kart, "mass_driver": driver, "mass_torso": driver * 0.51,
+		"motor_torque": force * s.r_r / ratio / 0.95 / pow(dial, 0.4), "torque_max": force * s.r_r / ratio * 2.0,
+		"motor_power": power / dial / 0.95, "motor_rpm": rpm, "motor_j": 0.0042, "ratio": ratio, "regen": 1.1 * s.r_r * (kart + driver) / 170.0 * 32.0 / ratio, "eff": 0.95,
+	}, true)
+	return _weigh(s)
 
 static func _chassis() -> Dictionary:
 	return {

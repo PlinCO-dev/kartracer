@@ -416,13 +416,16 @@ func _stacks() -> void:
 	var mesh := hall._tyre([Vector2(0.13, -0.09), Vector2(0.25, -0.095), Vector2(0.28, -0.06), Vector2(0.28, 0.06), Vector2(0.25, 0.095), Vector2(0.13, 0.09)], 18)
 	var mat := hall.solid(Color("#1c1c1e"), null, 0.3)
 	var band := hall.solid(Color("#e8e6df"), null, 0.3)
+	var spots: Array[Vector3] = []
+	for p in track.props:
+		if p[0] == "tyre": spots.append(Vector3(p[1], 0, p[2]))
 	for t in track.turns:
 		# Just before the turn on its inside, where the line is on the far side of the track.
 		var i := (int(t.a) - int(3.0 / track.ds) + track.n) % track.n
 		var side := signf(t.sg)
-		if absf(track.line_o[i] - track.wall * side) < 3.6:
-			continue
-		var at := hall._at(i, (track.wall - 0.36) * side, 0.0)
+		if not track.made and absf(track.line_o[i] - track.wall * side) >= 3.6:
+			spots.append(hall._at(i, (track.wall - 0.36) * side, 0.0))
+	for at in spots:
 		var b := RigidBody3D.new()
 		b.mass = 35.0
 		b.linear_damp = 2.5

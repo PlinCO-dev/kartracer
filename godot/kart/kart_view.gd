@@ -52,6 +52,8 @@ var plates: Array[Label3D] = []
 var ghost := false
 var tint := Color(0.42, 0.98, 1.0)    # edge of the ghost
 var _ghost_mat: ShaderMaterial
+var _team := Color(0.094, 0.408, 0.871)
+var _extra: Node3D            # bodywork only some classes have
 
 static func mat(n: String) -> StandardMaterial3D:
 	if _mats.has(n):
@@ -110,7 +112,6 @@ func build(kind: int) -> void:
 	take.call("Body", body)
 	electric = take.call("Electric", body)
 	stroke = take.call("TwoStroke", body)
-	set_kind(kind)
 	column.position = DriverRig._v(fit.wheel)
 	column.basis = Basis(Vector3(0, 0, 1), Vector3(sin(fit.tilt), cos(fit.tilt), 0), Vector3(-cos(fit.tilt), sin(fit.tilt), 0))
 	body.add_child(column)
@@ -169,6 +170,7 @@ func build(kind: int) -> void:
 		var m: Node3D = src.find_child("WheelF" if i < 2 else "WheelR", true, false).duplicate()
 		w.add_child(m)
 		wheels.append(w)
+	set_kind(kind)
 	_driver()
 	src.queue_free()
 	# Race number on both pods and the rear plate.
@@ -325,11 +327,37 @@ func _fingers(k: int) -> void:
 	hand_mesh[k].set_blend_shape_value(0, rig.tension)
 	suit.set_blend_shape_value(k, rig.tension)
 
-func set_kind(kind: int) -> void:
-	electric.visible = kind == KartSpecs.ELECTRIC
-	stroke.visible = kind == KartSpecs.TWO_STROKE
+## One of KartSpecs.all().
+func set_kind(i: int) -> void:
+	var s := KartSpecs.all()[i]
+	electric.visible = s.kind == KartSpecs.ELECTRIC
+	stroke.visible = s.kind == KartSpecs.TWO_STROKE
+	scale = Vector3.ONE * float(s.get("size", 1.0))
+	var level := KartSpecs.class_of(s)
+	if _extra:
+		_extra.free()
+		_extra = null
+	if level in ["Pro", "Super"]:
+		_extra = KartTrim.make(level, _team)
+		body.add_child(_extra)
+	_rims(level)
+
+## Gold rims on the Club kart, dark ones on the two quickest.
+func _rims(level: String) -> void:
+	var c: Color = {"Club": Color(1.0, 0.80, 0.46), "Pro": Color(0.30, 0.31, 0.34), "Super": Color(0.16, 0.17, 0.19)}.get(level, Color.WHITE)
+	var m := mat("metal")
+	if c != Color.WHITE:
+		m = m.duplicate()
+		m.vertex_color_use_as_albedo = false
+		m.albedo_color = c
+	for w in wheels:
+		for n: MeshInstance3D in w.find_children("*", "MeshInstance3D", true, false):
+			for i in n.mesh.get_surface_count():
+				if n.mesh.surface_get_material(i).resource_name == "metal": n.set_surface_override_material(i, m)
 
 func set_team(main: Color, line: Color, number: int) -> void:
+	_team = main
+	if _extra: _extra.get_meta("plate").albedo_color = main
 	paint.set_shader_parameter("main_c", main)
 	paint.set_shader_parameter("line_c", line)
 	for m in suits:

@@ -67,7 +67,7 @@ func _pad() -> void:
 	root.add_child(main)
 	for i in 5: await process_frame
 	var menu: GameMenu = main.menu
-	var row := menu._helmet.get_parent()
+	var row: Control = menu._names.helmet.get_parent()
 	menu.turn_to("options")
 	menu._btns.wheel[0].grab_focus()
 	await _tap(JOY_BUTTON_DPAD_DOWN)
