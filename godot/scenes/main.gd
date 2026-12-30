@@ -32,6 +32,8 @@ var menu := GameMenu.new()
 var full := FullScreen.new()
 var _full_b: Button
 var _tilt_b: Button
+var _tyres_b: Button
+var _dials := VBoxContainer.new()     # the advanced settings beside the track
 var mode := Cam.EYES
 var playing := false
 var started := false
@@ -45,12 +47,9 @@ var _clock := 0.0
 var _slow := 0.0
 var _count := 0.0
 var _args := {}
-const FEEL := {"steering": [0.0, 100.0, 2.5], "grip": [0.0, 100.0, 2.5], "power": [50.0, 500.0, 10.0]}   # least, most, step
+const FEEL := KartSpecs.FEEL
 var feel: Dictionary = KartSpecs.TIERS.average.duplicate()
 var _feel_l := {}
-const SAVE := "user://feel3.json"
-const SAVE_WALLS := "user://barriers.json"
-const SAVE_PUSH := "user://barrier_push.json"
 var barrier_kg: float = BarrierWorld.WEIGHT[3]
 var _mending := false              # the course is being put back
 var _look_round := 0.0
@@ -61,7 +60,9 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		var p := a.split("=")
 		_args[p[0]] = p[1] if p.size() > 1 else "1"
-	menu.opt.track = clampi(int(_args.get("track", "0")), 0, GameMenu.TRACKS.size() - 1)
+	menu.remember()
+	if _args.has("track"):
+		menu.opt.track = clampi(int(_args.track), 0, GameMenu.TRACKS.size() - 1)
 	_light()
 	add_child(input)
 	add_child(audio)
@@ -93,7 +94,13 @@ func _ready() -> void:
 	input.pause_pressed.connect(func() -> void: _pause() if playing else _go())
 	input.camera_pressed.connect(func() -> void: _camera((mode + 1) % 3))
 	input.reset_pressed.connect(_rescue)
-	input.telemetry_pressed.connect(func() -> void: hud.telemetry = not hud.telemetry)
+	input.telemetry_pressed.connect(func() -> void: _tyres(not hud.telemetry))
+	menu.tyres.connect(_tyres)
+	menu.unlocked.connect(_unlock)
+	menu.dial.connect(func(n: String, pct: float) -> void:
+		var by: float = pct - feel[n]
+		_feel(by if n == "steering" else 0.0, by if n == "grip" else 0.0, by if n == "power" else 0.0))
+	menu.changed.connect(_sounds)
 	input.marshal_pressed.connect(func() -> void:
 		if playing: marshal.toggle())
 	input.order_pressed.connect(tower.toggle)
@@ -109,14 +116,12 @@ func _ready() -> void:
 	full.changed.connect(_show_full)
 	menu.helmet.connect(func(k: int) -> void: view.set_helmet(k))
 	_load_feel()
-	if FileAccess.file_exists(SAVE_WALLS):
-		var kg := FileAccess.get_file_as_string(SAVE_WALLS)
-		if kg.is_valid_float():
-			_barrier_weight(float(kg), false)
-	if FileAccess.file_exists(SAVE_PUSH):
-		var pct := FileAccess.get_file_as_string(SAVE_PUSH)
-		if pct.is_valid_float():
-			_barrier_push(float(pct), false)
+	var kg := Keep.read("barriers")
+	if kg.is_valid_float():
+		_barrier_weight(float(kg), false)
+	var pct := Keep.read("barrier_push")
+	if pct.is_valid_float():
+		_barrier_push(float(pct), false)
 	_buttons()
 	get_window().focus_exited.connect(func() -> void:
 		if playing and not demo: _pause())
@@ -126,7 +131,7 @@ func _ready() -> void:
 	if _args.has("cam"):
 		_camera(int(_args.cam))
 	if _args.has("play"):
-		menu.opt.kart = int(_args.get("kart", "0"))
+		menu.opt.kart = int(_args.get("kart", "0"))      # not what was picked last: these are for tests
 		menu.opt.floor = int(_args.get("floor", "0"))
 		menu.opt.helmet = clampi(int(_args.get("helmet", "0")), 0, KartView.HELMETS.size() - 1)
 		menu.opt.rivals = int(_args.get("rivals", str(menu.opt.rivals)))
@@ -215,13 +220,14 @@ func _light() -> void:
 func _buttons() -> void:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 8)
-	for q in [["Tyres", func() -> void: hud.telemetry = not hud.telemetry], ["Camera", func() -> void: _camera((mode + 1) % 3)], ["Reset", _rescue], ["Map", marshal.toggle], ["Menu", _pause]]:
+	for q in [["Tyres", func() -> void: _tyres(not hud.telemetry)], ["Camera", func() -> void: _camera((mode + 1) % 3)], ["Reset", _rescue], ["Map", marshal.toggle], ["Menu", _pause]]:
 		var b := menu._btn(q[0])
 		b.pressed.connect(q[1])
 		menu._paint(b, false)
 		b.modulate.a = 0.88
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(b)
+		if q[0] == "Tyres": _tyres_b = b
 	# Pictures only, to keep the row short: tilt steering (touch screens) and full screen.
 	_tilt_b = menu.icon(menu._btn(""), "wheel")
 	_tilt_b.tooltip_text = "Tilt to steer"
@@ -246,6 +252,8 @@ func _buttons() -> void:
 	v.position = Vector2(-18, 40)
 	v.add_theme_constant_override("separation", 8)
 	v.add_child(h)
+	_dials.add_theme_constant_override("separation", 8)
+	v.add_child(_dials)
 	for q: String in FEEL:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 6)
@@ -268,16 +276,34 @@ func _buttons() -> void:
 				menu._paint(b, false)
 				b.pressed.connect(func() -> void: _feel(d if q == "steering" else 0.0, d if q == "grip" else 0.0, d if q == "power" else 0.0))
 				row.add_child(b)
-		v.add_child(row)
+		_dials.add_child(row)
 	var walls := HBoxContainer.new()
 	walls.add_theme_constant_override("separation", 8)
 	for s: Control in [menu.weight_slider(false), menu.push_slider(false)]:
 		s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		walls.add_child(s)
-	v.add_child(walls)
+	_dials.add_child(walls)
 	ui.add_child(v)
 	ui.move_child(v, 2)
+	_unlock(false)
 	_feel(0, 0, 0)
+
+## The settings used in testing show, and their keys work, once the passcode has been given.
+func _unlock(on: bool) -> void:
+	input.advanced = on
+	_dials.visible = on and menu.opt.dials
+	_tyres_b.visible = on
+	if OS.has_feature("web"):
+		JavaScriptBridge.get_interface("window").KartAdvanced = on      # tilt trouble codes on the page
+
+func _tyres(on: bool) -> void:
+	hud.telemetry = on
+	menu.opt.tyres = on
+	menu.refresh()
+
+func _sounds() -> void:
+	audio.on = menu.opt.sound
+	audio.engine_on = menu.opt.engine
 
 func _show_full() -> void:
 	for b: Button in [menu.full, _full_b]:
@@ -309,9 +335,7 @@ func _feel(ds: float, dg: float, dp: float) -> void:
 		if w:
 			w.save(feel.steering, feel.grip, feel.power)
 	else:
-		var f := FileAccess.open(SAVE, FileAccess.WRITE)
-		if f:
-			f.store_string(JSON.stringify(feel))
+		Keep.write_all("feel3", feel)
 
 ## kg for each 2 m of barrier. Heavy ones hardly move and dent more; light ones are shoved aside.
 func _barrier_weight(kg: float, save := true) -> void:
@@ -319,9 +343,7 @@ func _barrier_weight(kg: float, save := true) -> void:
 	world.set_weight(barrier_kg)
 	menu.show_weight(barrier_kg)
 	if save:
-		var f := FileAccess.open(SAVE_WALLS, FileAccess.WRITE)
-		if f:
-			f.store_string(str(barrier_kg))
+		Keep.write("barriers", str(barrier_kg))
 
 ## How strongly a hit moves the row and how far it can go, in per cent. The kart feels the same.
 func _barrier_push(pct: float, save := true) -> void:
@@ -329,9 +351,7 @@ func _barrier_push(pct: float, save := true) -> void:
 	world.set_push(barrier_push)
 	menu.show_push(barrier_push)
 	if save:
-		var f := FileAccess.open(SAVE_PUSH, FileAccess.WRITE)
-		if f:
-			f.store_string(str(barrier_push))
+		Keep.write("barrier_push", str(barrier_push))
 
 func _load_feel() -> void:
 	var got := {}
@@ -341,10 +361,8 @@ func _load_feel() -> void:
 		var names := FEEL.keys()
 		for i in mini(p.size(), names.size()):
 			got[names[i]] = p[i]
-	elif FileAccess.file_exists(SAVE):
-		var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
-		if d is Dictionary:
-			got = d
+	else:
+		got = Keep.read_all("feel3")
 	for q in FEEL:
 		if got.has(q) and str(got[q]).is_valid_float():
 			feel[q] = clampf(float(got[q]), FEEL[q][0], FEEL[q][1])
@@ -367,7 +385,7 @@ func _screens() -> void:
 func _apply() -> void:
 	input.help = menu.opt.help
 	_tilt(menu.opt.tilt)
-	audio.on = menu.opt.sound
+	_sounds()
 	hall.line_mesh.visible = menu.opt.line
 	view.set_wheel(menu.opt.wheel)
 	view.set_helmet(menu.opt.helmet)
@@ -585,7 +603,6 @@ func _move_camera(dt: float) -> void:
 		Cam.EYES:
 			# The head rides on the driver's neck springs and turns towards the apex.
 			var rig := view.rig
-			var e := view.eye + (rig.head - Vector3(-0.4, 0.72, 0)) * Vector3(0.35, 0.0, 0.55)
 			cam.position = view.body.to_global(Vector3(view.eye.x + rig.sway.y * 0.3, view.eye.y, rig.sway.x * 0.5))
 			var y := yaw + (rig.view_yaw * 0.42 if not glance.rear else 0.0) + glance.turn()
 			var d := Vector3(cos(y), -0.20 + rig.view_pitch * 0.25, sin(y))

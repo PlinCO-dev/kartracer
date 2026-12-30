@@ -23,6 +23,7 @@ def cone(p, a, b, ra, rb, bulge=0.0, at=.35, wide=.25):
     t, d = seg(p, a, b); return d - (ra + (rb - ra) * t + bulge * np.exp(-((t - at) / wide) ** 2))
 def ell(p, c, r, m=np.eye(3)): q = ((p - c) @ m) / V(*r); k = np.linalg.norm(q, axis=-1); return (k - 1) * min(r) * .5 + (k - 1) * .5 * k / np.maximum(np.linalg.norm(q / V(*r), axis=-1), 1e-6) * 1.0
 def su(a, b, k): h = np.clip(.5 + .5 * (b - a) / k, 0, 1); return b + (a - b) * h - k * h * (1 - h)
+def over(a, b, k): return -su(-a, -b, k)                                                   # both, with a rounded edge
 def sm(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
 rng = np.random.default_rng(3); _n = nd.gaussian_filter(rng.standard_normal((64, 64, 64)).astype(np.float32), 1.6, mode='wrap'); _n /= np.abs(_n).max()
 def noise(p, f): q = (p * f * 8) % 64; return nd.map_coordinates(_n, [q[..., 0].ravel(), q[..., 1].ravel(), q[..., 2].ravel()], order=1, mode='grid-wrap').reshape(p.shape[:-1])
@@ -33,16 +34,16 @@ def folds(p, a, b, joint, n, amp, freq, reach=.085):
 S = lambda s: 'R' if s > 0 else 'L'
 def torso(p):
     T, L, H, Ne = 'Thorax', 'Lumbar', 'Hips', 'Neck'; l2 = fit['l2']; sh = fit['L']['sh']
-    d = ell(p, P(T, .000, .115, 0), (.118, .185, .163), R[T])                               # rib cage
+    d = ell(p, P(T, .004, .103, 0), (.112, .170, .163), R[T])                               # rib cage
     d = su(d, ell(p, P(L, .008, .075, 0), (.116, .160, .158), R[L]), .07)                    # abdomen
     d = su(d, ell(p, P(H, -.005, .0, 0), (.118, .105, .168), R[H]), .06)                     # pelvis
     for s in (-1, 1):
         d = su(d, ell(p, P(T, .066, .165, s * .072), (.034, .080, .092), R[T]), .05)        # pectoral
-        d = su(d, cone(p, P(Ne, -.008, .020, s * .022), P('UpperArm' + S(s), -.006, .006, -s * .014), .050, .052), .075)  # shoulder slope, neck to arm
+        d = su(d, cone(p, P(Ne, -.014, -.042, s * .030), P('UpperArm' + S(s), -.006, .002, -s * .014), .038, .051), .050)  # shoulder slope, neck to arm
         d = su(d, ell(p, P(H, -.055, -.045, s * .078), (.095, .085, .088), R[H]), .05)       # gluteal
     # A suit hangs in one smooth sheet over the back: broad across the shoulders, tapering up into the neck.
-    d = su(d, ell(p, P(T, -.030, l2 - .085, 0), (.088, .135, .172), R[T]), .08)
-    d = su(d, cone(p, P(T, -.026, l2 - .060, 0), P(Ne, .002, .110, 0), .080, .054), .070)      # nape and neck
+    d = su(d, ell(p, P(T, -.018, l2 - .115, 0), (.086, .115, .170), R[T]), .06)
+    d = su(d, cone(p, P(T, -.018, l2 - .080, 0), P(Ne, -.003, .090, 0), .076, .062), .035)      # nape and neck
     return d
 def arm(p, s):
     n = S(s); a, e, w = AT['UpperArm' + n], AT['ForeArm' + n], AT['Hand' + n]; ua, fa = R['UpperArm' + n], R['ForeArm' + n]
@@ -59,7 +60,7 @@ def leg(p, s):
     d = su(d, ell(p, h + (k - h) * .42 + th @ V(.022, 0, 0), (.062, .15, .068), th), .04)    # quadriceps
     d = su(d, ell(p, h + (k - h) * .45 + th @ V(-.026, 0, 0), (.055, .15, .062), th), .04)   # hamstring
     d = su(d, ell(p, k + th @ V(.012, 0, 0), (.058, .064, .058), th), .025)                  # kneecap
-    d = su(d, cone(p, k, a, .058, .0455, .0, .3, .2), .03)
+    d = su(d, cone(p, k, a, .058, .0365, .0, .3, .2), .03)                                 # snug at the ankle, inside the boot
     d = su(d, ell(p, k + (a - k) * .30 + sk @ V(-.022, 0, 0), (.048, .115, .054), sk), .035) # calf
     x = a - h; x = x - (k - h) * ((x @ (k - h)) / ((k - h) @ (k - h))); x /= np.linalg.norm(x)
     return d + folds(p, h, k, k, x, .0048, 150, .1) + folds(p, h, k, h + (k - h) * .1, V(0, 1, 0), .004, 120, .12) + folds(p, k, a, a + (k - a) * .16, V(1, 0, 0), .0032, 190, .06)
@@ -69,7 +70,7 @@ def body(p):
     for s in (-1, 1):
         a = arm(p, s); r = np.linalg.norm(p - AT['UpperArm' + S(s)], axis=-1); d = su(d, a, .003 + .045 * np.exp(-(r / .11) ** 2))
         l = leg(p, s); r = np.linalg.norm(p - AT['Thigh' + S(s)], axis=-1); d = su(d, l, .003 + .05 * np.exp(-(r / .14) ** 2))
-    d = d - .0045; fl = .080 - p[..., 1] + .5 * np.maximum(p[..., 0] + .02, 0) * -1    # sat on: the seat pan flattens whatever would go through it
+    d = d - .0045; fl = AT['Hips'][1] - .096 - p[..., 1] - .5 * np.maximum(p[..., 0] - AT['Hips'][0] - .20, 0)    # sat on: the seat pan flattens whatever would go through it
     return -su(-d, -fl, .02)
 
 def march(f, lo, hi, h, cut=None):
@@ -85,13 +86,13 @@ def smooth(v, t, x, n):
     for _ in range(n): x = .5 * x + .5 * np.stack([np.bincount(from_, x[to, k], m) for k in range(x.shape[1])], 1) / np.maximum(deg, 1)
     return x
 
-# ---- body mesh. Sleeves stop inside the gloves, legs inside the boots, neck inside the collar.
+# ---- body mesh. Sleeves stop inside the gloves, legs inside the boots, neck inside the collar, which tools/fix_driver_anatomy.py sews on.
 v, n, t = march(body, (-.78, -.02, -.52), (.80, .84, .52), .0105)
 def keep(c):
     k = np.ones(len(c), bool)
     for s in 'LR':
         w, e = AT['Hand' + s], AT['ForeArm' + s]; f_ = (w - e) / np.linalg.norm(w - e); s_ = (c - w) @ f_; k &= ~((s_ > -.090) & (s_ < .10) & (np.linalg.norm(c - w - s_[:, None] * f_, axis=1) < .062)); a, q = AT['Foot' + s], AT['Shank' + s]; k &= ~(((c - a) @ ((a - q) / np.linalg.norm(a - q)) > .0) & (np.linalg.norm(c - a, axis=1) < .14))
-    q = (c - AT['Neck']) @ R['Neck']; k &= ~((q[:, 1] > .100) & (np.hypot(q[:, 0], q[:, 2]) < .115)); return k
+    q = (c - AT['Neck']) @ R['Neck']; r = np.hypot(q[:, 0], q[:, 2]); k &= ~((q[:, 1] > .020 + .018 * q[:, 0] / r + .006 * (q[:, 2] / r) ** 2) & (r < .115)); return k
 t = t[keep(v[t].mean(1))]; u, inv = np.unique(t, return_inverse=True); v, n, t = v[u], n[u], inv.reshape(-1, 3)
 
 # ---- skin weights: nearest bone and its neighbours, then relaxed over the surface
@@ -192,16 +193,15 @@ def helmet(p):
     port = vis(p); d = d - .0020 * sm(.0, .005, port) + .0022 * sm(.004, .0, np.abs(port + .004))  # visor stands proud inside a groove
     for s in (-1, 1): d = su(d, ell(p, hc + V(.018, .004, s * .124), (.019, .019, .009)), .005)      # visor pivots
     d = np.maximum(d, -ell(p, hc + V(.176, -.080, 0), (.016, .0065, .034)))                   # one mouth vent
-    d = np.maximum(d, -cone(p, hc + V(-.012, -.05, 0), hc + V(-.012, -.22, 0), .086, .094)); return np.maximum(d, -(q[..., 1] + .126 + .20 * np.clip(q[..., 0], -.16, .045)))
+    d = -su(-d, cone(p, hc + V(-.006, -.05, 0), hc + V(-.006, -.22, 0), .078, .083), .010); return -su(-d, rim(q), .009)                  # hollow, with a rounded edge
+def rim(q): return q[..., 1] + .126 + .20 * np.clip(q[..., 0], -.16, .045)
 def vis(p): q = p - hc; a = np.arctan2(np.abs(q[..., 2]) * 1.05, q[..., 0] + .02); y = q[..., 1] - .006 - .010 * sm(.5, 1.5, a); h = .050 - .020 * sm(.75, 1.6, a); return np.minimum(h - np.abs(y), (1.52 - a) * .12)
-gv, gn, gt = march(helmet, (-.18, -.09, -.15), (.24, .26, .15), .0056); q = gv - hc; swoosh = .028 - np.abs(q[:, 1] - .055 - .42 * np.maximum(-q[:, 0], -.05) * .55 - .02); GF = np.stack([vis(gv), swoosh, .017 - np.abs(q[:, 2]) - .3 * (q[:, 1] < .05), -(q[:, 1] + .098 + .12 * np.clip(-q[:, 0], -.05, .2))], 1)
+gv, gn, gt = march(helmet, (-.18, -.09, -.15), (.24, .26, .15), .0056); q = gv - hc; swoosh = .028 - np.abs(q[:, 1] - .055 - .42 * np.maximum(-q[:, 0], -.05) * .55 - .02); GF = np.stack([vis(gv), swoosh, .017 - np.abs(q[:, 2]) - .3 * (q[:, 1] < .05), np.maximum(-(q[:, 1] + .098 + .12 * np.clip(-q[:, 0], -.05, .2)), .013 - rim(q))], 1)
 
-# ---- foam neck collar, head/neck between helmet and suit (neck-bone space), and boots (foot-bone space)
-def collar(p): r = np.hypot(p[..., 0] * .97 - .002, p[..., 2]); y = p[..., 1] - .040 - .06 * np.clip(-p[..., 0], -.06, .1); return np.hypot(np.maximum(np.abs(r - .0790 + .20 * y) - .003, 0), np.maximum(np.abs(y) - .030, 0)) - .0085      # stand-up suit collar, narrowing towards the helmet
-cv, cn, ct = march(collar, (-.13, -.03, -.13), (.14, .09, .13), .0062)
+# ---- boots, foot-bone space
 def boot(p):
     s = cone(p, V(-.035, -.045, 0), V(.075, -.049, 0), .034, .038); s = su(s, cone(p, V(.075, -.049, 0), V(.155, -.055, 0), .038, .030), .02); d = su(s, cone(p, V(-.004, -.03, 0), V(-.006, .075, 0), .043, .0485), .045); d = su(d, ell(p, V(.045, -.022, 0), (.06, .03, .032)), .03)
-    d = np.maximum(d, -(p[..., 1] + .074)); d = su(d, np.maximum(np.maximum(-(p[..., 1] + .078), p[..., 1] + .062), s - .004), .003); d = np.maximum(d, p[..., 1] - .082); return d - .0022 * np.exp(-((p[..., 1] - .072) / .006) ** 2) - .0025 * sm(.004, .0, np.abs(np.abs(p[..., 0] * .5 + p[..., 1] - .012) - .012) - .004)
+    d = over(d, -(p[..., 1] + .074), .008); d = su(d, over(over(-(p[..., 1] + .079), p[..., 1] + .062, .006), s - .004, .010), .003); d = np.maximum(d, p[..., 1] - .082); return d - .0022 * np.exp(-((p[..., 1] - .072) / .006) ** 2) - .0025 * sm(.004, .0, np.abs(np.abs(p[..., 0] * .5 + p[..., 1] - .012) - .012) - .004)
 bv, bn, bt = march(boot, (-.10, -.09, -.07), (.21, .10, .07), .0055); BF = np.stack([-(bv[:, 1] + .062), .014 - np.abs(bv[:, 0] * .5 + bv[:, 1] - .012), np.where(bv[:, 1] > -.05, bv[:, 0] - .105, -.2), .006 - np.abs(bv[:, 1] - .072)], 1)
 
 # ---- forearm muscle swell under load
@@ -234,6 +234,6 @@ for sd, k in ((1, 'R'), (-1, 'L')):
         pt = HPw[i] - (HPw[Hpar[i]] if Hpar[i] >= 0 else 0); gl['nodes'].append({'name': q + k, 'translation': (pt * m_).tolist()}); gl['nodes'][root_ + 1 + Hpar[i] if Hpar[i] >= 0 else root_].setdefault('children', []).append(root_ + 1 + i)
     ib = np.stack([np.block([[np.eye(3), -(q * m_)[:, None]], [np.zeros((1, 3)), np.ones((1, 1))]]).T for q in HPw]).astype(np.float32).reshape(-1, 16); gl['skins'].append({'joints': [root_ + 1 + i for i in range(24)], 'skeleton': root_ + 1, 'inverseBindMatrices': acc(ib, 'MAT4', 5126, None)})
     add('Glove' + k, h_['v'] * m_, h_['n'] * m_, ht if sd > 0 else ht[:, ::-1], h_['F'], 'glove', len(gl['skins']) - 1, root_, h_['W'], {'Tendon': h_['M'] * m_})
-add('Helmet', gv, gn, gt, GF, 'helmet'); add('Collar', cv, cn, ct, np.full((len(cv), 4), -.2), 'collar'); add('Boot', bv, bn, bt, BF, 'boot')
+add('Helmet', gv, gn, gt, GF, 'helmet'); add('Boot', bv, bn, bt, BF, 'boot')
 while len(buf) % 4: buf.append(0)
 gl['buffers'][0]['byteLength'] = len(buf); js = json.dumps(gl).encode(); js += b' ' * (-len(js) % 4); open(SRC, 'wb').write(struct.pack('<III', 0x46546c67, 2, 28 + len(js) + len(buf)) + struct.pack('<II', len(js), 0x4e4f534a) + js + struct.pack('<II', len(buf), 0x4e4942) + bytes(buf)); print('weights, worst sum error %.1e' % abs(ww.sum(1) - 1).max(), 'bytes', len(buf))

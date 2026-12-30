@@ -1,6 +1,6 @@
 extends SceneTree
 ## godot --headless --path godot -s test/driver.gd
-## The driver model from tools/fix_driver_anatomy.py: skin, twist, seat, brace, atlas and the suit material.
+## The driver model from tools/fix_driver_anatomy.py: skin, twist, seat, collar, atlas and the suit material.
 var fails := 0
 func ok(c: bool, n: String, i := "") -> void:
 	print(("  ok   " if c else "  FAIL ") + n + ("   " + i if i else ""))
@@ -83,7 +83,7 @@ func go() -> void:
 		for i in at.size():
 			var d := now[i].distance_to(rest[i])
 			if at[i].y < 0.20 and at[i].x < -0.20 and absf(at[i].z) < 0.15: seat = maxf(seat, d)
-			if at[i].y > 0.60 and at[i].x < -0.35 and absf(at[i].z) < 0.10: chest = maxf(chest, d)
+			if at[i].y > 0.60 and at[i].x < -0.30 and absf(at[i].z) < 0.10: chest = maxf(chest, d)
 		ok(seat < 0.012 and chest > 0.05, "%s: seat stays, shoulders lean" % f[0], "%.0f mm and %.0f mm" % [seat * 1000, chest * 1000])
 		# Neighbouring vertices keep their distance. Both poses are at the lean limit, where the knit under the
 		# arms gives most: the seat holds the back while the shoulders go.
@@ -106,9 +106,44 @@ func go() -> void:
 	var tw := sk.get_bone_global_pose(sk.find_bone("ForearmTwistR")).basis.get_rotation_quaternion()
 	ok(absf(rig.twist[1]) > 0.1 and absf(fa.angle_to(tw) - absf(rig.twist[1]) * 0.5) < 0.01, "forearm shares the roll half and half", "%.0f of %.0f degrees" % [rad_to_deg(fa.angle_to(tw)), rad_to_deg(rig.twist[1])])
 
-	ok(v.brace != null and v.brace.get_parent() == sk and v.brace.skin != null, "neck brace rides on the shoulders")
+	# No bare neck: whatever the head does, the balaclava starts inside the collar and ends inside the helmet.
+	ok(v.collar.get_parent() == sk and v.collar.skin != null and v.hood.get_parent() == sk and v.hood.skin != null, "collar and balaclava move with the body")
+	var ring := func(n: MeshInstance3D, high: bool) -> Array[Vector3]:
+		var g := n.mesh.surface_get_arrays(0)
+		var vs: PackedVector3Array = g[Mesh.ARRAY_VERTEX]
+		var bi: PackedInt32Array = g[Mesh.ARRAY_BONES]
+		var wi: PackedFloat32Array = g[Mesh.ARRAY_WEIGHTS]
+		var h: PackedFloat32Array = []
+		var neck := Transform3D(Basis(Quaternion(rig.fit.bones[rig.idx.Neck].rest[3], rig.fit.bones[rig.idx.Neck].rest[4], rig.fit.bones[rig.idx.Neck].rest[5], rig.fit.bones[rig.idx.Neck].rest[6])), Vector3(rig.fit.bones[rig.idx.Neck].rest[0], rig.fit.bones[rig.idx.Neck].rest[1], rig.fit.bones[rig.idx.Neck].rest[2]))
+		for q in vs: h.append((neck.affine_inverse() * q).y)
+		var s := h.duplicate()
+		s.sort()
+		var pts: Array[Vector3] = []
+		for i in vs.size():
+			if (h[i] > s[-1] - 0.002) if high else (h[i] < s[0] + 0.002):
+				var p := Vector3.ZERO
+				for k in 4:
+					if wi[i * 4 + k] == 0.0: continue
+					var b := n.skin.get_bind_bone(bi[i * 4 + k])
+					if b < 0: b = sk.find_bone(n.skin.get_bind_name(bi[i * 4 + k]))
+					p += sk.get_bone_global_pose(b) * n.skin.get_bind_pose(bi[i * 4 + k]) * vs[i] * wi[i * 4 + k]
+				pts.append(p)
+		return pts
+	var covered := true
+	var note := ""
+	for f: Array in [[0.0, 0.0], [2.4, 0.0], [-2.4, 0.0], [0.0, 1.6], [0.0, -0.6], [2.4, 1.6]]:
+		hold.call(f[0], f[1], 0.0)
+		var head := sk.get_bone_global_pose(sk.find_bone("Head"))
+		var neck := sk.get_bone_global_pose(sk.find_bone("Neck"))
+		var top := INF
+		for q: Vector3 in ring.call(v.hood, true): top = minf(top, (head.affine_inverse() * q).y)
+		var low := -INF
+		for q: Vector3 in ring.call(v.hood, false): low = maxf(low, (neck.affine_inverse() * q).y)
+		covered = covered and top > 0.0 and low < 0.02
+		note += "%.0f/%.0f " % [top * 1000, low * 1000]
+	ok(covered, "no neck shows between collar and helmet, however it leans", note + "mm")
 	v.first_person(true)
-	ok(not v.brace.visible and not v.collar.visible, "and is out of the driver's own view")
+	ok(not v.hood.visible and not v.collar.visible and not v.helmet.visible, "and they are out of the driver's own view")
 	var m := v.suit.material_override as ShaderMaterial
 	var set_ := true
 	for n in ["albedo_tex", "normal_tex", "orm_tex", "mask_tex", "detail_normal_tex"]: set_ = set_ and m.get_shader_parameter(n) is Texture2D
