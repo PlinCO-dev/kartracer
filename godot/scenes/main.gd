@@ -50,7 +50,9 @@ var feel: Dictionary = KartSpecs.TIERS.average.duplicate()
 var _feel_l := {}
 const SAVE := "user://feel3.json"
 const SAVE_WALLS := "user://barriers.json"
+const SAVE_PUSH := "user://barrier_push.json"
 var barrier_kg: float = BarrierWorld.WEIGHT[3]
+var barrier_push: float = BarrierWorld.PUSH[3]
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
@@ -96,6 +98,8 @@ func _ready() -> void:
 	input.feel_step.connect(_feel)
 	menu.barrier.connect(_barrier_weight)
 	input.barrier_step.connect(func(d: float) -> void: _barrier_weight(barrier_kg + d))
+	menu.barrier_push.connect(_barrier_push)
+	input.push_step.connect(func(d: float) -> void: _barrier_push(barrier_push + d))
 	menu.tier.connect(_tier)
 	menu.full_screen.connect(full.toggle)
 	menu.tilt.connect(_tilt)
@@ -106,6 +110,10 @@ func _ready() -> void:
 		var kg := FileAccess.get_file_as_string(SAVE_WALLS)
 		if kg.is_valid_float():
 			_barrier_weight(float(kg), false)
+	if FileAccess.file_exists(SAVE_PUSH):
+		var pct := FileAccess.get_file_as_string(SAVE_PUSH)
+		if pct.is_valid_float():
+			_barrier_push(float(pct), false)
 	_buttons()
 	get_window().focus_exited.connect(func() -> void:
 		if playing and not demo: _pause())
@@ -153,6 +161,7 @@ func _open(i: int) -> void:
 	world = BarrierWorld.new()
 	add_child(world)
 	world.weight = barrier_kg
+	world.push = barrier_push
 	world.build(track, hall)
 	hall.barriers()
 	flags.place(track, hall)
@@ -257,7 +266,12 @@ func _buttons() -> void:
 				b.pressed.connect(func() -> void: _feel(d if q == "steering" else 0.0, d if q == "grip" else 0.0, d if q == "power" else 0.0))
 				row.add_child(b)
 		v.add_child(row)
-	v.add_child(menu.weight_slider(false))
+	var walls := HBoxContainer.new()
+	walls.add_theme_constant_override("separation", 8)
+	for s: Control in [menu.weight_slider(false), menu.push_slider(false)]:
+		s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		walls.add_child(s)
+	v.add_child(walls)
 	ui.add_child(v)
 	ui.move_child(v, 2)
 	_feel(0, 0, 0)
@@ -305,6 +319,16 @@ func _barrier_weight(kg: float, save := true) -> void:
 		var f := FileAccess.open(SAVE_WALLS, FileAccess.WRITE)
 		if f:
 			f.store_string(str(barrier_kg))
+
+## How strongly a hit moves the row and how far it can go, in per cent. The kart feels the same.
+func _barrier_push(pct: float, save := true) -> void:
+	barrier_push = clampf(pct, BarrierWorld.PUSH[0], BarrierWorld.PUSH[1])
+	world.set_push(barrier_push)
+	menu.show_push(barrier_push)
+	if save:
+		var f := FileAccess.open(SAVE_PUSH, FileAccess.WRITE)
+		if f:
+			f.store_string(str(barrier_push))
 
 func _load_feel() -> void:
 	var got := {}

@@ -6,6 +6,7 @@ signal go
 signal tier(name: String)
 signal helmet(kind: int)
 signal barrier(kg: float)
+signal barrier_push(pct: float)
 signal full_screen
 signal tilt(on: bool)
 const TRACKS := [["Indoor 350", "indoor350", "Indoor, 350 m"], ["Home Twelve", "home12", "Indoor, 313 m"]]   # name, data file, note
@@ -25,6 +26,7 @@ var _trouble := ""
 var _helmet: Button
 var _paused := false
 var _weights: Array = []       # [label, slider] here and beside the track
+var _pushes: Array = []
 const YE := Color("#f0d312")
 
 func _style(c: Color, r := 8, pad := 14) -> StyleBoxFlat:
@@ -174,11 +176,12 @@ func _ready() -> void:
 		v.add_child(b)
 		_tiers[n] = b
 	v.add_child(weight_slider(true))
+	v.add_child(push_slider(true))
 	show_tier(KartSpecs.TIERS.average)
 	_go = _pick("Drive", true)
 	_go.pressed.connect(func() -> void: go.emit())
 	v.add_child(_go)
-	_hint = _label("Arrows or WASD drive. C camera, M map, L order, T tyre data, R back on track, Esc pause. Hold brake to reverse. Keys 1 2 steering, 3 4 grip, 5 6 power, 7 8 barrier weight", 17, Color(1, 1, 1, 0.7))
+	_hint = _label("Arrows or WASD drive. C camera, M map, L order, T tyre data, R back on track, Esc pause. Hold brake to reverse. Keys 1 2 steering, 3 4 grip, 5 6 power, 7 8 barrier weight, 9 0 barrier push", 17, Color(1, 1, 1, 0.7))
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_hint)
 	refresh()
@@ -212,7 +215,7 @@ func set_mode(paused: bool, touch: bool, over := false) -> void:
 
 func _tell() -> void:
 	if not _touch:
-		_hint.text = "Arrows or WASD drive. C camera, M map, L order, T tyre data, R back on track, Esc pause. Hold brake to reverse. Keys 1 2 steering, 3 4 grip, 5 6 power, 7 8 barrier weight"
+		_hint.text = "Arrows or WASD drive. C camera, M map, L order, T tyre data, R back on track, Esc pause. Hold brake to reverse. Keys 1 2 steering, 3 4 grip, 5 6 power, 7 8 barrier weight, 9 0 barrier push"
 	elif _trouble == "denied":
 		_hint.text = "The browser has blocked the motion sensors, so your left thumb steers. Allow motion for this site, then reload"
 	elif opt.tilt:
@@ -236,21 +239,35 @@ func show_tier(feel: Dictionary) -> void:
 		_tiers[n].text = "%s setup: steering %s, grip %s, power %s" % [n.capitalize(), str(t.steering).trim_suffix(".0"), str(t.grip).trim_suffix(".0"), str(t.power).trim_suffix(".0")]
 		_paint(_tiers[n], on)
 
-## A slider for the weight of the barriers. focus: a gamepad or the arrow keys can get to it.
+## Sliders for the weight of the barriers and for how strongly a hit moves them. focus: a gamepad or the
+## arrow keys can get to it.
 func weight_slider(focus: bool) -> Control:
+	var pc := _slider(focus, BarrierWorld.WEIGHT, _weights, barrier)
+	show_weight(BarrierWorld.WEIGHT[3])
+	return pc
+
+func push_slider(focus: bool) -> Control:
+	var pc := _slider(focus, BarrierWorld.PUSH, _pushes, barrier_push)
+	show_push(BarrierWorld.PUSH[3])
+	return pc
+
+## span: least, most, step.
+func _slider(focus: bool, span: Array, into: Array, told: Signal) -> Control:
 	var pc := PanelContainer.new()
 	pc.add_theme_stylebox_override("panel", _style(Color("#2a2c31") if focus else Color(0.055, 0.06, 0.07, 0.88)))
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 14)
+	# Beside the track the two stand next to each other, above the pedals: there the name goes on top.
+	var h := BoxContainer.new()
+	h.vertical = not focus
+	h.add_theme_constant_override("separation", 14 if focus else 0)
 	pc.add_child(h)
 	var l := _label("", 22, YE, "700")
 	l.custom_minimum_size.x = 206
 	h.add_child(l)
 	var s := HSlider.new()
-	s.min_value = BarrierWorld.WEIGHT[0]
-	s.max_value = BarrierWorld.WEIGHT[1]
-	s.step = BarrierWorld.WEIGHT[2]
-	s.custom_minimum_size = Vector2(120, 34)
+	s.min_value = span[0]
+	s.max_value = span[1]
+	s.step = span[2]
+	s.custom_minimum_size = Vector2(120, 40 if focus else 30)
 	s.size_flags_horizontal = SIZE_EXPAND_FILL
 	s.size_flags_vertical = SIZE_SHRINK_CENTER
 	s.focus_mode = Control.FOCUS_ALL if focus else Control.FOCUS_NONE
@@ -270,15 +287,31 @@ func weight_slider(focus: bool) -> Control:
 		s.focus_entered.connect(func() -> void: pc.add_theme_stylebox_override("panel", lit))
 		s.focus_exited.connect(func() -> void: pc.add_theme_stylebox_override("panel", plain))
 	h.add_child(s)
-	_weights.append([l, s])
-	show_weight(BarrierWorld.WEIGHT[3])
-	s.value_changed.connect(func(kg: float) -> void: barrier.emit(kg))
+	# Godot's slider only knows a mouse, and touches are not turned into one here (that would steer and press
+	# at once). The whole box takes the finger, so it need not hit the thin line.
+	pc.mouse_filter = MOUSE_FILTER_STOP
+	h.mouse_filter = MOUSE_FILTER_PASS
+	l.mouse_filter = MOUSE_FILTER_PASS
+	for c: Control in [pc, s]:
+		c.gui_input.connect(func(e: InputEvent) -> void:
+			if e is InputEventScreenDrag or e is InputEventScreenTouch and e.pressed:
+				var x: float = (s.get_global_transform().affine_inverse() * (c.get_global_transform() * e.position)).x
+				if x > -24.0 or e is InputEventScreenDrag:
+					s.value = lerpf(s.min_value, s.max_value, clampf((x - 8.0) / (s.size.x - 16.0), 0.0, 1.0))
+				c.accept_event())
+	into.append([l, s])
+	s.value_changed.connect(func(to: float) -> void: told.emit(to))
 	return pc
 
 func show_weight(kg: float) -> void:
 	for w in _weights:
 		w[0].text = "Barriers %d kg / 2 m" % int(kg)
 		w[1].set_value_no_signal(kg)
+
+func show_push(pct: float) -> void:
+	for w in _pushes:
+		w[0].text = "Barrier push %d%%" % int(pct)
+		w[1].set_value_no_signal(pct)
 
 func refresh() -> void:
 	_where.text = TRACKS[opt.track][2]
