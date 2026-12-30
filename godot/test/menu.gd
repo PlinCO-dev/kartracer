@@ -67,6 +67,36 @@ func _run() -> void:
 	check(not main.input.tilt, "tilt switched off")
 	menu.set_mode(false, false)
 
+	var was: float = main.barrier_push
+	menu._pushes[0][1].value = 100.0
+	check(main.world.push == 100.0 and main.world.walls[0].push == 1.0 and menu._pushes[1][1].value == 100.0, "barrier push slider reaches the barriers and the one beside the track")
+	menu._pushes[0][1].value = was
+	check(main.barrier_push == was, "and back")
+	# By finger, on a phone: press near the right end, then slide to the left end.
+	for q: Array in [[menu._weights[0][1], "weight"], [menu._pushes[0][1], "push"]]:
+		var s: HSlider = q[0]
+		var old := s.value
+		var r := root.get_final_transform() * s.get_global_transform_with_canvas()
+		var t := InputEventScreenTouch.new()
+		t.pressed = true
+		t.position = r * Vector2(s.size.x * 0.9, s.size.y * 0.5)
+		Input.parse_input_event(t)
+		for i in 2: await process_frame
+		var high := s.value
+		var d := InputEventScreenDrag.new()
+		d.position = r * Vector2(2, s.size.y * 0.5)
+		d.relative = d.position - t.position
+		Input.parse_input_event(d)
+		for i in 2: await process_frame
+		var low := s.value
+		t = t.duplicate()
+		t.pressed = false
+		t.position = d.position
+		Input.parse_input_event(t)
+		for i in 2: await process_frame
+		check(high > s.max_value * 0.8 and low == s.min_value, "a finger moves the %s slider: %s, then %s" % [q[1], high, low])
+		s.value = old
+
 	menu._go.grab_focus()
 	await stick(JOY_AXIS_LEFT_Y, -1.0)
 	check(at() != menu._go and menu.is_ancestor_of(at()), "left stick moves")

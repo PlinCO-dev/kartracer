@@ -51,6 +51,7 @@ func go() -> void:
 		world = BarrierWorld.new()
 		root.add_child(world)
 		world.build(tr, hall)
+		world.set_push(BarrierWorld.PUSH[0])   # so that the next rub finds the same barriers
 		a = Racer.new()
 		root.add_child(a)
 		a.setup(0, tr, 0)

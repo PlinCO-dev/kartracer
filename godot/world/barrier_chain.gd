@@ -26,11 +26,11 @@ const FOLDED := 200000.0
 const ANCHOR := 22000.0          # N/m once the slack of the anchor is gone
 const ANCHOR_DAMP := 900.0
 const EASE := 6.0                # how much faster it lets go again: straps and tyres swallow the rest
-const HARD := 0.45               # metres of that, then there is no more to give
 const HARD_K := 400000.0
 const HARD_DAMP := 8000.0
 const TRACKWARD := 0.02          # metres it may come towards the track
 const ROUNDS := 4
+const LONG := 24                 # joints at work; with more, half the rounds will do, as each starts from the last tick
 const G := 9.81
 
 class Joint:
@@ -108,7 +108,7 @@ func step(dt: float) -> void:
 		for w: BarrierBlock in [j.a, j.b]:
 			if not w.going: w.fetch_still()
 		if _prepare(j): work.append(j)
-	for r in ROUNDS:
+	for r in (ROUNDS if work.size() < LONG else 2):
 		for j in work: _solve(j, dt)
 		work.reverse()
 	# A steady pull sets the next one going once friction gives way for certain.
@@ -168,9 +168,9 @@ func _anchor(w: BarrierBlock, dt: float) -> void:
 		if d < w.deepest:
 			force -= EASE * ANCHOR * (w.deepest - d)
 			k *= 1.0 + EASE
-		elif d > w.give + HARD:
+		elif d > w.limit:
 			k = HARD_K
-			force += k * (d - w.give - HARD)
+			force += k * (d - w.limit)
 			if speed > 0.0: c = HARD_DAMP
 		if force <= 0.0:
 			force = 0.0

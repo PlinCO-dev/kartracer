@@ -15,6 +15,11 @@ const TIDY := 300.0                      # seconds after the last touch until a 
 # kg for each 2 m of wall: least, most, step, to begin with. Blow-moulded kart blocks are 12 to 25 kg,
 # the rest is ballast; beyond this a kart hardly shifts them.
 const WEIGHT := [5.0, 150.0, 5.0, 20.0]
+# How strongly a blow moves the row, in per cent: least, most, step, to begin with. It scales what the row takes
+# of a blow and how far it slides before its anchors come tight. The kart feels the same either way.
+const PUSH := [25.0, 300.0, 25.0, 200.0]
+const SLACK := 1.0                       # metres to the anchors at 100 %
+const STRETCH := 0.45                    # and from there to the end
 
 var track: TrackData
 var hall: Hall
@@ -23,6 +28,7 @@ var rubber := PhysicsMaterial.new()
 var walls: Array[BarrierBlock] = []
 var chain := BarrierChain.new()
 var weight: float = WEIGHT[3]
+var push: float = PUSH[3]
 var clock := 0.0
 var worn := {}                           # blocks that are not as new, the only ones that take up memory
 var _sweep := 0.0
@@ -132,6 +138,14 @@ func set_weight(kg: float) -> void:
 	for w in walls:
 		w.weigh(weight)
 
+## Per cent.
+func set_push(pct: float) -> void:
+	push = clampf(pct, PUSH[0], PUSH[1])
+	for w in walls:
+		w.push = sqrt(push / 100.0)
+		w.limit = minf(SLACK * push / 100.0 + STRETCH, w.room)
+		w.give = maxf(w.limit - STRETCH, 0.05)
+
 func _side_point(s: float, side: float) -> Vector3:
 	var i := int(floor(s))
 	return face(posmod(i, track.n), side).lerp(face(posmod(i + 1, track.n), side), s - i)
@@ -171,7 +185,7 @@ func _room() -> void:
 	for w in walls:
 		var c := Vector2i(floori(w.home.origin.x / 3.0), floori(w.home.origin.z / 3.0))
 		if not cells.has(c): cells[c] = []
-		cells[c].append([w.home.origin, w.length / 2.0, 0.24])
+		cells[c].append([w.home.origin, w.length / 2.0, 0.24, 0.5])   # it may be shoved this way too
 	for p: Array in hall.info.get("columns", []):
 		var c := Vector2i(floori(p[0] / 3.0), floori(p[1] / 3.0))
 		if not cells.has(c): cells[c] = []
@@ -183,16 +197,25 @@ func _room() -> void:
 		var at := Vector3(track.x[i] - track.ty[i] * o, 0, track.y[i] + track.tx[i] * o)
 		var c := Vector2i(floori(at.x / 3.0), floori(at.z / 3.0))
 		if not cells.has(c): cells[c] = []
-		cells[c].append([at, 0.9, 1.15])
+		cells[c].append([at, 0.9, 0.9])
 	for w in walls:
 		var back := w.home.affine_inverse()
 		var c := Vector2i(floori(w.home.origin.x / 3.0), floori(w.home.origin.z / 3.0))
-		for i in range(-1, 2):
-			for j in range(-1, 2):
+		for i in range(-2, 3):
+			for j in range(-2, 3):
 				for o: Array in cells.get(c + Vector2i(i, j), []):
 					var d: Vector3 = back * (o[0] as Vector3)
 					if d.x > 0.3 and absf(d.z) < w.length / 2.0 + o[1]:
-						w.give = clampf(d.x - 0.24 - o[2] - 0.15, 0.05, w.give)
+						w.room = clampf((d.x - 0.24 - o[2]) * (o[3] if o.size() > 3 else 1.0), 0.15, w.room)
+		# And the railing, 2.4 m in from the walls of the hall.
+		var r: Array = hall.info.rect
+		var x := w.home.basis.x
+		var at := w.home.origin
+		for q: Array in [[x.x, at.x, r[0], r[2]], [x.z, at.z, r[1], r[3]]]:
+			if absf(q[0]) > 0.3:
+				var far: float = (q[2] + q[3] - 2.6 - q[1] if q[0] > 0.0 else q[1] - q[2] - 2.6) / absf(q[0])
+				w.room = clampf(far - 0.24, 0.15, w.room)
+	set_push(push)
 
 func _wall(from: Array, side: float, s0: float, s1: float) -> BarrierBlock:
 	var a := _side_point(s0, side)

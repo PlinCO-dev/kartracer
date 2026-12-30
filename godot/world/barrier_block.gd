@@ -4,7 +4,6 @@ extends RigidBody3D
 ## works out what they do to each other). It stays where it was shoved until it is tidied or the race
 ## restarts. Asleep, and free of cost, until something touches it or a neighbour pulls on it.
 
-const GIVE := 0.35               # metres until its floor anchor comes tight
 const DENTS := 4
 const DENT_LEAST := 45.0         # N s
 const DENT_FULL := 1500.0        # N s that fold a heavy one all the way
@@ -12,7 +11,10 @@ const DENT_MOST := 0.16          # metres
 
 var length := 1.0
 var home := Transform3D()        # x away from the track, z along the wall
-var give := GIVE                 # less where something stands close behind
+var room := 9.0                  # metres it can go before it would be in something
+var give := 1.0                  # until its floor anchor comes tight
+var limit := 1.45                # and until there is no more to give
+var push := 1.0                  # how much of a blow it takes, 1 for just what the kart gave
 var deepest := 0.0               # the furthest it has pulled its anchor
 var links: Array = []            # [neighbour, my end, its end], ends in body space
 var joints: Array = []           # BarrierChain.Joint, one for each end
@@ -75,8 +77,11 @@ func fetch() -> void:
 	ii = 1.0 / _inertia()
 	# A blow changed its speed as if it had the mass karts feel. All of that blow goes into this one, and
 	# the joints share it out.
-	v = _v + (Vector2(linear_velocity.x, linear_velocity.z) - _v) * mass * im
-	w = _w + (angular_velocity.y - _w) * inertia.y * ii
+	# push makes it more or less than that while the row is loose, and nothing once the anchor is tight.
+	var gone := (at - Vector2(home.origin.x, home.origin.z)).dot(out)
+	var more := lerpf(push, 1.0, clampf(gone / give, 0.0, 1.0))
+	v = _v + (Vector2(linear_velocity.x, linear_velocity.z) - _v) * mass * im * more
+	w = _w + (angular_velocity.y - _w) * inertia.y * ii * more
 	lively = v.length() + absf(w) > 0.02
 
 func fetch_still() -> void:

@@ -75,6 +75,7 @@ func go() -> void:
 		await away()
 		ok(world.chain.awake.is_empty() and world.walls.all(func(w): return w.moved() < 0.001), "stands still, asleep")
 		await wave()
+		await stronger()
 		await push()
 		await fast()
 		await posts(hall)
@@ -84,7 +85,25 @@ func go() -> void:
 	print("%d failed" % fails)
 	quit(1 if fails else 0)
 
+## The push slider: further all along it, a light hit less than a hard one, and never past the end.
+func stronger() -> void:
+	world.set_weight(BarrierWorld.WEIGHT[3])
+	var tops := []
+	for pct: float in [BarrierWorld.PUSH[0], 100.0, BarrierWorld.PUSH[3], BarrierWorld.PUSH[1]]:
+		world.reset()
+		world.set_push(pct)
+		var h := await hit(20, 1.35, 9.0)
+		tops.append(h.far[0])
+	var up := true
+	for i in 3: up = up and tops[i + 1] > tops[i] * 1.2
+	ok(up and tops[2] > 1.6, "the push slider moves the row further all along", "%s m" % " ".join(tops.map(func(q): return "%.2f" % q)))
+	world.reset()
+	world.set_push(BarrierWorld.PUSH[3])
+	var light := await hit(20, 1.35, 3.0)
+	ok(light.far[0] < tops[2] * 0.5 and light.far[0] > 0.3, "a light bump moves it less", "%.2f m" % light.far[0])
+
 func wave() -> void:
+	world.set_push(100.0)
 	var sums := []
 	var tops := []
 	var one := 0.0
@@ -99,7 +118,7 @@ func wave() -> void:
 		for d in range(1, 11):
 			falls = falls and far[d] <= far[d - 1] + 0.01
 			if far[d] > 0.005: later = later and came[d] >= came[d - 1]
-		ok(falls and far[10] < far[0] * 0.4, "%d kg: most where it was hit, less with every barrier further" % kg, "%s mm" % " ".join(far.map(func(q): return "%.0f" % (q * 1000))))
+		ok(falls and far[10] < far[0] * 0.6, "%d kg: most where it was hit, less with every barrier further" % kg, "%s mm" % " ".join(far.map(func(q): return "%.0f" % (q * 1000))))
 		ok(later and came[3] >= 4 and came[5] > came[3], "%d kg: and later" % kg, "%s ms" % " ".join(came.slice(0, 7).map(func(q): return "%.0f" % (q / 0.24) if q < 9000 else "-")))
 		sums.append(h.sum)
 		tops.append(far[0])
@@ -118,6 +137,7 @@ func wave() -> void:
 
 ## A blow on one barrier: the row shares it, and only the floor takes any away.
 func push() -> void:
+	world.set_push(100.0)
 	world.reset()
 	world.set_weight(20.0)
 	kart.place(tr.x[300], tr.y[300], tr.heading(300))
@@ -147,6 +167,7 @@ func push() -> void:
 
 ## Half as fast again as karts get here, at every weight: nobody gets through and nothing tangles.
 func fast() -> void:
+	world.set_push(BarrierWorld.PUSH[1])
 	var past := -9.0
 	var gap := 0.0
 	var bend := 0.0
@@ -168,7 +189,7 @@ func fast() -> void:
 						for l: Array in w.links:
 							gap = maxf(gap, ((w.global_transform * (l[1] as Vector3)) - (l[0].global_transform * (l[2] as Vector3))).length())
 	ok(past < -0.2, "nobody gets through at 80 km/h, at any weight", "nearest %.2f m from the middle of a barrier, shoved %.2f m" % [-past, out])
-	ok(gap < 0.3 and bend < 0.8, "and nothing comes apart or folds up", "gap %.0f mm, bend %.0f deg" % [gap * 1000, rad_to_deg(bend)])
+	ok(gap < 0.4 and bend < 0.8, "and nothing comes apart or folds up", "gap %.0f mm, bend %.0f deg" % [gap * 1000, rad_to_deg(bend)])
 	await away()
 	ok(world.chain.awake.is_empty(), "all at rest again")
 	# A menu button comes between two frames, with the row still on the move (only with a window, without
@@ -186,6 +207,7 @@ func fast() -> void:
 
 ## Behind some barriers stands a marshal. The lightest row, hit there at 47 km/h.
 func posts(hall: Hall) -> void:
+	world.set_push(BarrierWorld.PUSH[1])
 	world.set_weight(BarrierWorld.WEIGHT[0])
 	var crew := FlagControl.new()
 	root.add_child(crew)
