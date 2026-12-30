@@ -25,6 +25,15 @@ func go() -> void:
 				var p := Vector2(t.x[i] - t.ty[i] * o, t.y[i] + t.tx[i] * o)
 				for j in range(0, t.n, 6): clear = minf(clear, Vector2(t.x[j], t.y[j]).distance_to(p) - t.half)
 		ok(clear > -0.05, "no barrier stands on the road, %.2f m clear" % clear)
+		for q in KartSpecs.all().size():
+			TrackLine.fit(t, q)
+			var l := LapBook.perfect(t, q, 0)
+			var wide := 0.0
+			var at := 0
+			for j in l.x.size():
+				at = t.nearest(l.x[j], l.y[j]) if j == 0 else t.follow(l.x[j], l.y[j], at)
+				wide = maxf(wide, absf(t.offset(l.x[j], l.y[j], at)))
+			ok(l.time < t.line_t and l.time > t.line_t * 0.85 and wide < t.half + TrackMaker.KERB, "%s's perfect lap %.2f s, on the road" % [KartSpecs.all()[q].name, l.time])
 		var hall := Hall.of(t)
 		root.add_child(hall)
 		hall.build(t)
