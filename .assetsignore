@@ -1,4 +1,4 @@
-# Publish only the browser game (the files server.js serves) and the web build of the Godot game in play/.
+# Publish only the older browser game (the files server.js serves) and the web build of the Godot game in play/.
 /*
 !/index.html
 !/style.css

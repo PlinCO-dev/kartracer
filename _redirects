@@ -1,4 +1,9 @@
-# The Godot game is built into play/ because godot/ holds its source.
+# The main address opens the Godot game. It is built into play/ because godot/ holds its source.
+/ /godot/ 302
 /godot /godot/ 301
 /godot/ /play/ 200
 /godot/* /play/:splat 200
+# The older browser game, whose files sit at the root of the repo.
+/classic /classic/ 301
+/classic/ / 200
+/classic/* /:splat 200
