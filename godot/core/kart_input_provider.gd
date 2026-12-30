@@ -80,6 +80,7 @@ func _notification(what: int) -> void:
 
 func _input(e: InputEvent) -> void:
 	if e is InputEventKey:
+		if e.pressed and get_viewport().gui_get_focus_owner() is LineEdit: return      # typing, not driving
 		var c: int = e.physical_keycode if e.physical_keycode else e.keycode
 		# Repeats count as pressed, so a key held through a focus change comes back by itself.
 		if e.pressed:

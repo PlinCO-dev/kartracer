@@ -27,12 +27,14 @@ static func keep(k: String, lap: LapTape) -> void:
 	list.append(d)
 	Keep.write_all("laps", {"laps": list.slice(-MOST)})
 
-## Driven by tools/perfect_lap.gd with the average setup.
-static func perfect(track: String, kart: int, floor: int) -> LapTape:
-	var k := "%s %d %d" % [track, kart, floor]
+## Driven by tools/perfect_lap.gd with the average setup. For a track somebody built it is the racing line, driven at
+## the speeds worked out for the kart, which the track must have been fitted to.
+static func perfect(t: TrackData, kart: int, floor: int) -> LapTape:
+	var k := "%s %d %d" % [t.id, kart, floor]
 	if not _perfect.has(k):
 		var all: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/perfect.json"))
-		_perfect[k] = LapTape.unpack(all[track][kart][floor]) if all.has(track) else null
+		if not all.has(t.id): return TrackLine.tape(t, KartSpecs.all()[kart])
+		_perfect[k] = LapTape.unpack(all[t.id][kart][mini(floor, all[t.id][kart].size() - 1)])
 	return _perfect[k]
 
 static func drift_key(track: String, kart: int, laps: int) -> String:

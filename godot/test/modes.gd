@@ -47,7 +47,7 @@ func parts() -> void:
 	# The coach on laps it can know the answer for.
 	for id: String in ["indoor350", "home12"]:
 		var tr := TrackData.load_file("res://assets/%s.json" % id)
-		var p := LapBook.perfect(id, 0, 0)
+		var p := LapBook.perfect(tr, 0, 0)
 		var c := LapCoach.new()
 		c.setup(tr, p)
 		var a := c.analyse(p)
@@ -73,7 +73,7 @@ func parts() -> void:
 		ok(two.notes[0][0] == "hit", id + ": it saw the touch in turn 2")
 		ok(a.turns.all(func(t): return LapCoach.tip(t.notes[0], t, true).length() > 10), id + ": a tip for every turn")
 	# Saved laps: one for each key, the best of twelve kept.
-	var p := LapBook.perfect("indoor350", 0, 0)
+	var p := LapBook.perfect(TrackStore.open(0), 0, 0)
 	for i in 14: LapBook.keep("k%d" % i, p)
 	LapBook.keep("k5", p)
 	ok(LapBook.best("k0") == null and LapBook.best("k13").time == p.time and LapBook._saved().size() == LapBook.MOST, "saved laps are limited to %d" % LapBook.MOST)

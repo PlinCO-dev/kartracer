@@ -29,6 +29,11 @@ var g := PackedFloat32Array()
 var surf := PackedByteArray()        # surface ID per cell, see SurfaceAudioProfile
 var base_surface := 0                # what the clean floor is made of
 var kerb: Array = []
+var props: Array = []                # [what, x, y]: "tyre" stacks and "slick" patches on a track somebody built
+var made := false                   # built from a drawing, see TrackMaker
+var problems: Array = []            # why it cannot be driven: [{type, text}]
+var own_t := 0.0
+var own_v := PackedFloat64Array()    # line_v as it came in the file, for the two hire karts
 var floor_grip := 1.0                # sealed concrete 1.0, asphalt more
 
 static func load_file(path: String) -> TrackData:
@@ -48,7 +53,9 @@ static func load_file(path: String) -> TrackData:
 	t.line_o = PackedFloat64Array(d.line_o)
 	t.line_v = PackedFloat64Array(d.line_v)
 	t.line_k = PackedFloat64Array(d.line_k)
+	t.own_v = t.line_v.duplicate()
 	t.line_t = d.line_t
+	t.own_t = t.line_t
 	t.turns = d.turns
 	t.box = Rect2(d.box[0], d.box[1], d.box[2] - d.box[0], d.box[3] - d.box[1])
 	var gm: Dictionary = d.grip

@@ -1,7 +1,7 @@
 extends SceneTree
 ## Searches for the perfect lap: the quickest clean one the real physics allow at the average set-up. The ghost
 ## and the lap coach use it.
-##   godot --headless --path . -s tools/perfect_lap.gd -- indoor350 0 0 [seconds]     # track, kart, floor
+##   godot --headless --path . -s tools/perfect_lap.gd -- 0 0 0 [seconds]     # track (its number in TrackStore), kart, floor
 ##   godot --headless --path . -s tools/perfect_lap.gd -- join                        # all of them into assets/perfect.json
 ## Starts from the racing line of the track file, then tries small changes of speed and line at points round the
 ## lap and keeps what is quicker. Best run several at once; each takes the seconds given, 120 if none.
@@ -35,7 +35,7 @@ func lap(p: PackedFloat64Array) -> LapTape:
 	k.hit = 0.0
 	var prev := s
 	var line := -1
-	for j in 240 * 60:
+	for j in 240 * 120:
 		if j % 4 == 0:
 			var i := k.track_i
 			var sp := maxf(k.u, 0.5)
@@ -69,19 +69,26 @@ func lap(p: PackedFloat64Array) -> LapTape:
 func _init() -> void:
 	var u := OS.get_cmdline_user_args()
 	if u[0] == "join":
-		var all := {}
-		for id: String in ["indoor350", "home12"]:
+		# Those not searched for again stay as they are. The second floor is only for the tracks with a file.
+		var all: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/perfect.json"))
+		for n in TrackStore.first_mine():
+			var id := TrackStore.id_of(n)
+			var was: Array = all.get(id, [])
 			all[id] = []
-			for q in 2:
+			for q in KartSpecs.all().size():
 				all[id].append([])
-				for f in 2:
-					all[id][q].append(JSON.parse_string(FileAccess.get_file_as_string("res://tools/build/perfect_%s_%d_%d.json" % [id, q, f])))
-					print("%s, %s, floor %d: %.2f s" % [id, KartSpecs.all()[q].name, f, all[id][q][f].time])
+				for f in (2 if n < TrackStore.FILES.size() else 1):
+					var at := "res://tools/build/perfect_%s_%d_%d.json" % [id, q, f]
+					all[id][q].append(JSON.parse_string(FileAccess.get_file_as_string(at)) if FileAccess.file_exists(at) else was[q][f])
+					var t := TrackStore.open(n)
+					TrackLine.fit(t, q)
+					print("%s, %s, floor %d: %.2f s, line %.2f" % [TrackStore.name_of(n), KartSpecs.all()[q].name, f, all[id][q][f].time, t.line_t])
 		FileAccess.open("res://assets/perfect.json", FileAccess.WRITE).store_string(JSON.stringify(all).replace(".0,", ",").replace(".0]", "]"))
 		quit()
 		return
-	tr = TrackData.load_file("res://assets/%s.json" % u[0])
+	tr = TrackStore.open(int(u[0]))
 	kind = int(u[1])
+	TrackLine.fit(tr, kind)
 	tr.set_floor(int(u[2]))
 	kart = KartPhysicsSolver.new()
 	kart.setup(KartSpecs.all()[kind], tr)
@@ -92,8 +99,8 @@ func _init() -> void:
 	best.time = 999.0
 	var from := PackedFloat64Array()
 	var end := Time.get_ticks_msec() + 1000.0 * float(u[3] if u.size() > 3 else "120")
-	for pace: float in [1.0, 1.07, 1.14, 1.2]:
-		for late: float in [6.0, 8.0]:
+	for pace: float in [0.8, 0.86, 0.93, 1.0, 1.07, 1.14, 1.2]:
+		for late: float in [4.5, 6.0, 8.0]:
 			var p := PackedFloat64Array([pace, late, 0.2])
 			for i in KNOTS: p.append(1.0)
 			for i in KNOTS: p.append(0.0)
@@ -101,6 +108,10 @@ func _init() -> void:
 			if l.time < best.time:
 				best = l
 				from = p
+	if from.is_empty():
+		print("ERROR: no clean lap to start from")
+		quit(1)
+		return
 	var first := best.time
 	var tries := 0
 	var size := 1.0
@@ -121,6 +132,6 @@ func _init() -> void:
 		else:
 			size = maxf(0.35, size * 0.99)
 	DirAccess.make_dir_recursive_absolute("res://tools/build")
-	FileAccess.open("res://tools/build/perfect_%s_%d_%d.json" % [u[0], kind, int(u[2])], FileAccess.WRITE).store_string(JSON.stringify(best.pack()))
-	print("%s %s floor %s: %.2f s from the line, %.2f s after %d tries" % [u[0], KartSpecs.all()[kind].name, u[2], first, best.time, tries])
+	FileAccess.open("res://tools/build/perfect_%s_%d_%d.json" % [tr.id, kind, int(u[2])], FileAccess.WRITE).store_string(JSON.stringify(best.pack()))
+	print("%s %s floor %s: %.2f s from the line, %.2f s after %d tries" % [tr.title, KartSpecs.all()[kind].name, u[2], first, best.time, tries])
 	quit()

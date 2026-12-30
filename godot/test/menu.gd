@@ -89,7 +89,7 @@ func _run() -> void:
 	for c: Key in [KEY_2, KEY_3, KEY_5, KEY_7, KEY_0]: await key(c)
 	check(tuned.call() == kept, "and back %s %s" % [tuned.call(), kept])
 	# Walk everywhere the d-pad can go, on every page.
-	var perfect := LapBook.perfect("indoor350", 0, 0)
+	var perfect := LapBook.perfect(main.track, 0, 0)
 	main.coach.setup(main.track, perfect)
 	main.laps_done.assign([perfect, perfect])
 	main.lap_numbers.assign([1, 2])
@@ -187,7 +187,7 @@ func _run() -> void:
 
 	await tap(JOY_BUTTON_A)
 	await tap(JOY_BUTTON_A)
-	check(main.playing and main.track_i == 1, "A on Drive starts the picked track")
+	check(main.playing and main.track.id == "home12", "A on Drive starts the picked track")
 	check(at() == null, "nothing holds focus while driving")
 	await tap(JOY_BUTTON_DPAD_LEFT)
 	await tap(JOY_BUTTON_A)

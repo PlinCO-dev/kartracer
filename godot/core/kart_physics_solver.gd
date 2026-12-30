@@ -66,6 +66,7 @@ var hold_on := 0.0       # 0 pure tyres, 1 no slide
 var lat_max := 1.78      # what the kart can corner at, g
 var response := 1.0      # speed of every steering reaction, 1 at 50 %
 var _mu_scale := 1.0
+var _rubber := 1.0       # grip of this kart's tyres against the usual ones
 var _jack_on := 1.0
 var _touch := 0.0        # time left since the last barrier contact
 var _side := 0.0         # cornering force supplied by the hold, m/s2
@@ -76,7 +77,7 @@ func set_feel(steering: float, grip_value: float) -> void:
 	response = pow(2.0, (steering_pct - 50.0) / 50.0)
 	hold_on = clampf((grip_pct - 50.0) / 50.0, 0.0, 1.0)
 	_mu_scale = lerpf(0.45, 1.0, grip_pct / 50.0) if grip_pct < 50.0 else 1.0 + 0.4 * hold_on
-	lat_max = 1.78 * _mu_scale if grip_pct < 50.0 else lerpf(1.78, 2.9, hold_on)
+	lat_max = (1.78 * _mu_scale if grip_pct < 50.0 else lerpf(1.78, 2.9, hold_on)) * _rubber
 
 ## Drift mode: hard plastic sleeves over the rear tyres, as drift karts wear. They hold far less, and heat does
 ## nothing for them.
@@ -97,7 +98,7 @@ func set_power(pct: float) -> void:
 	var p := power_pct * 0.01
 	if _kind == KartSpecs.ELECTRIC:
 		_pw = spec.motor_power * p
-		_tq = minf(spec.motor_torque * pow(p, 0.4), 30.0)
+		_tq = minf(spec.motor_torque * pow(p, 0.4), spec.get("torque_max", 30.0))
 	else:
 		_pw = spec.max_power * p
 		_tq = 20.0
@@ -255,6 +256,8 @@ func setup(s: Dictionary, t: TrackData = null) -> void:
 	_rr = s.r_r
 	_mu = s.mu
 	_mu_f = s.mu * s.front_grip
+	_rubber = s.mu / 2.45
+	set_feel(steering_pct, grip_pct)
 	_ls = s.load_sens
 	_ap = s.alpha_p
 	_ap_f = s.alpha_p_f

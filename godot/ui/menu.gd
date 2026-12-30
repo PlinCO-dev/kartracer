@@ -12,6 +12,7 @@ signal picked                  # another track, kart or number of laps
 signal helmet(kind: int)
 signal full_screen
 signal tilt(on: bool)
+signal build(from: int)       # open the track builder: on this track of TrackStore, -1 to go on with the last drawing
 signal changed                 # a sound was switched on or off
 signal unlocked(on: bool)      # the advanced settings
 signal tier(name: String)
@@ -21,7 +22,6 @@ signal barrier_push(pct: float)
 signal tyres(on: bool)
 const PASS := "a5e7c002443743c5836758c7d1cd8ddefd9fcf2061daa0efaac683fb99966057"   # SHA-256 of the passcode in small letters
 const PASS_LENGTH := 4
-const TRACKS := [["Indoor 350", "indoor350", "Indoor, 350 m"], ["Home Twelve", "home12", "Indoor, 313 m"]]   # name, data file, note
 const LAPS := [5, 10, 20, 0]
 const RUNS := [1, 3, 5]        # laps of a drift run
 enum { RACE, DUEL, ATTACK, DRIFT, COACH }
@@ -29,14 +29,13 @@ const MODES := [["Race", "Against up to 9 rivals"], ["1 v 1", "One rival, no exc
 		["Drift", "Points for sliding"], ["Lap coach", "Learn the perfect lap"]]
 const LEVELS := [["Easy", 0.86], ["Medium", 0.94], ["Hard", 1.0], ["Expert", 1.035]]    # and how fast the rivals go
 ## How many there are of everything that is picked from a row.
-const MANY := {"mode": 5, "track": 2, "kart": 2, "floor": 2, "wheel": 2, "rivals": 4, "level": 4, "laps": 4, "runs": 3, "ghost": 3, "assist": 3, "units": 2}
+const MANY := {"mode": 5, "floor": 2, "wheel": 2, "rivals": 4, "level": 4, "laps": 4, "runs": 3, "ghost": 3, "assist": 3, "units": 2}
 var opt := {"mode": 0, "level": 2, "runs": 1, "ghost": 1, "assist": 0, "units": 0, "track": 0, "kart": 0, "helmet": 0, "floor": 0, "wheel": 0, "rivals": 2, "laps": 1, "help": true, "line": false, "tilt": false, "engine": true, "sound": true, "tyres": false, "dials": true}
 var _panel: PanelContainer
 var _btns := {}
 var _go: Button
 var _tiers := {}
 var _title: Label
-var _about: Label
 var _note: Label
 var _record: Label
 var _hints: Array[Label] = []
@@ -53,7 +52,10 @@ var review := ReviewPage.new()
 var full: Button               # full screen, beside the title
 var _touch := false
 var _trouble := ""
-var _helmet: Button
+var _names := {}               # the middle buttons made by _picker()
+var _map := TrackThumb.new()
+var _edit: Button
+var _to_builder: Button
 var running := false           # there is something to carry on with
 var page := ""                 # "" what to play, then "setup", "paused", "results", "review", "options", "lock" or "advanced"
 var _base := ""                # where Back leads to from the last four
@@ -141,6 +143,28 @@ func _choice(box: VBoxContainer, key: String, labels: Array) -> void:
 		h.add_child(b)
 		_btns[key].append(b)
 
+## One of many: arrows either side of its name. Pressing the name takes the next one.
+func _picker(box: Control, key: String, many: Callable, told: Callable) -> void:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	box.add_child(h)
+	_btns[key] = []
+	for d: int in [-1, 0, 1]:
+		var b := _pick(["\u2039", "", "\u203a"][d + 1])
+		if d == 0:
+			_names[key] = b
+			b.clip_text = true
+		else:
+			b.size_flags_horizontal = SIZE_FILL
+			b.custom_minimum_size.x = 56
+		_paint(b, d == 0)
+		b.pressed.connect(func() -> void:
+			opt[key] = posmod(opt[key] + (d if d else 1), many.call())
+			refresh()
+			told.call())
+		h.add_child(b)
+		_btns[key].append(b)
+
 func _ready() -> void:
 	if DisplayServer.is_touchscreen_available() and Keep.read("options") == "":
 		opt.rivals = 1                     # a lighter field for phones; more can be picked
@@ -181,17 +205,23 @@ func _ready() -> void:
 	grid.add_theme_constant_override("v_separation", 8)
 	v.add_child(grid)
 	for i in range(1, MODES.size()): _tiles.append(_tile(grid, i))
+	_plain(v, "Track builder", func() -> void: build.emit(-1))
 	_side_pages(v)
 	_back_to_it = _plain(v, "Back to the race", back)
 
 	v = _page(col, "setup")
-	_about = _label("", 20, Color(1, 1, 1, 0.75))
-	v.add_child(_about)
-	_choice(v, "track", TRACKS.map(func(t: Array) -> String: return t[0]))
-	_choice(v, "kart", ["Volt electric", "Stroker 125"])
+	_picker(v, "track", TrackStore.count, picked.emit)
+	_picker(v, "kart", func() -> int: return KartSpecs.all().size(), picked.emit)
+	var look := HBoxContainer.new()
+	look.add_theme_constant_override("separation", 14)
+	v.add_child(look)
+	_map.custom_minimum_size = Vector2(150, 84)
+	look.add_child(_map)
 	_note = _label("", 18, Color(1, 1, 1, 0.75))
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	v.add_child(_note)
+	_note.size_flags_horizontal = SIZE_EXPAND_FILL
+	_note.size_flags_vertical = SIZE_SHRINK_CENTER
+	look.add_child(_note)
 	_choice(v, "rivals", ["Alone", "3 rivals", "5 rivals", "9 rivals"])
 	_choice(v, "level", LEVELS.map(func(l: Array) -> String: return l[0]))
 	_choice(v, "laps", ["5 laps", "10 laps", "20 laps", "No limit"])
@@ -202,13 +232,15 @@ func _ready() -> void:
 	v.add_child(_record)
 	_go = _big(v, "Drive", go.emit)
 	_first.setup = _go
-	_back(v)
+	_edit = _plain(_back(v), "Change this track", func() -> void: build.emit(opt.track))
 	_hints.append(_small(v))
 
 	v = _page(col, "paused")
 	_on = _big(v, "Carry on", carry_on.emit)
 	_first.paused = _on
 	_plain(v, "Start again", again.emit)
+	_to_builder = _plain(v, "Back to the track builder", func() -> void: build.emit(-1))
+	can_build(false)
 	_reviews.append(_plain(v, "Review my laps", func() -> void: turn_to("review")))
 	_plain(v, "Change race", func() -> void: turn_to(""))
 	_side_pages(v)
@@ -233,22 +265,7 @@ func _ready() -> void:
 	_choice(v, "assist", ["No driving help", "Help braking", "Help braking and steering"])
 	_choice(v, "units", ["km/h", "mph"])
 	_choice(v, "wheel", ["Round-top wheel", "Flat-top wheel"])
-	var hr := HBoxContainer.new()
-	hr.add_theme_constant_override("separation", 8)
-	v.add_child(hr)
-	for d: int in [-1, 0, 1]:
-		var b := _pick(["\u2039", "", "\u203a"][d + 1])
-		if d == 0:
-			_helmet = b
-		else:
-			b.size_flags_horizontal = SIZE_FILL
-			b.custom_minimum_size.x = 56
-		_paint(b, d == 0)
-		b.pressed.connect(func() -> void:
-			opt.helmet = posmod(opt.helmet + (d if d else 1), KartView.HELMETS.size())
-			refresh()
-			helmet.emit(opt.helmet))
-		hr.add_child(b)
+	_picker(v, "helmet", func() -> int: return KartView.HELMETS.size(), func() -> void: helmet.emit(opt.helmet))
 	var h := GridContainer.new()
 	h.columns = 2
 	h.add_theme_constant_override("h_separation", 8)
@@ -619,16 +636,17 @@ func remember() -> void:
 			opt[q] = bool(d[q]) if opt[q] is bool else int(d[q])
 	for q: String in MANY: opt[q] = clampi(opt[q], 0, MANY[q] - 1)
 	opt.helmet = clampi(opt.helmet, 0, KartView.HELMETS.size() - 1)
+	opt.track = clampi(opt.track, 0, TrackStore.count() - 1)
+	opt.kart = clampi(opt.kart, 0, KartSpecs.all().size() - 1)
 
 func refresh() -> void:
 	var now := JSON.stringify(opt)
 	if _was != "" and now != _was: Keep.write_all("options", opt)
 	_was = now
-	_about.text = MODES[opt.mode][1]
 	var race: bool = opt.mode <= DUEL
 	for q: Array in [["rivals", opt.mode == RACE], ["level", race and (opt.mode == DUEL or opt.rivals > 0)], ["laps", race], ["runs", opt.mode == DRIFT], ["ghost", opt.mode == ATTACK]]:
 		_rows[q[0]].visible = q[1]
-	_helmet.text = "Helmet: " + KartView.HELMETS[opt.helmet][0]
+	_names.helmet.text = "Helmet: " + KartView.HELMETS[opt.helmet][0]
 	for k: String in _rows:
 		for i in _btns[k].size():
 			_paint(_btns[k][i], opt[k] == i)
@@ -637,7 +655,17 @@ func refresh() -> void:
 	_tell()
 	_paint(_go, true)
 	var sp: Dictionary = KartSpecs.all()[opt.kart]
-	_note.text = "%s. %s. Kart %d kg, driver %d kg" % [TRACKS[opt.track][2], sp.note, sp.mass_kart, sp.mass_driver]
+	var level := KartSpecs.class_of(sp)
+	_names.track.text = TrackStore.name_of(opt.track)
+	_names.kart.text = "%s, %s" % [sp.name, "hire kart" if level == "Hire" else level + " class"]
+	_map.show_line(TrackStore.outline(opt.track))
+	_edit.visible = not TrackStore.drawing(opt.track).is_empty()
+	var top := ". Up to %d %s" % [roundi(sp.vmax * (2.237 if opt.units == 1 else 3.6)), "mph" if opt.units == 1 else "km/h"] if sp.has("vmax") else ""
+	_note.text = "%s.\n%s%s. Kart %d kg, driver %d kg" % [TrackStore.note_of(opt.track), sp.note, top, sp.mass_kart, sp.mass_driver]
+
+## While a drawing is being tried out, the pause leads back to it.
+func can_build(on: bool) -> void:
+	_to_builder.visible = on
 
 func _process(_d: float) -> void:
 	# One column that always fits: scales down on short phone screens, and fills the width of an upright one.
