@@ -3,7 +3,7 @@
 python3 godot/tools/export_web.py        GODOT is the engine binary.
 Textures go in as WebP, at most 1024 pixels: a smaller download, and phones cannot read the desktop's
 block compression. The .import files are put back afterwards."""
-import glob, json, os, re, shutil, subprocess, sys
+import glob, hashlib, json, os, re, shutil, subprocess, sys
 R = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); W = os.path.join(R, 'build', 'web'); shutil.rmtree(W, ignore_errors=True); os.makedirs(W)
 G = os.environ.get('GODOT', 'godot')
 def godot(*a):
@@ -24,10 +24,11 @@ P = lambda f: os.path.join(W, f)
 for f in os.listdir(W):
     if f not in ('index.js', 'index.wasm', 'index.pck', 'index.audio.worklet.js', 'index.audio.position.worklet.js', 'index.icon.png', 'index.apple-touch-icon.png'): os.remove(P(f))
 shutil.copy(os.path.join(R, 'audio', 'graph.js'), W); shutil.copy(os.path.join(R, 'tools', 'game.webmanifest'), W)
+# Named after what is in them: just after an update a visitor could otherwise get one old part and one new one.
 MAX, parts, total = 16 << 20, {}, 0
 for f in ('index.wasm', 'index.pck'):
     d = open(P(f), 'rb').read(); total += len(d); names = []
-    for i in range(0, len(d), MAX): n = '%s-%d.bin' % (f.split('.')[1], i // MAX); open(P(n), 'wb').write(d[i:i + MAX]); names.append(n)
+    for i in range(0, len(d), MAX): c = d[i:i + MAX]; n = '%s-%d-%s.bin' % (f.split('.')[1], i // MAX, hashlib.sha256(c).hexdigest()[:10]); open(P(n), 'wb').write(c); names.append(n)
     parts[f] = names; os.remove(P(f))
 open(P('index.html'), 'w').write(open(os.path.join(R, 'tools', 'shell.html')).read().replace('$PARTS', json.dumps(parts)).replace('$TOTAL', str(total)))
 print({f: os.path.getsize(P(f)) for f in sorted(os.listdir(W))})
