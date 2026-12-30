@@ -18,6 +18,8 @@ const LAYER_PRIMARY_BARRIER := 1 << 2    # Layer 3
 const LAYER_SECONDARY_OBSTACLE := 1 << 3 # Layer 4
 const LOW := 0.05
 const HIGH := 0.35
+const BLOW := 8                          # ticks
+const TAP := 15.0                        # N s
 
 var solver := KartPhysicsSolver.new()
 var ghost := false                       # out of contact with other karts, by order of the race director
@@ -27,6 +29,7 @@ var _vel := Vector3.ZERO                 # what was handed to Jolt last tick
 var _spin := 0.0
 var _before := Vector3.ZERO              # velocity one tick earlier, before any contact
 var _tick := -1
+var _hit := []                           # a blow on a barrier under way: ticks left, N s so far, hardest, what, where, into
 var _blow := Vector3(-1, 0, 0)           # closing speed, slide, against a wall or not
 
 func _init() -> void:
@@ -146,6 +149,7 @@ func _contacts(state: PhysicsDirectBodyState3D) -> void:
 	var peak_imp := 0.0
 	var peak_slide := 0.0
 	var mat := "none"
+	var struck: Node3D
 	var hit_pos := Vector3.ZERO
 	var into_wall := Vector3.ZERO
 	var closing := 0.0
@@ -198,10 +202,11 @@ func _contacts(state: PhysicsDirectBodyState3D) -> void:
 			peak_imp = maxf(peak_imp, push)
 			peak_slide = maxf(peak_slide, slide)
 			mat = "hdpe" if is_primary else "rubber_tire"
-			if other is BarrierBlock:
-				other.struck(push, pos, -flat)
+			if is_primary:
+				struck = other
 			hit_pos = pos
 			into_wall = -flat
+	peak_imp = _gather(peak_imp, struck, hit_pos, into_wall)
 	if mat != "none":
 		barrier_impact.emit(peak_imp, peak_slide, mat, hit_pos, into_wall)
 	_blow = Vector3(closing, peak_slide, 1.0 if mat != "none" else 0.0) if solid else Vector3(-1, 0, 0)
@@ -209,3 +214,25 @@ func _contacts(state: PhysicsDirectBodyState3D) -> void:
 		# Bollards fold; the kart carries on exactly as it was.
 		state.linear_velocity = _vel
 		state.angular_velocity = Vector3(0, _spin, 0)
+
+## A light barrier jumps away and the kart catches it again, so one blow comes as several small ones. They
+## count as one: what BLOW ticks add up to is told once, at the end. Leaning on a wall is never a blow.
+func _gather(push: float, other: Node3D, at: Vector3, into: Vector3) -> float:
+	if _hit.is_empty():
+		if other == null or push < TAP:
+			return push
+		_hit = [BLOW, 0.0, 0.0, null, at, into]
+	_hit[0] -= 1
+	_hit[1] += push
+	if other and push > _hit[2]:
+		_hit[2] = push
+		_hit[3] = other
+		_hit[4] = at
+		_hit[5] = into
+	if _hit[0] > 0:
+		return minf(push, TAP)
+	var all: float = _hit[1]
+	if _hit[3] is BarrierBlock:
+		_hit[3].struck(all, _hit[4], _hit[5])
+	_hit = []
+	return all

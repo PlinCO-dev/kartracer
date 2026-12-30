@@ -90,7 +90,7 @@ func go() -> void:
 	var gave := []
 	var stays := []
 	var folds := []
-	for kg: float in [20.0, 60.0, 400.0]:
+	for kg: float in [5.0, 20.0, 150.0]:
 		world.reset()
 		world.set_weight(kg)
 		await throw(a, 20, 0.0, 1.35, 9.0)
@@ -104,14 +104,14 @@ func go() -> void:
 		stays.append(world.walls.map(func(b): return b.moved()).max())
 		folds.append(world.walls.map(func(b): return b.dents.map(func(d): return absf(d.z)).max() if b.dents else 0.0).max())
 	var mm := func(l: Array) -> String: return " / ".join(l.map(func(q): return "%.0f" % (q * 1000)))
-	ok(gave[0] > gave[1] and gave[1] > gave[2] and gave[2] > 0.02 and gave[0] < 0.7, "barriers give, the light ones most", "%s mm at 20 / 60 / 400 kg" % mm.call(gave))
+	ok(gave[0] > gave[1] and gave[1] > gave[2] and gave[2] > 0.1 and gave[0] < 0.95, "barriers give, the light ones most", "%s mm at 5 / 20 / 150 kg" % mm.call(gave))
 	ok(stays[1] > 0.05 and stays[1] < gave[1], "spring back a little and stay shoved", "%s mm" % mm.call(stays))
 	ok(folds[2] > folds[0] and folds[0] > 0.01, "and dent, the heavy ones most", "%s mm" % mm.call(folds))
 	a.place(tr.x[300], tr.y[300], tr.heading(300))
 	await ticks(720)
 	ok(world.walls.all(func(b): return b.sleeping), "then lie still")
 	world.reset()
-	world.set_weight(60.0)
+	world.set_weight(BarrierWorld.WEIGHT[3])
 	ok(world.walls.all(func(b): return b.moved() < 0.001 and b.dents.is_empty()), "a restart puts them back")
 
 	# Bollard: folds, comes up again, does not steer the kart.
