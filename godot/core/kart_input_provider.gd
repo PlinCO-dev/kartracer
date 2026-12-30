@@ -23,6 +23,7 @@ var brake := 0.0
 var look := Vector2.ZERO     # right stick, down is positive
 var source := Source.NONE
 var help := true             # eases wheelspin and lock-up
+var advanced := false        # keys for the settings used in testing
 var tilt := false:
 	set(on):
 		tilt = on
@@ -85,9 +86,10 @@ func _input(e: InputEvent) -> void:
 					KEY_ESCAPE, KEY_P: pause_pressed.emit()
 					KEY_C: camera_pressed.emit()
 					KEY_R: reset_pressed.emit()
-					KEY_T: telemetry_pressed.emit()
 					KEY_M, KEY_TAB: marshal_pressed.emit()
 					KEY_L: order_pressed.emit()
+				if advanced: match c:
+					KEY_T: telemetry_pressed.emit()
 					KEY_1: feel_step.emit(-2.5, 0, 0)
 					KEY_2: feel_step.emit(2.5, 0, 0)
 					KEY_3: feel_step.emit(0, -2.5, 0)
@@ -107,7 +109,7 @@ func _input(e: InputEvent) -> void:
 			JOY_BUTTON_START: pause_pressed.emit()
 			JOY_BUTTON_Y: camera_pressed.emit()
 			JOY_BUTTON_BACK: reset_pressed.emit()
-			JOY_BUTTON_X: telemetry_pressed.emit()
+			JOY_BUTTON_X when advanced: telemetry_pressed.emit()
 
 func _set_touch(on: bool) -> void:
 	if on != touch_ui:

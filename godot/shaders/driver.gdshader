@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled;
-// Gloves, helmet, collar, boots and neck brace; the suit has driver_suit.gdshader. The mesh carries distances to each panel edge, in
+// Gloves, helmet, collar, boots and balaclava; the suit has driver_suit.gdshader. The mesh carries distances to each panel edge, in
 // centimetres, so seams and stripes stay sharp close up without a texture.
 uniform int part = 1;
 uniform sampler2D print_t : filter_linear_mipmap, repeat_disable;
@@ -15,6 +15,16 @@ varying vec3 op;
 void vertex() { f = vec4(UV, UV2); op = VERTEX; }
 float on(float d) { float w = max(fwidth(d), 0.012); return smoothstep(-w, w, d); }
 float band(float d, float h) { return on(h - abs(d)); }
+// Relief in centimetres, from the slope of `h` across the screen. Fades out before it can shimmer.
+vec3 raised(vec3 n, vec3 v, float h) {
+	vec3 px = dFdx(v);
+	vec3 py = dFdy(v);
+	vec3 r1 = cross(py, n);
+	float d = dot(px, r1);
+	vec3 g = sign(d) * (dFdx(h) * r1 + dFdy(h) * cross(n, px)) * 0.01;
+	return normalize(abs(d) * n - g);
+}
+float fine(float size, float across) { return 1.0 - smoothstep(0.25, 0.6, across / size); }
 void fragment() {
 	vec3 c = base;
 	float r = 0.82;
@@ -54,16 +64,27 @@ void fragment() {
 		m = 0.85 * v;
 		r = mix(mix(r, 0.6, on(f.x + 0.75)), 0.05, v);
 	} else if (part == 3) {
-		c = base * 1.3;
-		r = 0.93;
+		// Suit collar. x: round from the throat, y: up from the seam, z: down from the top edge, less than 0 inside.
+		float outside = on(f.z);
+		float near = fine(0.12, fwidth(f.x));
+		c = mix(base * 1.15, main_c, outside);
+		c = mix(c, line_c, band(f.z - 0.12, 0.16));
+		float tab = min(1.9 - abs(f.x - 0.9), min(f.y - 0.7, f.z - 0.75));          // the flap over the zip
+		c = mix(c, base * 1.5, on(tab) * outside);
+		float rows = band(f.y - 0.45, 0.045) + band(f.z - 0.55, 0.045) * (1.0 - on(tab + 0.1)) + band(tab - 0.22, 0.045);
+		float stitch = rows * step(0.35, fract((abs(tab - 0.22) < 0.1 ? f.x + f.y : f.x) * 2.2)) * outside * near;
+		c = mix(c, light_c * 0.75, stitch * 0.7);
+		float h = 0.10 * on(tab) - 0.05 * exp(-pow((f.y - 0.08) / 0.10, 2.0)) - 0.03 * exp(-pow((f.z - 0.36) / 0.07, 2.0)) + 0.02 * stitch;
+		h += 0.006 * sin(f.x * 52.0) * sin(f.y * 52.0) * near;
+		NORMAL = raised(NORMAL, VERTEX, h);
+		r = 0.86;
 	} else if (part == 5) {
-		// Foam roll in a knit cover: a seam round the outside, stitched, and bound ends.
-		float seam_d = f.z - 0.0;
-		c = base * 1.55 * (0.94 + 0.06 * sin(f.x * 25.0) * sin(f.y * 25.0));
-		c = mix(c, line_c, band(seam_d, 0.13));
-		c = mix(c, light_c * 0.8, band(abs(seam_d) - 0.42, 0.05) * step(0.4, fract(f.x * 1.9)));
-		c = mix(c, main_c, on(1.6 - f.w));
-		r = 0.88;
+		// Balaclava: a fine ribbed knit. x: round the neck, y: up it.
+		float near = fine(0.26, fwidth(f.x));
+		float rib = pow(abs(sin(f.x * 3.14159 / 0.26)), 0.6);
+		c = base * mix(1.2, 0.85 + 0.55 * rib, near);
+		NORMAL = raised(NORMAL, VERTEX, 0.045 * rib * near + 0.012 * sin(f.y * 34.0) * near);
+		r = 0.94;
 	} else {
 		c = base * 1.2;
 		c = mix(c, main_c, on(f.y) * step(-3.0, f.x * -1.0 + 0.0));

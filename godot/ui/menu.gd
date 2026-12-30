@@ -1,22 +1,31 @@
 class_name GameMenu
 extends Control
-## Start and pause screen.
+## Start and pause screen. The race comes first; options and the advanced settings have pages of their own.
+## The advanced ones are for testing the kart and the barriers. A passcode keeps them out of the way, and only
+## that: anybody can read the code of this game.
 
 signal go
-signal tier(name: String)
 signal helmet(kind: int)
-signal barrier(kg: float)
-signal barrier_push(pct: float)
 signal full_screen
 signal tilt(on: bool)
+signal changed                 # a sound was switched on or off
+signal unlocked(on: bool)      # the advanced settings
+signal tier(name: String)
+signal dial(name: String, pct: float)
+signal barrier(kg: float)
+signal barrier_push(pct: float)
+signal tyres(on: bool)
+const PASS := "a5e7c002443743c5836758c7d1cd8ddefd9fcf2061daa0efaac683fb99966057"   # SHA-256 of the passcode in small letters
+const PASS_LENGTH := 4
 const TRACKS := [["Indoor 350", "indoor350", "Indoor, 350 m"], ["Home Twelve", "home12", "Indoor, 313 m"]]   # name, data file, note
 const LAPS := [5, 10, 20, 0]
-var opt := {"track": 0, "kart": 0, "helmet": 0, "floor": 0, "wheel": 0, "rivals": 2, "laps": 1, "help": true, "line": false, "tilt": false, "sound": true}
+var opt := {"track": 0, "kart": 0, "helmet": 0, "floor": 0, "wheel": 0, "rivals": 2, "laps": 1, "help": true, "line": false, "tilt": false, "engine": true, "sound": true, "tyres": false, "dials": true}
 var _panel: PanelContainer
 var _btns := {}
 var _go: Button
 var _tiers := {}
 var _title: Label
+var _name := "Kartracer"      # title of the first page
 var _note: Label
 var _where: Label
 var _hint: Label
@@ -25,6 +34,16 @@ var _touch := false
 var _trouble := ""
 var _helmet: Button
 var _paused := false
+var page := ""                 # "" the race, "options", "lock" or "advanced"
+var open := false              # the passcode has been given
+var _pages := {}
+var _first := {}               # where the focus goes on each page
+var _typed := ""
+var _was := ""                 # the options as last saved
+var _dots: Array[Panel] = []
+var _ask: Label
+var _keys: Label
+var _dials := {}               # name: [[label, slider]]
 var _weights: Array = []       # [label, slider] here and beside the track
 var _pushes: Array = []
 const YE := Color("#f0d312")
@@ -99,7 +118,7 @@ func _choice(box: VBoxContainer, key: String, labels: Array) -> void:
 		_btns[key].append(b)
 
 func _ready() -> void:
-	if DisplayServer.is_touchscreen_available():
+	if DisplayServer.is_touchscreen_available() and Keep.read("options") == "":
 		opt.rivals = 1                     # a lighter field for phones; more can be picked
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var shade := ColorRect.new()
@@ -129,6 +148,8 @@ func _ready() -> void:
 	_paint(full, false)
 	top.add_child(full)
 	v.add_child(top)
+	var col := v
+	v = _page(col, "")
 	_where = _label("", 20, Color(1, 1, 1, 0.75))
 	v.add_child(_where)
 	_choice(v, "track", TRACKS.map(func(t: Array) -> String: return t[0]))
@@ -138,7 +159,24 @@ func _ready() -> void:
 	v.add_child(_note)
 	_choice(v, "rivals", ["Alone", "3 rivals", "5 rivals", "9 rivals"])
 	_choice(v, "laps", ["5 laps", "10 laps", "20 laps", "No limit"])
-	_choice(v, "floor", ["Sealed concrete", "Grippy asphalt"])
+	var more := HBoxContainer.new()
+	more.add_theme_constant_override("separation", 8)
+	v.add_child(more)
+	for q: Array in [["Options", "options"], ["Advanced settings", "advanced"]]:
+		var b := _pick(q[0])
+		b.pressed.connect(func() -> void: turn_to(q[1]))
+		_paint(b, false)
+		more.add_child(b)
+		_btns[q[1]] = b
+	_go = _pick("Drive", true)
+	_go.pressed.connect(func() -> void: go.emit())
+	v.add_child(_go)
+	_first[""] = _go
+	_hint = _label("", 17, Color(1, 1, 1, 0.7))
+	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(_hint)
+
+	v = _page(col, "options")
 	_choice(v, "wheel", ["Round-top wheel", "Flat-top wheel"])
 	var hr := HBoxContainer.new()
 	hr.add_theme_constant_override("separation", 8)
@@ -161,29 +199,54 @@ func _ready() -> void:
 	h.add_theme_constant_override("h_separation", 8)
 	h.add_theme_constant_override("v_separation", 8)
 	v.add_child(h)
-	for q in [["help", "Grip help"], ["line", "Racing line"], ["tilt", "Tilt to steer"], ["sound", "Sound"]]:
+	for q in [["engine", "Engine sound"], ["sound", "Other sounds"], ["help", "Grip help"], ["line", "Racing line"], ["tilt", "Tilt to steer"]]:
 		var b := _pick(q[1])
 		b.pressed.connect(func() -> void:
 			opt[q[0]] = not opt[q[0]]
 			if q[0] == "tilt": tilt.emit(opt.tilt)
+			if q[0] in ["engine", "sound"]: changed.emit()
 			refresh())
 		if q[0] == "tilt": icon(b, "wheel")
 		h.add_child(b)
 		_btns[q[0]] = b
+	_first.options = _btns.engine
+	_back(v)
+	_lock_page(col)
+
+	v = _page(col, "advanced")
+	_choice(v, "floor", ["Sealed concrete", "Grippy asphalt"])
 	for n: String in KartSpecs.TIERS:
 		var b := _pick("")
 		b.pressed.connect(func() -> void: tier.emit(n))
 		v.add_child(b)
 		_tiers[n] = b
+	for n: String in KartSpecs.FEEL:
+		_dials[n] = []
+		v.add_child(_slider(true, KartSpecs.FEEL[n], _dials[n], func(to: float) -> void: dial.emit(n, to)))
 	v.add_child(weight_slider(true))
 	v.add_child(push_slider(true))
 	show_tier(KartSpecs.TIERS.average)
-	_go = _pick("Drive", true)
-	_go.pressed.connect(func() -> void: go.emit())
-	v.add_child(_go)
-	_hint = _label("Arrows or WASD drive. C camera, M map, L order, T tyre data, R back on track, Esc pause. Hold brake to reverse. Keys 1 2 steering, 3 4 grip, 5 6 power, 7 8 barrier weight, 9 0 barrier push", 17, Color(1, 1, 1, 0.7))
-	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	v.add_child(_hint)
+	var two := HBoxContainer.new()
+	two.add_theme_constant_override("separation", 8)
+	v.add_child(two)
+	for q in [["tyres", "Tyre data"], ["dials", "Settings beside the track"]]:
+		var b := _pick(q[1])
+		b.pressed.connect(func() -> void:
+			opt[q[0]] = not opt[q[0]]
+			if q[0] == "tyres": tyres.emit(opt.tyres)
+			else: unlocked.emit(open)
+			refresh())
+		two.add_child(b)
+		_btns[q[0]] = b
+	_first.advanced = _btns.floor[0]
+	var shut := _pick("Lock again")
+	shut.pressed.connect(func() -> void: lock())
+	_paint(shut, false)
+	_back(v).add_child(shut)
+	_keys = _label("Keys while driving: T tyre data, 1 2 steering, 3 4 grip, 5 6 power, 7 8 barrier weight, 9 0 barrier push", 17, Color(1, 1, 1, 0.7))
+	_keys.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(_keys)
+	turn_to("")
 	refresh()
 	# Godot moves the focus with a gamepad by itself, but has no gamepad button that presses.
 	var a := InputEventJoypadButton.new()
@@ -194,28 +257,133 @@ func _ready() -> void:
 	visibility_changed.connect(_focus)
 	_focus()
 
-## Start on the Drive button. The ring stays hidden until it is needed if no gamepad is plugged in.
+func _page(col: Control, name: String) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	col.add_child(v)
+	_pages[name] = v
+	return v
+
+func _back(v: Control) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	v.add_child(h)
+	var b := _pick("Back")
+	b.pressed.connect(func() -> void: turn_to(""))
+	_paint(b, true)
+	h.add_child(b)
+	return h
+
+## Open a page. The advanced settings ask for the passcode first.
+func turn_to(name: String) -> void:
+	page = "lock" if name == "advanced" and not open else name
+	_typed = ""
+	_show_typed("Enter the passcode")
+	for q: String in _pages:
+		_pages[q].visible = q == page
+	_head()
+	_focus()
+
+func _head() -> void:
+	_title.text = {"options": "Options", "lock": "Advanced settings", "advanced": "Advanced settings"}.get(page, _name)
+
+## Start on the Drive button, or on the first of another page. The ring stays hidden until it is needed if no
+## gamepad is plugged in.
 func _focus() -> void:
-	if is_visible_in_tree():
-		_go.grab_focus(Input.get_connected_joypads().is_empty())
+	if is_visible_in_tree() and _first.has(page):
+		_first[page].grab_focus(Input.get_connected_joypads().is_empty())
+
+## Letters to tap, to pick with a gamepad, or to type.
+func _lock_page(col: Control) -> void:
+	var v := _page(col, "lock")
+	_ask = _label("", 22, Color(1, 1, 1, 0.8))
+	_ask.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(_ask)
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", 14)
+	v.add_child(h)
+	for i in PASS_LENGTH:
+		var p := Panel.new()
+		p.custom_minimum_size = Vector2(22, 22)
+		h.add_child(p)
+		_dots.append(p)
+	for row: String in ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM<"]:
+		var r := HBoxContainer.new()
+		r.alignment = BoxContainer.ALIGNMENT_CENTER
+		r.add_theme_constant_override("separation", 6)
+		v.add_child(r)
+		for c in row:
+			var b := _pick("Delete" if c == "<" else c)
+			b.size_flags_horizontal = SIZE_SHRINK_CENTER
+			b.custom_minimum_size = Vector2(92 if c == "<" else 45, 52)
+			b.pressed.connect(func() -> void: type("" if c == "<" else c))
+			_paint(b, false)
+			r.add_child(b)
+			if c == "Q": _first.lock = b
+	_back(v)
+
+## One letter of the passcode, "" to take the last one back.
+func type(c: String) -> void:
+	_typed = _typed.left(-1) if c == "" else _typed + c.to_lower()
+	_show_typed("Enter the passcode")
+	if _typed.length() < PASS_LENGTH:
+		return
+	open = _typed.sha256_text() == PASS
+	_typed = ""
+	if open:
+		unlocked.emit(true)
+		turn_to("advanced")
+	else:
+		_show_typed("That is not the passcode. Try again")
+
+func _show_typed(what: String) -> void:
+	_ask.text = what
+	for i in _dots.size():
+		var s := _style(YE if i < _typed.length() else Color("#3a3d45"), 11, 0)
+		_dots[i].add_theme_stylebox_override("panel", s)
+
+func lock() -> void:
+	open = false
+	opt.tyres = false
+	tyres.emit(false)
+	unlocked.emit(false)
+	turn_to("")
+	refresh()
+
+func _input(e: InputEvent) -> void:
+	if page == "" or not is_visible_in_tree() or not e is InputEventKey or not e.pressed:
+		return
+	if e.keycode == KEY_ESCAPE:
+		turn_to("")
+	elif page == "lock" and e.keycode == KEY_BACKSPACE:
+		type("")
+	elif page == "lock" and e.keycode >= KEY_A and e.keycode <= KEY_Z:
+		if not e.echo: type(char(e.keycode))
+	else:
+		return
+	get_viewport().set_input_as_handled()      # not for the kart: P would start the race, S is the brake
 
 func _unhandled_input(e: InputEvent) -> void:
-	# B goes back to the race from the pause screen.
-	if _paused and is_visible_in_tree() and e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_B:
+	# B goes back: to the first page, and from there to the race.
+	if is_visible_in_tree() and e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_B and (page != "" or _paused):
 		get_viewport().set_input_as_handled()
-		go.emit()
+		if page != "": turn_to("")
+		else: go.emit()
 
 func set_mode(paused: bool, touch: bool, over := false) -> void:
 	_paused = paused
-	_title.text = "Race over" if over else "Paused" if paused else "Kartracer"
+	_name = "Race over" if over else "Paused" if paused else "Kartracer"
+	_head()
 	_go.text = "Race again" if over else "Carry on" if paused else "Drive"
 	_touch = touch
 	_tell()
 	_btns.tilt.visible = touch
+	_keys.visible = not touch
 
 func _tell() -> void:
 	if not _touch:
-		_hint.text = "Arrows or WASD drive. C camera, M map, L order, T tyre data, R back on track, Esc pause. Hold brake to reverse. Keys 1 2 steering, 3 4 grip, 5 6 power, 7 8 barrier weight, 9 0 barrier push"
+		_hint.text = "Arrows or WASD drive. C camera, M map, L order, R back on track, Esc pause. Hold brake to reverse"
 	elif _trouble == "denied":
 		_hint.text = "The browser has blocked the motion sensors, so your left thumb steers. Allow motion for this site, then reload"
 	elif opt.tilt:
@@ -238,21 +406,25 @@ func show_tier(feel: Dictionary) -> void:
 			on = on and absf(t[q] - feel[q]) < 0.01
 		_tiers[n].text = "%s setup: steering %s, grip %s, power %s" % [n.capitalize(), str(t.steering).trim_suffix(".0"), str(t.grip).trim_suffix(".0"), str(t.power).trim_suffix(".0")]
 		_paint(_tiers[n], on)
+	for n: String in _dials:
+		for w: Array in _dials[n]:
+			w[0].text = "%s %s%%" % [n.capitalize(), String.num(feel[n], 1).trim_suffix(".0")]
+			w[1].set_value_no_signal(feel[n])
 
 ## Sliders for the weight of the barriers and for how strongly a hit moves them. focus: a gamepad or the
 ## arrow keys can get to it.
 func weight_slider(focus: bool) -> Control:
-	var pc := _slider(focus, BarrierWorld.WEIGHT, _weights, barrier)
+	var pc := _slider(focus, BarrierWorld.WEIGHT, _weights, barrier.emit)
 	show_weight(BarrierWorld.WEIGHT[3])
 	return pc
 
 func push_slider(focus: bool) -> Control:
-	var pc := _slider(focus, BarrierWorld.PUSH, _pushes, barrier_push)
+	var pc := _slider(focus, BarrierWorld.PUSH, _pushes, barrier_push.emit)
 	show_push(BarrierWorld.PUSH[3])
 	return pc
 
 ## span: least, most, step.
-func _slider(focus: bool, span: Array, into: Array, told: Signal) -> Control:
+func _slider(focus: bool, span: Array, into: Array, told: Callable) -> Control:
 	var pc := PanelContainer.new()
 	pc.add_theme_stylebox_override("panel", _style(Color("#2a2c31") if focus else Color(0.055, 0.06, 0.07, 0.88)))
 	# Beside the track the two stand next to each other, above the pedals: there the name goes on top.
@@ -300,7 +472,7 @@ func _slider(focus: bool, span: Array, into: Array, told: Signal) -> Control:
 					s.value = lerpf(s.min_value, s.max_value, clampf((x - 8.0) / (s.size.x - 16.0), 0.0, 1.0))
 				c.accept_event())
 	into.append([l, s])
-	s.value_changed.connect(func(to: float) -> void: told.emit(to))
+	s.value_changed.connect(told)
 	return pc
 
 func show_weight(kg: float) -> void:
@@ -313,13 +485,25 @@ func show_push(pct: float) -> void:
 		w[0].text = "Barrier push %d%%" % int(pct)
 		w[1].set_value_no_signal(pct)
 
+## What was picked last time. The floor and the tyre data are for testing and start as they should be.
+func remember() -> void:
+	var d := Keep.read_all("options")
+	for q: String in d:
+		if opt.has(q) and not q in ["floor", "tyres"]:
+			opt[q] = bool(d[q]) if opt[q] is bool else int(d[q])
+	opt.track = clampi(opt.track, 0, TRACKS.size() - 1)
+	opt.helmet = clampi(opt.helmet, 0, KartView.HELMETS.size() - 1)
+
 func refresh() -> void:
+	var now := JSON.stringify(opt)
+	if _was != "" and now != _was: Keep.write_all("options", opt)
+	_was = now
 	_where.text = TRACKS[opt.track][2]
 	_helmet.text = "Helmet: " + KartView.HELMETS[opt.helmet][0]
 	for k in ["track", "kart", "rivals", "laps", "floor", "wheel"]:
 		for i in _btns[k].size():
 			_paint(_btns[k][i], opt[k] == i)
-	for k in ["help", "line", "tilt", "sound"]:
+	for k in ["help", "line", "tilt", "engine", "sound", "tyres", "dials"]:
 		_paint(_btns[k], opt[k])
 	_tell()
 	_paint(_go, true)

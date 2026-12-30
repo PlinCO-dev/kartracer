@@ -28,6 +28,28 @@ func stick(axis: JoyAxis, v: float) -> void:
 		e.axis_value = x
 		await send(e)
 
+func key(c: Key) -> void:
+	for down in [true, false]:
+		var e := InputEventKey.new()
+		e.keycode = c
+		e.physical_keycode = c
+		e.pressed = down
+		await send(e)
+
+## Every button the d-pad gets to from here.
+func walk(from: Control) -> Array:
+	var seen := [from]
+	var todo := [from]
+	while todo:
+		var b: Control = todo.pop_back()
+		for step: JoyButton in [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT]:
+			b.grab_focus()
+			await tap(step)
+			if at() and at() not in seen:
+				seen.append(at())
+				todo.append(at())
+	return seen
+
 func at() -> Control:
 	return root.gui_get_focus_owner()
 
@@ -41,21 +63,51 @@ func _run() -> void:
 	var menu: GameMenu = main.menu
 	check(at() == menu._go, "starts on Drive")
 
-	# Walk everywhere the d-pad can go.
-	var seen := [menu._go]
-	var todo := [menu._go]
-	while todo:
-		var b: Control = todo.pop_back()
-		for step: JoyButton in [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT]:
-			b.grab_focus()
-			await tap(step)
-			if at() and at() not in seen:
-				seen.append(at())
-				todo.append(at())
-	var missed := []
-	for b: Button in menu.find_children("*", "Button", true, false):
-		if b.is_visible_in_tree() and b not in seen: missed.append(b.text)
-	check(missed.is_empty() and seen.size() > 10, "d-pad reaches all %d buttons %s" % [seen.size(), missed])
+	# The advanced settings stay out of sight, and their keys dead, until the passcode has been given.
+	var tuned := func() -> Array: return [main.feel.duplicate(), main.barrier_kg, main.barrier_push, main.hud.telemetry]
+	var before: Array = tuned.call()
+	var all_keys := func() -> void:
+		for c: Key in [KEY_1, KEY_4, KEY_6, KEY_8, KEY_9, KEY_T]: await key(c)
+		await tap(JOY_BUTTON_X)
+	await all_keys.call()
+	check(tuned.call() == before and not main._dials.visible and not main._tyres_b.visible, "testing keys and dials are off while locked")
+	menu._btns.advanced.grab_focus()
+	await tap(JOY_BUTTON_A)
+	check(menu.page == "lock" and at() == menu._first.lock, "advanced settings ask for the passcode")
+	for c: Key in [KEY_P, KEY_A, KEY_S, KEY_S]: await key(c)
+	check(menu.page == "lock" and not menu.open and not main.playing, "a wrong passcode opens nothing, and its letters do not reach the race")
+	var pad := {}
+	for b: Button in menu._pages.lock.find_children("*", "Button", true, false): pad[b.text] = b
+	check(pad.size() == 28, "26 letters, Delete and Back to tap")
+	for c: String in ["B", "X", "Delete", "O", "S", "S"]:
+		pad[c].grab_focus()
+		await tap(JOY_BUTTON_A)
+	check(menu.open and menu.page == "advanced" and main._tyres_b.visible and main._dials.visible, "the passcode opens them")
+	var kept: Array = tuned.call()
+	await all_keys.call()
+	check(tuned.call() != kept and main.hud.telemetry == false, "then the keys work")
+	for c: Key in [KEY_2, KEY_3, KEY_5, KEY_7, KEY_0]: await key(c)
+	check(tuned.call() == kept, "and back %s %s" % [tuned.call(), kept])
+	# Walk everywhere the d-pad can go, on every page.
+	for p: String in ["", "options", "advanced"]:
+		menu.turn_to(p)
+		var seen := await walk(menu._first[p])
+		var missed := []
+		for b: Button in menu.find_children("*", "Button", true, false):
+			if b.is_visible_in_tree() and b not in seen: missed.append(b.text)
+		check(missed.is_empty() and seen.size() > 8, "d-pad reaches all %d buttons of page \"%s\" %s" % [seen.size(), p, missed])
+	menu.turn_to("options")
+	menu._btns.engine.grab_focus()
+	await tap(JOY_BUTTON_A)
+	check(not main.audio.engine_on and main.audio.on, "engine sound switched off, the others stay on")
+	menu._btns.sound.pressed.emit()
+	menu._btns.engine.pressed.emit()
+	check(main.audio.engine_on and not main.audio.on, "the others off, engine sound on")
+	menu._btns.sound.pressed.emit()
+	await tap(JOY_BUTTON_B)
+	check(menu.page == "" and at() == menu._go, "B goes back to the first page")
+	menu.turn_to("advanced")
+	for i in 3: await process_frame
 
 	# Tilt steering: level is straight, 30 degrees is full lock, and the thumb wheel stays until a sensor answers.
 	var st := KartInputProvider.tilt_steer
@@ -97,6 +149,16 @@ func _run() -> void:
 		check(high > s.max_value * 0.8 and low == s.min_value, "a finger moves the %s slider: %s, then %s" % [q[1], high, low])
 		s.value = old
 
+	var steer: float = main.feel.steering
+	menu._dials.steering[0][1].value = 80.0
+	check(main.feel.steering == 80.0 and main.solver.steering_pct == 80.0, "steering slider reaches the kart")
+	menu._dials.steering[0][1].value = steer
+	menu._btns.dials.pressed.emit()
+	check(not main._dials.visible and main._tyres_b.visible, "the dials beside the track can be put away")
+	menu._btns.dials.pressed.emit()
+	menu.lock()
+	check(not menu.open and menu.page == "" and not main._dials.visible and not main.input.advanced and main.feel.steering == steer, "locked again, settings kept")
+
 	menu._go.grab_focus()
 	await stick(JOY_AXIS_LEFT_Y, -1.0)
 	check(at() != menu._go and menu.is_ancestor_of(at()), "left stick moves")
@@ -105,9 +167,12 @@ func _run() -> void:
 	await tap(JOY_BUTTON_A)
 	check(menu.opt.track == 1, "A picks the other track")
 	var help: bool = menu.opt.help
+	menu.turn_to("options")
 	menu._btns.help.grab_focus()
 	await tap(JOY_BUTTON_A)
 	check(menu.opt.help != help, "A flips a switch")
+	await key(KEY_ESCAPE)
+	check(menu.page == "" and not main.playing, "Esc goes back a page")
 	await tap(JOY_BUTTON_B)
 	check(not main.playing, "B does nothing before the first race")
 

@@ -39,9 +39,9 @@ const felt = (e) => { const a = e.accelerationIncludingGravity; if (!a || a.x ==
 const permit = (tap) => { if (!want || allowed || denied || asking) return; asking = true; M.requestPermission().then((r) => { allowed = r === 'granted'; denied = !allowed && tap; if (allowed) listen(); else if (denied) why(); }, () => {}).finally(() => { asking = false; }); };
 const listen = () => { for (const [k, f] of [['deviceorientation', heard], ['devicemotion', felt]]) { removeEventListener(k, f); if (want && allowed) addEventListener(k, f); } };
 const turned = () => ((screen.orientation ? screen.orientation.angle : window.orientation) || 0);
-// Tilt is on but nothing comes: say why, with a short code that tells the cause apart in a report.
+// Tilt is on but nothing comes: say why. With the advanced settings unlocked a short code tells the cause apart in a report.
 const why = async () => { let p = ''; try { p = (await navigator.permissions.query({ name: 'accelerometer' })).state; } catch {} if (!want || up) return; if (p === 'denied') denied = true;
-  const c = ` (Code ${denied ? 'D' : asking ? 'Q' : allowed ? 'A' : 'T'}${p ? p[0] : '-'} ${n.o}-${n.m}-${n.e}-${turned()})`;
+  const c = !window.KartAdvanced ? '' : ` (Code ${denied ? 'D' : asking ? 'Q' : allowed ? 'A' : 'T'}${p ? p[0] : '-'} ${n.o}-${n.m}-${n.e}-${turned()})`;
   say((denied ? 'Tilt is blocked. Allow motion sensors for this site in the browser settings, then reload.' : asking ? 'Answer the browser about motion sensors to steer by tilt.' : !allowed ? 'Tap the screen once more to allow tilt steering.' : n.e ? 'This phone sends empty tilt readings to the browser.' : 'This browser sends no tilt readings. Allow motion sensors in its site settings, or open the game in Chrome.') + ' Your thumb steers until then.' + c, 15000); };
 setInterval(() => { if (want && !up && !told && performance.now() - since > 2000) { told = true; why(); } else if (told && up) { told = false; say('Tilt is working.', 2000); } }, 500);
 window.KartTilt = { want(on) { want = !!on; up = null; denied = false; told = false; since = performance.now(); listen(); if (navigator.userActivation && navigator.userActivation.isActive) permit(false); }, state: () => denied ? 'denied' : allowed ? 'wait' : 'ask',

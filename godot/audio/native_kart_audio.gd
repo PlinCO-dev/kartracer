@@ -5,6 +5,7 @@ extends Node
 
 const RATE := 32000
 const S := TyreAudioModel.STRIDE
+const HUM := [0.62, 0.26, 0.07]       # the electric motor and its overtones; nothing up where the ear is sharpest
 
 class Voice:
 	var p: AudioStreamPlayer
@@ -27,13 +28,15 @@ var rev: AudioEffectReverb
 var out_bus := 0
 var motor: Voice
 var motor2: Voice
-var inv: Voice
 var bang: Voice
 var bang_hi: Voice
 var chain: Voice
 var wind: Voice
 var bed: Voice
 var veil: Array[AudioEffectLowPassFilter] = []
+var soft: AudioEffectLowPassFilter       # keeps the electric motor round
+var eng_bus := 0
+var fx_bus := 0
 var rivals: Array[Voice] = []
 var tone: AudioStreamPlayer
 
@@ -82,24 +85,6 @@ func _voice(s: AudioStream, bus: String) -> Voice:
 	v.p.play(randf() * 0.8)
 	return v
 
-## Exact number of cycles, so tones loop without a join.
-func _tone(f: float, parts: Array) -> AudioStreamWAV:
-	var n := RATE    # one second, so any whole-number frequency closes
-	var b := PackedByteArray()
-	b.resize(n * 2)
-	for i in n:
-		var v := 0.0
-		for k in parts.size():
-			v += parts[k] * sin(TAU * f * (k + 1) * i / RATE)
-		b.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 32000))
-	var w := AudioStreamWAV.new()
-	w.format = AudioStreamWAV.FORMAT_16_BITS
-	w.mix_rate = RATE
-	w.data = b
-	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	w.loop_end = n
-	return w
-
 ## Machine noise with a pitch but no steady tone: the pitch wanders from turn to turn and a band of
 ## noise sits round it. Clean looped tones are what make an engine drone.
 func _rough(f0: float, parts: Array, wander: float, hiss: float) -> AudioStreamWAV:
@@ -147,6 +132,12 @@ func _ready() -> void:
 	var lim := AudioEffectHardLimiter.new()
 	lim.ceiling_db = -1.0
 	AudioServer.add_bus_effect(out_bus, lim)
+	eng_bus = _bus("Engine", "Kart")
+	soft = AudioEffectLowPassFilter.new()
+	soft.resonance = 0.4
+	soft.db = AudioEffectFilter.FILTER_12DB
+	AudioServer.add_bus_effect(eng_bus, soft)
+	fx_bus = _bus("Effects", "Kart")
 	var white := func(f: PackedFloat32Array) -> void:
 		for i in f.size(): f[i] = randf_range(-0.7, 0.7)
 	var pink_w := _wav(2.0, func(f: PackedFloat32Array) -> void:
@@ -198,7 +189,7 @@ func _ready() -> void:
 	var pans := [-0.55, 0.55, -0.7, 0.7]
 	for i in 4:
 		var n := "Wheel%d" % i
-		var b := _bus(n, "Kart")
+		var b := _bus(n, "Effects")
 		var pn := AudioEffectPanner.new()
 		pn.pan = pans[i]
 		AudioServer.add_bus_effect(b, pn)
@@ -217,16 +208,15 @@ func _ready() -> void:
 		sq.append(_voice(sq_w, n))
 		ridge.append(_voice(ridge_w, n))
 		grit.append(_voice(grit_w, n))
-	motor = _voice(_rough(400.0, [0.60, 0.13, 0.03, 0.075, 0.075], 0.55, 0.12), "Kart")
-	motor2 = _voice(_rough(580.0, [0.60, 0.10], 0.55, 0.12), "Kart")
-	inv = _voice(_tone(4000.0, [0.4]), "Kart")
-	bang = _voice(_rough(100.0, [0.24, 0.21, 0.18, 0.16, 0.12, 0.10, 0.08, 0.06, 0.05, 0.04], 0.45, 0.5), "Kart")
-	bang_hi = _voice(_rough(100.0, [0.05, 0.05, 0.08, 0.12, 0.14, 0.14, 0.14, 0.12, 0.10, 0.09, 0.08], 0.45, 0.5), "Kart")
-	chain = _voice(white_w, "Kart")
-	wind = _voice(rum_w, "Kart")
-	bed = _voice(pink_w, "Kart")
+	motor = _voice(_rough(200.0, HUM, 0.5, 0.16), "Engine")
+	motor2 = _voice(_rough(300.0, [0.60, 0.08], 0.5, 0.16), "Engine")
+	bang = _voice(_rough(100.0, [0.24, 0.21, 0.18, 0.16, 0.12, 0.10, 0.08, 0.06, 0.05, 0.04], 0.45, 0.5), "Engine")
+	bang_hi = _voice(_rough(100.0, [0.05, 0.05, 0.08, 0.12, 0.14, 0.14, 0.14, 0.12, 0.10, 0.09, 0.08], 0.45, 0.5), "Engine")
+	chain = _voice(white_w, "Engine")
+	wind = _voice(rum_w, "Effects")
+	bed = _voice(pink_w, "Effects")
 	for i in 3:
-		rivals.append(_voice(_rough(400.0, [0.60, 0.13, 0.03, 0.075, 0.075], 0.55, 0.5), "Kart"))
+		rivals.append(_voice(_rough(200.0, HUM, 0.5, 0.5), "Engine"))
 	tone = AudioStreamPlayer.new()
 	tone.stream = _wav(0.3, func(f: PackedFloat32Array) -> void:
 		for i in f.size(): f[i] = 0.35 * sin(TAU * 440.0 * i / RATE) * exp(-i / float(RATE) * 12.0), false)
@@ -254,13 +244,11 @@ func write(a: PackedFloat32Array) -> void:
 	var n := minf(1.0, v / 24.0)
 	if a[KartAudio.KIND] < 0.5:
 		var f1 := maxf(60.0, a[KartAudio.PITCH])
-		motor.p.pitch_scale = f1 / 400.0
-		motor2.p.pitch_scale = f1 / 400.0
-		inv.p.pitch_scale = f1 * 3.6 / 4000.0
-		var g := minf(1.0, v / 1.2) * (0.05 + 0.2 * absf(ld))
+		motor.p.pitch_scale = f1 / 200.0
+		motor2.p.pitch_scale = f1 / 200.0
+		var g := minf(1.0, v / 1.2) * (0.06 + 0.2 * absf(ld))
 		motor.to(g)
-		motor2.to(g * (0.10 + 0.85 * absf(ld) * exp(-v / 7.0)))
-		inv.to(minf(1.0, v / 2.0) * absf(ld) * 0.02)
+		motor2.to(g * (0.06 + 0.5 * absf(ld) * exp(-v / 7.0)))
 		bang.to(0.0)
 		bang_hi.to(0.0)
 	else:
@@ -273,19 +261,21 @@ func write(a: PackedFloat32Array) -> void:
 		bang_hi.to((0.015 + 0.10 * pipe) * (0.3 + 0.7 * th))
 		motor.to(0.0)
 		motor2.to(0.0)
-		inv.to(0.0)
 	chain.to(0.01 * n)
 	wind.to(0.06 * n * n)
 	bed.to(0.8 * sqrt(a[0] + a[S] + a[S * 2] + a[S * 3]))
 	var hd := a[KartAudio.HEAD] > 0.5
 	veil[0].cutoff_hz = 3400.0 if hd else 20000.0
 	veil[1].cutoff_hz = 6000.0 if hd else 20000.0
+	soft.cutoff_hz = 1300.0 if a[KartAudio.KIND] < 0.5 else 20000.0
 	rev.wet = a[KartAudio.ECHO] * 0.25
+	AudioServer.set_bus_mute(eng_bus, a[KartAudio.ENGINE] < 0.5)
+	AudioServer.set_bus_mute(fx_bus, a[KartAudio.EFFECTS] < 0.5)
 	AudioServer.set_bus_volume_db(out_bus, linear_to_db(maxf(0.0001, a[KartAudio.MASTER])))
 
 func rival(i: int, hz: float, load: float, near: float) -> void:
 	rivals[i].to(near * (0.05 + 0.10 * load))
-	rivals[i].p.pitch_scale = maxf(0.1, hz / 400.0)
+	rivals[i].p.pitch_scale = maxf(0.1, hz / 200.0)
 
 func chime() -> void:
 	tone.pitch_scale = 2.0

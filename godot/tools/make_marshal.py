@@ -89,6 +89,14 @@ for b in fit["bones"]:
     AT1[n] = AT1[p] + R1[p] @ (R0[p].T @ (AT0[n] - AT0[p])) if p else np.array([0, SOLE + 0.4312 + 0.43296, 0])
 
 suit = part("Suit")
+# On the driver the stand-up collar is a piece of its own. Here it is sewn on, with the plain cloth of the chest.
+col = part("Collar")
+c = suit["POSITION"]
+chest = np.argmin(np.linalg.norm(c - [c[:, 0][(c[:, 1] > AT0["Thorax"][1] + 0.12) & (np.abs(c[:, 2]) < 0.05)].max(), AT0["Thorax"][1] + 0.12, 0.05], axis=1))
+col["TEXCOORD_0"] = np.repeat(suit["TEXCOORD_0"][chest][None], len(col["POSITION"]), 0)
+suit["F"] = np.concatenate([suit["F"], col["F"] + len(c)])
+for k in ("POSITION", "TEXCOORD_0", "JOINTS_0", "WEIGHTS_0"):
+    suit[k] = np.concatenate([suit[k], col[k]])
 real, dual = [], []
 for n in suit["names"]:
     r = R1[n] @ R0[n].T
@@ -246,7 +254,7 @@ def grid(nu, nv, closed=True):
     return np.array(f)
 
 
-HEAD = np.array([0.022, 0.112, 0.0])
+HEAD = np.array([0.032, 0.092, 0.0])
 
 
 def reach(d, c, r):
@@ -288,10 +296,10 @@ hv = d * rad[:, None]
 rigid(hv + HEAD, grid(NU, NV), "Head", SKIN, np.where((np.abs(hv[:, 1] + 0.060) < 0.006) & (hv[:, 0] > 0.06) & (np.abs(hv[:, 2]) < 0.022), 1.0, 0.0))
 # Neck
 n = 24
-rows = [(-0.13, 0.066), (-0.06, 0.060), (0.0, 0.056), (0.05, 0.055)]
+rows = [(-0.13, 0.064), (-0.06, 0.058), (0.0, 0.055), (0.05, 0.054)]
 a = np.linspace(0, 2 * np.pi, n, endpoint=False)
-nv = np.concatenate([np.stack([np.cos(a) * r - 0.012 + 0.10 * max(0, y) * 0.3, np.full(n, y), np.sin(a) * r * 0.95], 1) for y, r in rows])
-rigid(nv + [0.0, 0.02, 0], grid(n, len(rows)), "Head", SKIN)
+nv = np.concatenate([np.stack([np.cos(a) * r + 0.010 - 0.06 * max(0, y + 0.06), np.full(n, y), np.sin(a) * r * 0.95], 1) for y, r in rows])
+rigid(nv, grid(n, len(rows)), "Head", SKIN)
 # Cap: the skull again, a little further out, above a tilted line; then the peak.
 low = 0.036
 ce = np.linspace(0, 1, 16)

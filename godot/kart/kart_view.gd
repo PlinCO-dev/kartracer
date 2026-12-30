@@ -22,8 +22,8 @@ var ik: Array[Node3D] = []
 var hf: Dictionary
 var _hb: Array = [[], []]          # bone index, parent, rest offset, open angle
 var suit: MeshInstance3D
-var collar: Node3D
-var brace: MeshInstance3D
+var collar: MeshInstance3D
+var hood: MeshInstance3D
 var helmet: Node3D
 ## Name in the menu, files in assets/models/helmets and assets/textures/helmets, metal in the paint, colour of a band over the crown.
 const HELMETS := [["Team colours", "", 0.0], ["Qualifier", "qualifier", 0.0], ["PRO20", "pro20", 0.0], ["RZ-56", "rz56", 0.0, Color("#c4de08")], ["Rift", "rift", 0.3], ["K1 Sport", "k1", 0.0], ["SK-6", "sk6", 0.0]]
@@ -228,8 +228,9 @@ func _driver() -> void:
 		return q
 	suit = src.find_child("Suit", true, false)
 	_wear(suit, load("res://materials/mat_driver_suit.tres").duplicate())
-	brace = src.find_child("NeckBrace", true, false)
-	var parts := {"GloveL": 1, "GloveR": 1, "Helmet": 2, "Collar": 3, "Boot": 4, "NeckBrace": 5}
+	collar = src.find_child("Collar", true, false)
+	hood = src.find_child("Balaclava", true, false)
+	var parts := {"GloveL": 1, "GloveR": 1, "Helmet": 2, "Collar": 3, "Boot": 4, "Balaclava": 5}
 	for n in parts:
 		_skin(src.find_child(n, true, false), parts[n])
 		if parts[n] == 1:
@@ -270,9 +271,7 @@ func _driver() -> void:
 	var boot: Node3D = src.find_child("Boot", true, false)
 	helmet = src.find_child("Helmet", true, false)
 	_team_helmet = helmet
-	collar = src.find_child("Collar", true, false)
 	att.call("Head", helmet)
-	att.call("Neck", collar)
 	att.call("FootL", boot.duplicate())
 	att.call("FootR", boot.duplicate())
 	rig.setup(fit, sk, Quaternion(column.basis))
@@ -421,7 +420,7 @@ func first_person(on: bool) -> void:
 	_eyes = on
 	helmet.visible = not on
 	collar.visible = not on
-	brace.visible = not on
+	hood.visible = not on
 
 ## Lets the driver's body follow a kart. One way: nothing goes back.
 func follow(kart: Node3D) -> void:

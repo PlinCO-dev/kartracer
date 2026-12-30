@@ -21,6 +21,9 @@ const TIERS := {
 	"average": {"steering": 42.5, "grip": 52.5, "power": 130.0},
 }
 
+## The dials that change how a kart drives: least, most and step, in per cent.
+const FEEL := {"steering": [0.0, 100.0, 2.5], "grip": [0.0, 100.0, 2.5], "power": [50.0, 500.0, 10.0]}
+
 static func all() -> Array[Dictionary]:
 	return [electric(), two_stroke()]
 

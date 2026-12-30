@@ -1,12 +1,12 @@
-"""Finishes the sculpted driver: shoulders, back, neck brace, joint loops, skin weights and a texture atlas.
+"""Finishes the sculpted driver: shoulders, back, collar and balaclava, joint loops, skin weights and a texture atlas.
 
     blender --background --factory-startup --python tools/fix_driver_anatomy.py
 
 Reads   tools/source/driver_sculpt.glb  (tools/driver.py), assets/kart.glb (the seat), assets/driver_fit.json
 Writes  assets/models/driver_rigged.glb and tools/build/suit_bake.npz, which tools/make_suit_textures.py paints from
 
-The pose itself (helmet 25 mm lower and 15 mm forward, tucked pelvis, rounded chest, 20 degree elbow flare,
-50/50 forearm twist) lives in kart/driver_rig.gd. tools/rest_pose.gd hands it to the sculpt, so mesh and rig
+The pose itself (pelvis rolled back, chest upright, neck forward, chin down, 20 degree elbow flare, 50/50
+forearm twist) lives in kart/driver_rig.gd. tools/rest_pose.gd hands it to the sculpt, so mesh and rig
 always agree. Body space below is the rig's: x forward, y up, z to the driver's right, metres.
 Written for Blender 5.3; uses nothing older than 4.2.
 """
@@ -23,8 +23,7 @@ SRC = os.path.join(HERE, "source", "driver_sculpt.glb")
 OUT = os.path.join(ROOT, "assets", "models", "driver_rigged.glb")
 BAKE = os.path.join(HERE, "build", "suit_bake.npz")
 
-BRACE_THICK = 0.045        # foam neck brace
-BRACE_WIDE = 0.052
+SEAM = -0.002, 0.018, 0.006   # collar seam above the neck joint: middle, tilt up to the throat, rise at the sides
 SEAT_GAP = 0.004, 0.018    # suit to seat shell, at the pelvis and at the shell's rim: room to lean
 ATLAS_MARGIN = 0.006
 
@@ -42,6 +41,7 @@ def quat(q):
 AT = {b["name"]: V(*b["rest"][:3]) for b in fit["bones"]}
 R = {b["name"]: quat(b["rest"][3:]) for b in fit["bones"]}
 P = lambda n, *o: AT[n] + R[n] @ V(*o)
+fit_neck = float(np.linalg.norm(AT["Head"] - AT["Neck"]))
 to_b = lambda a: np.stack([a[..., 0], -a[..., 2], a[..., 1]], -1)       # body space to Blender
 to_g = lambda a: np.stack([a[..., 0], a[..., 2], -a[..., 1]], -1)
 
@@ -217,7 +217,7 @@ push = np.zeros(len(p))
 for s, sd in (("L", -1), ("R", 1)):
     acro = AT["UpperArm" + s] + V(-.004, .030, -sd * .006)
     # Trapezius: one slope from the side of the neck to the point of the shoulder, no step at the seam.
-    trap = capsule(p, P("Neck", -.018, .022, sd * .034), acro, .050, .036)
+    trap = capsule(p, P("Neck", -.014, -.022, sd * .036), acro, .040, .036)
     # Deltoid: a cap that carries the slope round and down into the upper arm.
     ax = AT["ForeArm" + s] - AT["UpperArm" + s]
     delt = capsule(p, AT["UpperArm" + s] + V(.002, -.004, sd * .010), AT["UpperArm" + s] + ax * .30 + V(0, 0, sd * .006), .0635, .0560)
@@ -234,7 +234,7 @@ recline = unit(P("Lumbar", 0, .2, 0) - AT["Lumbar"])
 back = unit(V(-recline[1], recline[0], 0))
 face = sm(.15, .60, n @ back) * upper
 gap = np.zeros(len(p))
-room = SEAT_GAP[0] + (SEAT_GAP[1] - SEAT_GAP[0]) * sm(.16, .48, p[:, 1])
+room = SEAT_GAP[0] + (SEAT_GAP[1] - SEAT_GAP[0]) * sm(.14, .42, p[:, 1])
 for i in np.nonzero(face > 0)[0]:
     g = ray(seat, p[i] - back * .06, back, .20)
     if g is not None:
@@ -276,8 +276,25 @@ for i in range(len(p)):
     p[i] = to_g(np.array(hit))
     near = fine_kd.find_n(hit, 7)
     nn[i] = sum(fn[j] / (d + .002) for _, j, d in near)
-set_coords(me, p)
 nn = unit(nn)
+
+# Nothing goes through the shell: whatever would is laid against it from inside.
+inner = np.stack([np.full(len(p), AT["Hips"][0] + .05), np.full(len(p), AT["Hips"][1] + .07), p[:, 2] * .55], 1)
+held_in = np.nonzero((p[:, 1] < .50) & (arms < .3))[0]
+through = 0
+for soft in (True, False):
+    d = p - inner
+    far = np.linalg.norm(d, axis=1)
+    cut = np.zeros(len(p))
+    for i in held_in:
+        g = ray(seat, inner[i], d[i], far[i] + .005)
+        if g is not None:
+            cut[i] = (g - .005 - far[i]) * (1 - sm(AT["Hips"][0] + .14, AT["Hips"][0] + .24, p[i, 0]))
+    cut = np.minimum(cut, 0)
+    through = max(through, -cut.min())
+    p = p + unit(d) * (surf.diffuse(cut[:, None], 5, 25) * 1.6 if soft else cut[:, None])
+set_coords(me, p)
+print("up to %.0f mm would have gone through the seat" % (through * 1000))
 print("back to seat: %.0f mm before" % (np.median(before_gap + room[(face > .9) & (gap != 0)]) * 1000), end=", ")
 left = [ray(seat, p[i] - back * .06, back, .2) for i in np.nonzero(face > .9)[0]]
 left = np.array([x - .06 for x in left if x is not None])
@@ -436,7 +453,142 @@ print("atlas: %d panels, %.0f %% used, %.2f mm a texel at 2048, %d flipped" % (l
 os.makedirs(os.path.dirname(BAKE), exist_ok=True)
 np.savez(BAKE, p=p, n=nn, tri=tri, uv=uv, fields=fields, w=W, names=np.array(NAMES), part=part)
 
-# ---------------------------------------------------------------- 5. shape keys back on
+# ---------------------------------------------------------------- 5. stand-up collar, and the balaclava that runs from inside it into the helmet
+NT = 84                                                    # columns round the neck; 0 is the throat
+th = np.linspace(-math.pi, math.pi, NT, endpoint=False)
+AX = R["Neck"][:, 1]
+out = np.stack([np.cos(th), 0 * th, np.sin(th)], 1) @ R["Neck"].T
+at_neck = lambda r, y: AT["Neck"] + out * np.asarray(r)[..., None] + AX * np.asarray(y)[..., None]
+body = tree(me)
+
+
+def around(y, s):
+    k = np.exp(-(np.arange(-3 * s, 3 * s + 1) / s) ** 2)
+    return np.convolve(np.pad(y, 3 * s, mode="wrap"), k / k.sum(), "valid")
+
+
+# Where it is sewn on: low at the nape, over the slope of the shoulders, and up again to the throat.
+base_r, base_y = np.zeros(NT), np.zeros(NT)
+for i, a in enumerate(th):
+    for y in np.arange(0, .030, .0015) + SEAM[0] + SEAM[1] * math.cos(a) + SEAM[2] * math.sin(a) ** 2:
+        g = ray(body, AT["Neck"] + out[i] * .17 + AX * y, -out[i], .17)
+        base_y[i], base_r[i] = y, .17 - (g if g is not None else .09)
+        if base_r[i] < .092:
+            break
+base_y, base_r = around(base_y, 3), around(base_r, 3)
+top_y = .036 + .008 * np.cos(th) + .002 * np.sin(th) ** 2
+top_r = .0705 + .003 * np.cos(th) ** 2
+wall = lambda s, r0, r1: r1 + (r0 - r1) * (1 - s) ** 1.8 + .0022 + .0015 * np.sin(math.pi * s)
+rows, up, below = [], [], []
+
+
+def row(q, v, t):
+    rows.append(q)
+    up.append(np.broadcast_to(v, NT))
+    below.append(np.broadcast_to(t, NT))
+
+
+hem = np.zeros((NT, 3))                                    # turned under where it meets the suit
+for i in range(NT):
+    c = at_neck(base_r, base_y)[i]
+    no = to_g(np.array(body.find_nearest(Vector(to_b(c)))[1]))
+    no = no if no @ out[i] > 0 else -no
+    d = out[i] * .75 - AX * .65
+    hit = body.find_nearest(Vector(to_b(c + unit(d - no * (d @ no)) * .009)))
+    hem[i] = to_g(np.array(hit[0])) - no * .0015
+hem = np.stack([around(hem[:, k], 2) for k in range(3)], 1)
+tall = top_y - base_y
+row(hem, -.9, tall * 100 + .9)
+for s in np.linspace(0, 1, 10):
+    row(at_neck(wall(s, base_r, top_r), base_y + tall * s), tall * s * 100, tall * (1 - s) * 100)
+for a in (45, 90, 135, 180):                               # a soft padded lip
+    row(at_neck(top_r + .0022 - .0030 * (1 - math.cos(math.radians(a))), top_y + .0030 * math.sin(math.radians(a))), tall * 100 + a / 100, -a / 100)
+for d in (.007, .016, .028):
+    row(at_neck(top_r - .0040 - .10 * d, top_y - d), tall * 100 + 2 + d * 100, -2 - d * 100)
+cv = np.array(rows)
+up, below = np.array(up), np.array(below)
+arc = np.linalg.norm(np.diff(at_neck(top_r, top_y), axis=0, append=at_neck(top_r, top_y)[:1]), axis=1)
+arc = (np.r_[0, np.cumsum(arc)][:NT + 1] - arc[:NT // 2].sum()) * 100
+
+# The cut edge of the suit goes in between the collar's two layers.
+q = (p - AT["Neck"]) @ R["Neck"]
+r, a = np.hypot(q[:, 0], q[:, 2]), np.arctan2(q[:, 2], q[:, 0])
+turn = lambda x: np.interp(a, np.r_[th, math.pi], np.r_[x, x[0]])
+b_y, t_y = turn(base_y), turn(top_y)
+s = np.clip((q[:, 1] - b_y) / (t_y - b_y), 0, 1)
+k = sm(-.002, .006, q[:, 1] - b_y) * (r < .125)
+r2 = np.minimum(r, r + (wall(s, turn(base_r), turn(top_r)) - .0042 - r) * k)
+q[:, [0, 2]] *= (r2 / np.maximum(r, 1e-6))[:, None]
+q[:, 1] = np.where(k > 0, np.minimum(q[:, 1], t_y - .006), q[:, 1])
+p = AT["Neck"] + q @ R["Neck"].T
+set_coords(me, p)
+me.normals_split_custom_set_from_vertices([tuple(x) for x in to_b(nn)])
+
+
+def piece(name, v, u1, u2, w, wrap):
+    """A ring of rows as a mesh on the driver's bones, with its two sets of centimetres."""
+    m, n = v.shape[:2]
+    f = [(i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j) for i in range(m - 1) for j in range(n)]
+    x = bpy.data.meshes.new(name)
+    x.from_pydata([tuple(c) for c in to_b(v.reshape(-1, 3))], [], f)
+    x.polygons.foreach_set("use_smooth", [True] * len(f))
+    f = np.array(f)
+    for key, u in (("UVMap", u1), ("UVMap.001", u2)):
+        c = u.reshape(-1, 2)[f].copy()
+        if key == "UVMap":                                 # the last column runs on instead of jumping back
+            c[:, 1:3, 0] = np.where((f[:, 1] % n == 0)[:, None], wrap[f[:, [1, 2]] // n] if wrap.ndim else wrap, c[:, 1:3, 0])
+        c[..., 1] = 1 - c[..., 1]
+        x.uv_layers.new(name=key).uv.foreach_set("vector", c.ravel())
+    ob = bpy.data.objects.new(name, x)
+    suit.users_collection[0].objects.link(ob)
+    x.materials.append(bpy.data.materials.new(name.lower()))
+    w[w < .004] = 0
+    w[np.arange(len(w))[:, None], np.argsort(-w, 1)[:, 4:]] = 0
+    bind(ob, w / w.sum(1, keepdims=True))
+    ob.parent = driver
+    ob.modifiers.new("Armature", "ARMATURE").object = driver
+    # Out is out: the first row's faces look away from the neck.
+    c = to_g(np.array(x.polygons[n].normal)) @ (v[1, 0] - AT["Neck"] - AX * ((v[1, 0] - AT["Neck"]) @ AX))
+    if c < 0:
+        x.flip_normals()
+    return len(f) * 2
+
+
+# It moves with the shoulders where it is sewn on and half with the neck at the top.
+kd = KDTree(len(p))
+for i, c in enumerate(to_b(p)):
+    kd.insert(c, i)
+kd.balance()
+CW = np.array([np.mean([W[i] for _, i, _ in kd.find_n(c, 40)], 0) for c in to_b(cv[1])])
+for _ in range(6):
+    CW = (CW + np.roll(CW, 1, 0) + np.roll(CW, -1, 0)) / 3
+lift = np.clip(up / np.maximum(tall * 100, 1e-6), 0, 1)[..., None] * .5
+NECK, HEAD, THORAX = (np.eye(len(NAMES))[NAMES.index(q)] for q in ("Neck", "Head", "Thorax"))
+n1 = piece("Collar", cv, np.stack([np.broadcast_to(arc[:NT], up.shape), up], -1), np.stack([below, np.broadcast_to(tall * 100, up.shape)], -1),
+           (CW[None] * (1 - lift) + NECK * lift).reshape(-1, len(NAMES)), np.array(arc[NT]))
+
+# Knitted hood: gathered above the collar, then widening round the jaw until it fills the helmet's opening.
+NS, NK = 72, 32
+t = np.linspace(0, 1, NK)[:, None]
+a = np.linspace(-math.pi, math.pi, NS, endpoint=False)[None]
+y = -.016 + .126 * t
+w = sm(.18, .85, t)
+fold = np.sin(2 * math.pi * y / .0165 + 1.3 * np.sin(a) + .9 * np.sin(2 * a + 1)) * (.0017 + .0009 * np.sin(3 * a + 40 * y)) * sm(.10, .3, t) * (1 - sm(.62, .9, t))
+rn = np.stack([.0640 - .002 * np.sin(math.pi * t) + fold, .0620 - .002 * np.sin(math.pi * t) + fold])
+rh = np.stack([.0640 + .012 * t ** 1.3 + fold, .0620 + .012 * t ** 1.3 + fold])
+low = np.stack(np.broadcast_arrays(rn[0] * np.cos(a), y, rn[1] * np.sin(a)), -1) @ R["Neck"].T + AT["Neck"]
+high = np.stack(np.broadcast_arrays(.004 + .012 * t + rh[0] * np.cos(a), y - fit_neck, rh[1] * np.sin(a)), -1) @ R["Head"].T + AT["Head"]
+hv = low * (1 - w[..., None]) + high * w[..., None]
+grip = .6 * (1 - sm(0, .3, t))
+hw = NECK * ((1 - w) * (1 - grip))[..., None] + THORAX * ((1 - w) * grip)[..., None] + HEAD * w[..., None]
+round_ = a * .063 * 100
+n2 = piece("Balaclava", hv, np.stack(np.broadcast_arrays(round_, y * 100), -1), np.stack(np.broadcast_arrays(t * 0 + 1 * a, t * 1.0), -1), np.broadcast_to(hw, hv.shape[:2] + (len(NAMES),)).reshape(-1, len(NAMES)).copy(), np.array(math.pi * .063 * 100))
+helmet = tree(bpy.data.objects["Helmet"].data, driver.matrix_world @ driver.data.bones["Head"].matrix_local @ Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, -1, 0, 0), (0, 0, 0, 1))))
+rim = [ray(helmet, c - AX * .02, AX, .12) for c in cv[11]]
+rim = [x - .02 for x in rim if x is not None]
+print("collar: %d triangles, %.0f to %.0f mm tall, %s below the helmet; balaclava: %d triangles" % (n1, tall.min() * 1000, tall.max() * 1000, "%.0f mm" % (min(rim) * 1000) if rim else "clear", n2))
+
+# ---------------------------------------------------------------- 6. shape keys back on
 kd = KDTree(len(old_p))
 for i, c in enumerate(to_b(old_p)):
     kd.insert(c, i)
@@ -449,113 +601,6 @@ for name, d in old_keys.items():
 suit.active_shape_key_index = 0
 for m in suit.modifiers:
     m.show_viewport = True
-
-# ---------------------------------------------------------------- 6. foam neck brace: a horseshoe on the shoulders, open at the throat
-C = Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, -1, 0, 0), (0, 0, 0, 1)))
-helmet = tree(bpy.data.objects["Helmet"].data, driver.matrix_world @ driver.data.bones["Head"].matrix_local @ C)
-body = tree(me)
-centre = P("Neck", .0, .05, 0) + V(.018, 0, 0)
-OPEN = math.radians(33)                   # half the opening
-NT, NS = 97, 28
-theta = np.linspace(OPEN, 2 * math.pi - OPEN, NT)
-rad = .098 + .012 * np.abs(np.sin(theta)) - .006 * sm(.2, 1, np.cos(theta))     # wider across the shoulders
-out = np.stack([np.cos(theta), 0 * theta, np.sin(theta)], 1)
-UP = V(0, 1, 0)
-
-
-def height(r):
-    y = np.full(NT, np.nan)
-    for i in range(NT):
-        q = centre + out[i] * r[i]
-        g = ray(body, V(q[0], AT["Neck"][1] + .16, q[2]), -UP, .5)
-        if g is not None:
-            y[i] = AT["Neck"][1] + .16 - g
-    return y
-
-
-def blur(y, s):
-    k = np.exp(-(np.arange(-3 * s, 3 * s + 1) / s) ** 2)
-    k /= k.sum()
-    return np.convolve(np.pad(y, 3 * s, mode="edge"), k, "valid")
-
-
-inner, outer = height(rad - BRACE_WIDE * .45), height(rad + BRACE_WIDE * .45)
-floor_ = np.nanmin(outer[np.abs(np.cos(theta)) < .3]) - .012
-inner, outer = [np.maximum(np.nan_to_num(y, nan=floor_), floor_) for y in (inner, outer)]
-inner = np.minimum(inner, outer + .034)
-inner, outer = blur(inner, 5), blur(outer, 5)
-base = (inner + outer) / 2
-slope = (outer - inner) / (BRACE_WIDE * .9)
-along_r = unit(out + UP * slope[:, None])
-lift = unit(UP - out * slope[:, None])
-f = np.linspace(0, 2 * math.pi, NS, endpoint=False)
-sx, sy = np.cos(f), np.sin(f)
-ex = 2 / 3.4                                  # a square with well rounded, bevelled corners
-px, py = np.sign(sx) * np.abs(sx) ** ex, np.sign(sy) * np.abs(sy) ** ex
-taper = np.sin(np.clip(np.minimum(np.arange(NT), NT - 1 - np.arange(NT)) / 5, 0, 1) * math.pi / 2) ** .5
-taper = np.maximum(taper, .30)
-ring = np.empty((NT, NS, 3))
-for i in range(NT):
-    c = centre * V(1, 0, 1) + out[i] * rad[i] + UP * base[i] + lift[i] * (BRACE_THICK / 2 - .004)
-    ring[i] = c + np.outer(px * BRACE_WIDE / 2 * (.8 + .2 * taper[i]), along_r[i]) * (.45 + .55 * taper[i]) + np.outer(py * BRACE_THICK / 2 * taper[i], lift[i])
-    ring[i] -= np.outer(np.full(NS, 0), UP)
-tuck = np.zeros((NT, NS))                     # give way under the helmet's rim
-for i in range(NT):
-    for j in range(NS):
-        g = ray(helmet, ring[i, j] - UP * .09, UP, .30)
-        if g is not None and py[j] > -.5:
-            tuck[i, j] = np.clip(.09 - g + .003, 0, .030) * (py[j] + 1) / 2
-for j in range(NS):
-    tuck[:, j] = np.maximum(tuck[:, j], blur(tuck[:, j], 2))
-ring -= tuck[..., None] * UP
-bv = ring.reshape(-1, 3)
-faces = [(i * NS + j, i * NS + (j + 1) % NS, (i + 1) * NS + (j + 1) % NS, (i + 1) * NS + j) for i in range(NT - 1) for j in range(NS)]
-caps = [len(bv), len(bv) + 1]
-bv = np.r_[bv, ring[:1].mean(1) - unit(ring[1:2].mean(1) - ring[:1].mean(1)) * .004, ring[-1:].mean(1) - unit(ring[-2:-1].mean(1) - ring[-1:].mean(1)) * .004]
-faces += [(caps[0], (j + 1) % NS, j) for j in range(NS)] + [(caps[1], (NT - 1) * NS + j, (NT - 1) * NS + (j + 1) % NS) for j in range(NS)]
-bme = bpy.data.meshes.new("NeckBrace")
-bme.from_pydata([tuple(x) for x in to_b(bv)], [], faces)
-bmm = bmesh.new()
-bmm.from_mesh(bme)
-bmesh.ops.recalc_face_normals(bmm, faces=bmm.faces[:])
-bmm.to_mesh(bme)
-bmm.free()
-bme.polygons.foreach_set("use_smooth", [True] * len(bme.polygons))
-brace = bpy.data.objects.new("NeckBrace", bme)
-suit.users_collection[0].objects.link(brace)
-brace.data.materials.append(bpy.data.materials.new("brace"))
-# First set: centimetres along and round the roll. Second: centimetres from the outer seam and from the nearer end.
-run = np.r_[0, np.cumsum(np.linalg.norm(np.diff(ring.mean(1), axis=0), axis=1))] * 100
-roll = f * (BRACE_WIDE + BRACE_THICK) / math.pi * 100
-u1 = np.zeros((len(bv), 2))
-u2 = np.zeros((len(bv), 2))
-u1[:NT * NS] = np.stack([np.repeat(run, NS), np.tile(roll, NT)], 1)
-u2[:NT * NS] = np.stack([np.tile(py * np.sign(px) * 2.0 + (px < .3) * 9, NT), np.repeat(np.minimum(run, run[-1] - run), NS)], 1)
-bl = np.empty(len(bme.loops), np.int64)
-bme.loops.foreach_get("vertex_index", bl)
-for name, u in (("UVMap", u1), ("UVMap.001", u2)):
-    x = u[bl].copy()
-    if name == "UVMap":                         # the roll closes on itself
-        ls = np.array([q.loop_start for q in bme.polygons] + [len(bl)])
-        for a, b in zip(ls[:-1], ls[1:]):
-            if np.ptp(x[a:b, 1]) > roll[-1] / 2:
-                x[a:b, 1] = np.where(x[a:b, 1] < roll[-1] / 2, x[a:b, 1] + roll[1] * NS, x[a:b, 1])
-    x[:, 1] = 1 - x[:, 1]
-    bme.uv_layers.new(name=name).uv.foreach_set("vector", x.ravel())
-kd = KDTree(len(p))
-for i, c in enumerate(to_b(p)):
-    kd.insert(c, i)
-kd.balance()
-BW = np.array([np.mean([W[i] for _, i, _ in kd.find_n(c, 60)], 0) for c in to_b(bv)])
-bs = Surface(bme)
-BW = bs.diffuse(BW, 60, 120)
-BW[np.arange(len(BW))[:, None], np.argsort(-BW, 1)[:, 4:]] = 0
-BW /= BW.sum(1, keepdims=True)
-bind(brace, BW)
-brace.parent = driver
-brace.modifiers.new("Armature", "ARMATURE").object = driver
-clear = [ray(helmet, c - UP * .09, UP, .3) for c in bv]
-print("neck brace: %d triangles, %.0f mm thick, up to %.0f mm pressed in under the helmet" % (sum(len(q) - 2 for q in faces), BRACE_THICK * 1000, tuck.max() * 1000))
 
 # ---------------------------------------------------------------- 7. export
 os.makedirs(os.path.dirname(OUT), exist_ok=True)

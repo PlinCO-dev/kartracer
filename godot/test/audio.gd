@@ -4,7 +4,8 @@ var fails := 0
 func ok(c: bool, n: String, i := "") -> void:
 	print(("  ok   " if c else "  FAIL ") + n + ("   " + i if i else ""))
 	if not c: fails += 1
-func _init() -> void:
+func _init() -> void: run()
+func run() -> void:
 	var m := TyreAudioModel.new()
 	var t := SurfaceAudioProfile.table()
 	var A := TyreAudioModel
@@ -30,7 +31,7 @@ func _init() -> void:
 	m.wheel(0, 0.4, 400.0, 70.0, 9.8, 0.14, 40.0, t[0])
 	var h := m.out.duplicate()
 	KartAudio.tune(h)
-	ok(h[A.SQUEAL_F] < 1000.0 and h[A.SCRUB_F] > 2300.0 and h[A.SCRUB_F] < 3400.0 and absf(KartAudio.motor_hz(0.0) - 330.0) < 20.0 and absf(KartAudio.motor_hz(25.0) - 870.0) < 20.0, "pitches follow the recording", "motor %.0f to %.0f Hz, tyre hiss %.0f, squeal %.0f" % [KartAudio.motor_hz(0.0), KartAudio.motor_hz(25.0), h[A.SCRUB_F], h[A.SQUEAL_F]])
+	ok(h[A.SQUEAL_F] < 1000.0 and h[A.SCRUB_F] > 2300.0 and h[A.SCRUB_F] < 3400.0 and absf(KartAudio.motor_hz(0.0) - 160.0) < 10.0 and absf(KartAudio.motor_hz(25.0) - 435.0) < 10.0, "tyres follow the recording, the motor hums an octave below it", "motor %.0f to %.0f Hz, tyre hiss %.0f, squeal %.0f" % [KartAudio.motor_hz(0.0), KartAudio.motor_hz(25.0), h[A.SCRUB_F], h[A.SQUEAL_F]])
 	var k := KartPhysicsSolver.new()
 	k.setup(KartSpecs.electric())
 	k.place(0, 0, 0, 10)
@@ -40,5 +41,27 @@ func _init() -> void:
 	for i in 2000:
 		m.update(k)
 	ok(OS.get_static_memory_usage() - m0 < 256, "2000 frames allocate nothing")
+	# The two switches: motors, and everything else.
+	var n := NativeKartAudio.new()
+	root.add_child(n)
+	await process_frame
+	var d := PackedFloat32Array()
+	d.resize(KartAudio.SIZE)
+	d[KartAudio.MASTER] = 1.0
+	var mute := func(b: String) -> bool: return AudioServer.is_bus_mute(AudioServer.get_bus_index(b))
+	var seen := []
+	for q: Array in [[1.0, 1.0], [0.0, 1.0], [1.0, 0.0]]:
+		d[KartAudio.ENGINE] = q[0]
+		d[KartAudio.EFFECTS] = q[1]
+		n.write(d)
+		seen.append([mute.call("Engine"), mute.call("Effects")])
+	ok(seen == [[false, false], [true, false], [false, true]], "engine sound and the other sounds have a switch each")
+	var astray := []
+	for v: AudioStreamPlayer in n.find_children("*", "AudioStreamPlayer", true, false):
+		var b := v.bus
+		while b != &"Engine" and b != &"Effects" and b != &"Master": b = AudioServer.get_bus_send(AudioServer.get_bus_index(b))
+		if b == &"Master": astray.append(v)
+	ok(astray == [n.tone] and n.motor.p.bus == &"Engine" and n.rivals[0].p.bus == &"Engine" and n.wind.p.bus == &"Effects", "every looping sound belongs to one of them")
+	n.queue_free()
 	print("%d failed" % fails)
 	quit(1 if fails else 0)
