@@ -19,6 +19,7 @@ var gloves: Array[MeshInstance3D] = []
 var board := Node3D.new()
 var _num := Label3D.new()
 var _back := Label3D.new()
+var _due := 0.0
 var _seen := VisibleOnScreenNotifier3D.new()
 
 ## A marshal with the settings of scenes/marshal.tscn.
@@ -139,13 +140,19 @@ func signal_flag(kind: int, wave := true, urgency := 1.0, who := 0) -> void:
 func on_screen() -> bool:
 	return _seen.is_on_screen()
 
-## Called for every drawn frame. ear: the camera.
+## Called for every drawn frame. ear: the camera. Worked out less often the less there is to see of it.
 func show_frame(dt: float, ear: Vector3) -> void:
+	_due += dt
 	var far := ear.distance_to(global_position)
-	if on_screen() and far < 90.0:
-		step(dt, far < 28.0)
+	var seen := on_screen() and far < 90.0
+	var busy := body.state != MarshalCharacterController.State.IDLE_WAITING
+	if _due < (1.0 / 120 if far < 12.0 else 1.0 / 60 if busy and far < 40.0 else 1.0 / 30 if busy or far < 28.0 else 1.0 / 20) and seen or _due <= 0.0:
+		return
+	if seen:
+		step(_due, far < 28.0)
 	else:
-		body.think(dt)
+		body.think(_due)
+	_due = 0.0
 
 ## Called for every step. fine: near enough for the cloth to be worked out in full.
 func step(dt: float, fine := true) -> void:

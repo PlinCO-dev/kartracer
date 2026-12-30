@@ -11,7 +11,7 @@ const MEANS := ["", "The race is on", "Slow down, no passing", "Stop safely, the
 		"Pull over and stop", "Damaged kart, pull over and stop", "One lap to go", "The race is over"]
 const SEE := 24.0                # metres before the post
 const GAP := 48.0                # about this far apart
-const OFF := 1.52                # middle of the stand behind the face of the barrier
+const OFF := 1.86                # middle of the stand behind the face of the barrier
 const CLEAR := 4.0               # seconds of green after a yellow
 const STUCK := 4.0               # seconds held up before a faster kart in the race gets help
 

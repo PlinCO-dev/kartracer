@@ -12,13 +12,16 @@ const LOW := KartContactSolver.LOW
 const HIGH := KartContactSolver.HIGH
 const WORN := 80                         # barriers that may be marked, dented or shoved at once
 const TIDY := 300.0                      # seconds after the last touch until a barrier is put right
-const WEIGHT := [10.0, 500.0, 10.0, 60.0]   # kg for each 2 m of wall: least, most, step, to begin with
+# kg for each 2 m of wall: least, most, step, to begin with. Blow-moulded kart blocks are 12 to 25 kg,
+# the rest is ballast; beyond this a kart hardly shifts them.
+const WEIGHT := [5.0, 150.0, 5.0, 20.0]
 
 var track: TrackData
 var hall: Hall
 var hdpe := PhysicsMaterial.new()
 var rubber := PhysicsMaterial.new()
 var walls: Array[BarrierBlock] = []
+var chain := BarrierChain.new()
 var weight: float = WEIGHT[3]
 var clock := 0.0
 var worn := {}                           # blocks that are not as new, the only ones that take up memory
@@ -52,6 +55,7 @@ func reset() -> void:
 		b.linear_velocity = Vector3.ZERO
 		b.angular_velocity = Vector3.ZERO
 		b.global_transform = homes[b]
+		PhysicsServer3D.body_set_state(b.get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, homes[b])
 
 ## As new, and what was kept for its looks is let go.
 func _renew(w: BarrierBlock) -> void:
@@ -158,6 +162,37 @@ func _walls() -> void:
 			var its := b.home.affine_inverse() * at
 			a.links.append([b, mine, its])
 			b.links.append([a, its, mine])
+			chain.join(a, b, at)
+	_room()
+
+## Where a pillar, a marshal or another wall stands close behind, a barrier has less way to go.
+func _room() -> void:
+	var cells := {}
+	for w in walls:
+		var c := Vector2i(floori(w.home.origin.x / 3.0), floori(w.home.origin.z / 3.0))
+		if not cells.has(c): cells[c] = []
+		cells[c].append([w.home.origin, w.length / 2.0, 0.24])
+	for p: Array in hall.info.get("columns", []):
+		var c := Vector2i(floori(p[0] / 3.0), floori(p[1] / 3.0))
+		if not cells.has(c): cells[c] = []
+		cells[c].append([Vector3(p[0], 0, p[1]), 0.25, 0.25])
+	# A marshal's stand: nobody wants a wall in the shins, however hard it is hit.
+	for q in FlagControl.sites(track, hall):
+		var i: int = q[0]
+		var o: float = (track.wall + FlagControl.OFF) * q[1]
+		var at := Vector3(track.x[i] - track.ty[i] * o, 0, track.y[i] + track.tx[i] * o)
+		var c := Vector2i(floori(at.x / 3.0), floori(at.z / 3.0))
+		if not cells.has(c): cells[c] = []
+		cells[c].append([at, 0.9, 1.15])
+	for w in walls:
+		var back := w.home.affine_inverse()
+		var c := Vector2i(floori(w.home.origin.x / 3.0), floori(w.home.origin.z / 3.0))
+		for i in range(-1, 2):
+			for j in range(-1, 2):
+				for o: Array in cells.get(c + Vector2i(i, j), []):
+					var d: Vector3 = back * (o[0] as Vector3)
+					if d.x > 0.3 and absf(d.z) < w.length / 2.0 + o[1]:
+						w.give = clampf(d.x - 0.24 - o[2] - 0.15, 0.05, w.give)
 
 func _wall(from: Array, side: float, s0: float, s1: float) -> BarrierBlock:
 	var a := _side_point(s0, side)
@@ -171,6 +206,7 @@ func _wall(from: Array, side: float, s0: float, s1: float) -> BarrierBlock:
 	body.collision_mask = KART
 	body.physics_material_override = hdpe
 	body.center_of_mass = Vector3(0, (LOW + HIGH) / 2, 0)
+	body.out = Vector2(out.x, out.z)
 	body.home = Transform3D(Basis(out, Vector3.UP, out.cross(Vector3.UP)), (a + b) / 2 + out * 0.24)
 	body.set_meta("end", b + out * 0.24)
 	var back := body.home.affine_inverse()
@@ -186,9 +222,15 @@ func _wall(from: Array, side: float, s0: float, s1: float) -> BarrierBlock:
 	body.global_transform = body.home
 	body.sleeping = true
 	body.touched.connect(func(w: BarrierBlock) -> void: _busy[w] = true)
-	body.sleeping_state_changed.connect(func() -> void: if not body.sleeping: _busy[body] = true)
+	body.sleeping_state_changed.connect(func() -> void:
+		if not body.sleeping:
+			_busy[body] = true
+			chain.wake(body))
 	walls.append(body)
 	return body
+
+func _physics_process(dt: float) -> void:
+	chain.step(dt)
 
 ## Looks follow the bodies. Only barriers that have been touched cost anything.
 func _process(dt: float) -> void:
