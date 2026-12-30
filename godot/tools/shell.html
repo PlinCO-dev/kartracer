@@ -12,8 +12,13 @@ html,body{margin:0;height:100%;background:#101114;color:#f2f2ee;overflow:hidden;
 #load b{font-size:44px;line-height:1;color:#f0d312;font-style:italic}#bar{width:min(320px,70vw);height:8px;background:#2a2c31;border-radius:4px;overflow:hidden}#bar i{display:block;height:100%;width:0;background:#f0d312}
 #turn{display:none;position:absolute;inset:0;background:#101114;text-align:center;align-content:center;justify-items:center;gap:14px}#turn b{font-size:44px;line-height:1;color:#f0d312;font-style:italic}@media(orientation:portrait) and (max-width:600px){#turn:not(.skip){display:grid}}
 #load.go #bar{display:none}#load.go #msg{padding:12px 34px;border-radius:8px;background:#f0d312;color:#141518;font-size:24px}
+#ask{display:none;position:absolute;inset:0;background:#101114cc;justify-items:center;align-content:start;padding:max(14px,env(safe-area-inset-top)) 14px 0}#ask.on{display:grid}
+#ask form{width:min(460px,92vw);box-sizing:border-box;padding:16px;border-radius:10px;background:#1b1c20;display:grid;gap:12px}#ask label{color:#f0d312}
+#ask input{font:inherit;font-size:20px;width:100%;box-sizing:border-box;padding:10px 12px;border:0;border-radius:6px;background:#f2f2ee;color:#141518;-webkit-user-select:text;user-select:text;touch-action:auto}
+#ask div{display:grid;grid-template-columns:1fr 1fr;gap:10px}#ask button{font:inherit;padding:11px;border:0;border-radius:6px;background:#2a2c31;color:#f2f2ee}#ask button[type=submit]{background:#f0d312;color:#141518}
 </style></head><body>
 <canvas id="canvas" tabindex="0"></canvas><div id="say" role="status"></div><div id="turn"><b>Kartracer</b><span>Turn your phone sideways to drive</span></div>
+<div id="ask"><form autocomplete="off"><label for="asked"></label><input id="asked" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done"><div><button type="button">Cancel</button><button type="submit">OK</button></div></form></div>
 <div id="load"><b>Kartracer</b><div id="bar"><i></i></div><span id="msg">Loading</span></div>
 <script src="graph.js"></script><script src="index.js"></script>
 <script>
@@ -51,6 +56,15 @@ window.KartTilt = { want(on) { want = !!on; up = null; denied = false; told = fa
 const gesture = (e) => { if (e.type === 'keydown' && (e.key === 'Escape' || e.repeat)) return; permit(true); if (first && ask && !app) { first = false; if (!now()) enter().catch(() => { first = true; entered = -1e9; }); } };
 for (const e of ['touchend', 'pointerup', 'click', 'keydown']) addEventListener(e, gesture, true);
 }
+// Names and track codes. The browser's own prompt box would end full screen, so the page has one.
+{
+const box = document.getElementById('ask'), field = document.getElementById('asked'), form = box.querySelector('form'), shut = (t) => { if (!box.classList.contains('on')) return; box.classList.remove('on'); field.blur(); document.getElementById('canvas').focus(); if (t !== null && window.KartAsk.done) window.KartAsk.done(t); };
+window.KartAsk = { done: null, open(what, now) { box.querySelector('label').textContent = what; field.value = now; box.classList.add('on'); field.focus(); field.select(); },
+  copy(code) { (navigator.clipboard ? navigator.clipboard.writeText(code) : Promise.reject()).catch(() => { window.KartAsk.done = null; window.KartAsk.open('The browser did not allow copying. Copy the code from here', code); }); } };
+form.addEventListener('submit', (e) => { e.preventDefault(); shut(field.value); });
+form.querySelector('button[type=button]').addEventListener('click', () => shut(null));
+box.addEventListener('keydown', (e) => { if (e.key === 'Escape') shut(null); });
+}
 window.KartFeel = { save(s, g, p) { try { localStorage.setItem('kart.feel3', s + ',' + g + ',' + p); } catch {} }, load() { try { return localStorage.getItem('kart.feel3') || ''; } catch { return ''; } } };
 {
 // The engine is one 35 MB file, shipped in parts. Hand them to the engine as a single stream.
@@ -68,7 +82,8 @@ window.fetch = (u, o) => { const s = String(u && u.url || u); for (const k in pa
 const fail = (e) => { box.style.display = 'grid'; msg.textContent = 'This browser could not start the game: ' + (e && e.message || e); };
 addEventListener('unhandledrejection', (e) => { if (got < total) { box.style.display = 'grid'; msg.textContent = 'The download stopped. Check your connection and reload the page.'; } });
 // Keys and thumbs always reach the game, whatever had focus before.
-addEventListener('pointerdown', () => canvas.focus(), true); addEventListener('keydown', (e) => { if (document.activeElement !== canvas) canvas.focus(); if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault(); }, true); addEventListener('contextmenu', (e) => e.preventDefault());
+const asks = (e) => !!(e.target.closest && e.target.closest('#ask'));      // typing a name is not driving
+addEventListener('pointerdown', (e) => { if (!asks(e)) canvas.focus(); }, true); addEventListener('keydown', (e) => { if (asks(e)) return; if (document.activeElement !== canvas) canvas.focus(); if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault(); }, true); addEventListener('contextmenu', (e) => { if (!asks(e)) e.preventDefault(); });
 const args = location.hash.length > 1 ? ['--', ...decodeURIComponent(location.hash.slice(1)).split('&')] : [];
 const engine = new Engine({ args, canvasResizePolicy: 2, executable: 'index', mainPack: 'index.pck', experimentalVK: false, focusCanvas: true, gdextensionLibs: [], ensureCrossOriginIsolationHeaders: false, canvas });
 const miss = Engine.getMissingFeatures({ threads: false }); if (miss.length) fail(miss.join(', ')); else engine.startGame({}).then(ready, fail);

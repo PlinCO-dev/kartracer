@@ -47,6 +47,7 @@ var _pages := {}
 var _thumbs: GridContainer
 var _page := 0
 var _edit := LineEdit.new()
+var _answer: JavaScriptObject      # has to be kept for as long as the page may call it
 var _ask: Label
 var _then: Callable
 var _sure := false
@@ -146,8 +147,8 @@ func _build_main(v: VBoxContainer) -> void:
 	var one := _sheet(v, "one")
 	one.add_child(menu._slider(true, [4.0, 30.0, 0.5], _radius, func(to: float) -> void: _slide(func() -> void: d.pts[corner][2] = to)))
 	h = _row(one)
-	for q: Array in [["\u2190", Vector2(-1, 0)], ["\u2191", Vector2(0, -1)], ["\u2193", Vector2(0, 1)], ["\u2192", Vector2(1, 0)]]:
-		_button(h, "go" + q[0], q[0], func() -> void:
+	for q: Array in [["\u2190", Vector2(-1, 0), "Left"], ["\u2191", Vector2(0, -1), "Up"], ["\u2193", Vector2(0, 1), "Down"], ["\u2192", Vector2(1, 0), "Right"]]:
+		_button(h, "go" + q[0], q[2], func() -> void:
 			_change()
 			var p := _selected()
 			_put(Vector2(p[-2 if prop >= 0 else 0], p[-1 if prop >= 0 else 1]) + q[1])
@@ -389,8 +390,7 @@ func _say(what: String) -> void:
 func _copy() -> void:
 	var code := TrackMaker.encode(d)
 	if OS.has_feature("web"):
-		var c := JSON.stringify(code)
-		JavaScriptBridge.eval("(navigator.clipboard ? navigator.clipboard.writeText(%s) : Promise.reject()).catch(() => prompt('Copy this track code', %s))" % [c, c], true)
+		JavaScriptBridge.get_interface("KartAsk").copy(code)
 	else:
 		DisplayServer.clipboard_set(code)
 	_say("The code is copied. Send it to a friend, who can enter it here.")
@@ -413,11 +413,13 @@ func _take(code: String) -> bool:
 	_say("Opened \"%s\" from the code." % d.name)
 	return true
 
-## Browsers on phones only bring up their keyboard for a box of their own.
+## Browsers on phones only bring up their keyboard for a box on the page, which is in tools/shell.html.
 func _ask_for(what: String, now: String, then: Callable) -> void:
 	if OS.has_feature("web"):
-		var got: Variant = JavaScriptBridge.eval("prompt(%s, %s)" % [JSON.stringify(what), JSON.stringify(now)], true)
-		if got is String: then.call(got)
+		var page := JavaScriptBridge.get_interface("KartAsk")
+		_answer = JavaScriptBridge.create_callback(func(a: Array) -> void: then.call(str(a[0])))
+		page.done = _answer
+		page.open(what, now)
 		return
 	_ask.text = what
 	_edit.text = now
