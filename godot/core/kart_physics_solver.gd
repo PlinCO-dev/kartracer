@@ -78,6 +78,13 @@ func set_feel(steering: float, grip_value: float) -> void:
 	_mu_scale = lerpf(0.45, 1.0, grip_pct / 50.0) if grip_pct < 50.0 else 1.0 + 0.4 * hold_on
 	lat_max = 1.78 * _mu_scale if grip_pct < 50.0 else lerpf(1.78, 2.9, hold_on)
 
+## Drift mode: hard plastic sleeves over the rear tyres, as drift karts wear. They hold far less, and heat does
+## nothing for them.
+const SLEEVE := 0.47     # share of the grip that is left
+var sleeves := false
+var slide_aim := 0.0     # radians the nose should point to the right of where the kart goes
+var slide_hold := 0.0    # 0 leaves it to the tyres, 1 holds that angle
+
 ## 100 is the venue setting, a 21.5 s perfect lap of Home Twelve. Torque off the line rises more gently
 ## than power, up to what a full race motor or an open engine gives.
 var power_pct := 100.0
@@ -364,8 +371,15 @@ func _column() -> void:
 	var want := clampf(steer, -1.0, 1.0) * LOCK
 	# The arms ease into a movement, run at a human top speed, and ease out of it.
 	var top := lerpf(HAND_SLOW, HAND_FAST, steering_pct * 0.01)
+	var brisk := ARM_W
+	var hard := ARM_A
+	if sleeves:
+		# A drifter lets the wheel run through the hands.
+		top *= 2.5
+		hard *= 3.0
+		brisk *= 1.6
 	var was := arm_v
-	arm_v = clampf(arm_v + clampf(ARM_W * ARM_W * (want - arm_target) - 2.0 * ARM_W * arm_v, -ARM_A, ARM_A) * H, -top, top)
+	arm_v = clampf(arm_v + clampf(brisk * brisk * (want - arm_target) - 2.0 * brisk * arm_v, -hard, hard) * H, -top, top)
 	arm_target += arm_v * H
 	var sat := steer_torque / _steer_ratio
 	# Kicks: front tyres on ridges, joints and rough paint. Phase follows distance, so a kerb
@@ -421,7 +435,10 @@ func _tyre(i: int, n: float, vlong: float, vlat: float, wr: float) -> void:
 	slip[i] = s
 	slip_raw[i] = sqrt(kx * kx * _kp * _kp + ky * ky * ap * ap)
 	var mu := (_mu_f if i < 2 else _mu) * _mu_scale * grip[i] * clampf(1.0 - _ls * (n / _n0 - 1.0), 0.75, 1.15)
-	if use_heat:
+	var sleeve := sleeves and i > 1
+	if sleeve:
+		mu *= SLEEVE
+	elif use_heat:
 		mu *= _heat_grip(temp[i])
 	# A tyre dragged along without turning smears its surface and holds less.
 	mu *= 1.0 - 0.13 * clampf((absf(kx) - 3.0) / 5.0, 0.0, 1.0)
@@ -431,7 +448,7 @@ func _tyre(i: int, n: float, vlong: float, vlat: float, wr: float) -> void:
 	_tfy = peak * f * ky
 	# How fast the long force falls as the wheel speeds up; used to solve the axle implicitly.
 	_slope = peak * f / (ref * _kp)
-	if use_heat:
+	if use_heat and not sleeve:
 		var vs := sqrt((wr - vlong) * (wr - vlong) + vlat * vlat)
 		var power := sqrt(_tfx * _tfx + _tfy * _tfy) * vs
 		temp[i] += (power * 1.25 - (temp[i] - T_AMB) * (4.0 + 0.42 * absf(vlong))) * H / (150.0 if i < 2 else 230.0)
@@ -543,9 +560,15 @@ func step() -> void:
 	u += (ax + r * v) * H
 	v += (ay - r * u) * H
 	r += mz / _izz * H
+	if sleeves and u > 1.0:
+		# Help, as the older game gave in its drift mode: the tail swings out as far as was asked for and stays
+		# there. Where the kart goes and how fast is up to the tyres alone.
+		var path := (u * ay - v * ax) / (u * u + v * v)
+		var turn := path + clampf((slide_aim + atan2(v, u)) * 6.0, -3.0, 3.0)
+		r += (turn - r) * minf(1.0, H * 16.0 * slide_hold)
 	_side = 0.0
 	_touch = maxf(0.0, _touch - H)
-	if hold_on > 0.0 and _touch <= 0.0:
+	if hold_on > 0.0 and _touch <= 0.0 and not sleeves:
 		# Rear axle follows the front wheels: no sideways slip at the rear, yaw set by the steering,
 		# up to the cornering limit for this setting.
 		var cap := lat_max * G / maxf(absf(u), 2.0)

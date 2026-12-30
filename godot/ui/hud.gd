@@ -9,6 +9,8 @@ var telemetry := false
 var note := ""
 var touch := false
 var demo := false
+var dots: Array = []    # [place on the screen, colour, number, mine] for the camera over the whole track
+var wrong := false       # driving the wrong way round
 var f7: Font = load("res://assets/saira-condensed-latin-700-normal.woff2")
 var f9: Font = load("res://assets/saira-condensed-latin-900-normal.woff2")
 var f5: Font = load("res://assets/saira-condensed-latin-600-normal.woff2")
@@ -41,10 +43,16 @@ func _draw() -> void:
 		return
 	var k := clampf(size.y / 720.0, 0.72, 1.5)
 	var m := 18.0 * k
+	for d: Array in dots:
+		draw_circle(d[0], (13.0 if d[3] else 10.0) * k, Color.WHITE if d[3] else Color("#0b1220"), true, -1.0, true)
+		draw_circle(d[0], (10.5 if d[3] else 8.5) * k, d[1], true, -1.0, true)
+		_txt(f7, d[2], d[0] + Vector2(0, 5 * k), int(14 * k), Color("#0b1220") if d[1].get_luminance() > 0.55 else Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
 	if solver.locked:
 		_txt(f9, "Rear locked", Vector2(size.x / 2, size.y * 0.30), int(30 * k), Color("#ff6a5c"), HORIZONTAL_ALIGNMENT_CENTER)
 	if note != "":
 		_txt(f9, note, Vector2(size.x / 2, size.y * 0.36), int(64 * k), YE, HORIZONTAL_ALIGNMENT_CENTER)
+	elif wrong:
+		_txt(f9, "Wrong way", Vector2(size.x / 2, size.y * 0.36), int(48 * k), Color("#ff6a5c"), HORIZONTAL_ALIGNMENT_CENTER)
 	if telemetry:
 		_tyres(k, m)
 

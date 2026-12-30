@@ -1,0 +1,48 @@
+class_name LapBook
+## The laps worth keeping: the player's best on each track, saved on this device, and the perfect laps that come
+## with the game.
+
+const MOST := 12                 # saved laps; the one not beaten for longest goes first
+static var _perfect := {}
+
+## What a lap time depends on. feel: the dials.
+static func key(track: String, kart: int, floor: int, feel: Dictionary) -> String:
+	return "%s %d %d %s %s %s" % [track, kart, floor, feel.steering, feel.grip, feel.power]
+
+static func _saved() -> Array:
+	var l: Variant = Keep.read_all("laps").get("laps")
+	return l if l is Array else []
+
+## null without one.
+static func best(k: String) -> LapTape:
+	for d: Variant in _saved():
+		if d is Dictionary and d.get("key") == k:
+			return LapTape.unpack(d)
+	return null
+
+static func keep(k: String, lap: LapTape) -> void:
+	var list := _saved().filter(func(d: Variant) -> bool: return d is Dictionary and d.get("key") != k)
+	var d := lap.pack()
+	d.key = k
+	list.append(d)
+	Keep.write_all("laps", {"laps": list.slice(-MOST)})
+
+## Driven by tools/perfect_lap.gd with the average setup.
+static func perfect(track: String, kart: int, floor: int) -> LapTape:
+	var k := "%s %d %d" % [track, kart, floor]
+	if not _perfect.has(k):
+		var all: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/perfect.json"))
+		_perfect[k] = LapTape.unpack(all[track][kart][floor]) if all.has(track) else null
+	return _perfect[k]
+
+static func drift_key(track: String, kart: int, laps: int) -> String:
+	return "%s %d %d" % [track, kart, laps]
+
+static func drift_best(k: String) -> int:
+	var v: Variant = Keep.read_all("drift").get(k)
+	return int(v) if v is float or v is int else 0
+
+static func keep_drift(k: String, points: int) -> void:
+	var d := Keep.read_all("drift")
+	d[k] = points
+	Keep.write_all("drift", d)

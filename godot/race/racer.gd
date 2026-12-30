@@ -33,6 +33,8 @@ var best_splits := [0.0, 0.0, 0.0]
 var marks := [0, 0, 0]                   # 0 none, 1 no improvement, 2 personal best, 3 best of all
 var trace := PackedFloat32Array()        # time at each sample this lap
 var best_trace := PackedFloat32Array()
+var versus := PackedFloat32Array()       # the lap the difference is shown against, if not the best one
+var versus_time := 0.0
 var valid := true
 var _prev := 0
 var _far := 0
@@ -83,6 +85,8 @@ func grid(slot: int) -> void:
 	marks = [0, 0, 0]
 	best_splits = [0.0, 0.0, 0.0]
 	best_trace = PackedFloat32Array()
+	versus = PackedFloat32Array()
+	versus_time = 0.0
 
 func put(i: int, o: float) -> void:
 	i = posmod(i, track.n)
@@ -156,11 +160,12 @@ func _split(s: int, best_of: Array) -> void:
 		best_of[s] = t
 		marks[s] = 3
 
-## Seconds up or down on the best lap at this point on the track. INF without one.
+## Seconds up or down on the best lap, or on `versus`, at this point on the track. INF without one.
 func delta() -> float:
-	if best_trace.is_empty() or not valid or laps < 0:
+	var ref := best_trace if versus.is_empty() else versus
+	if ref.is_empty() or not valid or laps < 0:
 		return INF
-	return lap - best_trace[body.solver.track_i]
+	return lap - ref[body.solver.track_i]
 
 func pose(dt: float, cam_at: Vector3, look: float) -> void:
 	var k := body.solver

@@ -7,6 +7,7 @@ var director: RaceDirector
 var left := 0.0                 # free space between the tower and the buttons
 var right := 0.0
 var bottom := 0.0
+var mph := false
 var top := false                # up under the banner when thumbs need the bottom
 
 func _ready() -> void:
@@ -26,8 +27,8 @@ func _draw() -> void:
 	var o := Vector2(((left + right) if top else size.x) / 2 - w / 2, 34.0 * RaceStyle.scale_of(self) if top else size.y - h - 14 * k)
 	bottom = o.y + h if top else 0.0
 	RaceStyle.box(self, Rect2(o, Vector2(w, h)), RaceStyle.BG, 10 * k)
-	RaceStyle.txt(self, RaceStyle.f9, str(roundi(s.speed() * 3.6)), o + Vector2(82, 55) * k, int(56 * k), RaceStyle.INK, 2)
-	RaceStyle.txt(self, RaceStyle.f5, "km/h", o + Vector2(88, 55) * k, int(17 * k), RaceStyle.DIM)
+	RaceStyle.txt(self, RaceStyle.f9, str(roundi(s.speed() * (2.237 if mph else 3.6))), o + Vector2(82, 55) * k, int(56 * k), RaceStyle.INK, 2)
+	RaceStyle.txt(self, RaceStyle.f5, "mph" if mph else "km/h", o + Vector2(88, 55) * k, int(17 * k), RaceStyle.DIM)
 	# Power to the right of the middle mark, energy going back to the left of it.
 	var elec := s._kind == KartSpecs.ELECTRIC
 	var kw := s.drive_torque * s.engine_w / 1000.0
@@ -50,4 +51,4 @@ func _draw() -> void:
 		RaceStyle.txt(self, RaceStyle.f5, "Best " + Hud.time_text(me.best), Vector2(x1, o.y + 60 * k), int(19 * k), RaceStyle.DIM, 2)
 	else:
 		RaceStyle.txt(self, RaceStyle.f9, "%+.2f" % d, Vector2(x1, o.y + 62 * k), int(27 * k), RaceStyle.GREEN if d <= 0.0 else RaceStyle.RED, 2)
-		RaceStyle.txt(self, RaceStyle.f5, Hud.time_text(me.best), Vector2(x1 - 82 * k, o.y + 61 * k), int(17 * k), RaceStyle.DIM, 2)
+		RaceStyle.txt(self, RaceStyle.f5, Hud.time_text(me.best if me.versus.is_empty() else me.versus_time), Vector2(x1 - 82 * k, o.y + 61 * k), int(17 * k), RaceStyle.DIM, 2)
