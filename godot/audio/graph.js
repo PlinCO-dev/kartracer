@@ -21,7 +21,9 @@
     const grit = buf(2.5, (d) => { for (let n = 0; n < 1500; n++) { const p = Math.floor(Math.random() * (d.length - 90)), a = Math.random() ** 3, l = 8 + Math.random() * 50; for (let i = 0; i < l; i++) d[p + i] += a * (Math.random() * 2 - 1) * Math.exp(-i / l * 5); } });
     const wave = (a) => { const r = new Float32Array(a.length + 1), m = new Float32Array(a.length + 1); a.forEach((v, k) => { m[k + 1] = v; }); return c.createPeriodicWave(r, m); };
     const osc = (w, to, f = 100) => { const o = c.createOscillator(); if (typeof w === 'string') o.type = w; else o.setPeriodicWave(w); o.frequency.value = f; o.connect(to); o.start(); return o; };
-    const pan = (p) => { const n = c.createStereoPanner ? c.createStereoPanner() : G(1); if (n.pan) n.pan.value = p; n.connect(dry); return n; };
+    // Two groups with a switch each: motors, and everything else.
+    const eng = G(1, dry), fx = G(1, dry);
+    const pan = (p, to = fx) => { const n = c.createStereoPanner ? c.createStereoPanner() : G(1); if (n.pan) n.pan.value = p; n.connect(to); return n; };
     const pulse = c.createPeriodicWave(new Float32Array([0, 1, 0.9, 0.75, 0.6, 0.45, 0.3, 0.2]), new Float32Array(8), { disableNormalization: false });
 
     const wheels = [-0.55, 0.55, -0.7, 0.7].map((p, i) => {
@@ -37,14 +39,14 @@
     });
 
     // Wash of tread, chain and air: even power in every octave, as in the recording. It follows the tyres' own rolling sound.
-    const bed = G(0, dry); loop(pink, F('highpass', 330, 0.5, F('lowpass', 9500, 0.5, bed)), 1); const bedR = G(0, pan(0.6)); loop(pink, F('highpass', 500, 0.5, bedR), 1.13);
-    // Electric motor, from the recording: one tone that is never quite still (about 20 Hz wide), overtones at 2, 4 and 5 times,
-    // a second tone 1.45 times higher that comes in under hard drive at low speed, and a little gear whirr.
-    
-    const mo = {}, mbus = pan(0.25); mo.g = G(0, mbus); mo.a = osc(wave([1, 0.22, 0.05, 0.125, 0.125]), G(0.62, mo.g)); mo.bg = G(0.5, mo.g); mo.b = osc(wave([1, 0.2, 0.09, 0.05]), mo.bg); const wob = G(900, mo.a.detune); wob.connect(mo.b.detune); loop(white, F('lowpass', 34, 0.5, wob), 0.3);
+    const bed = G(0, fx); loop(pink, F('highpass', 330, 0.5, F('lowpass', 9500, 0.5, bed)), 1); const bedR = G(0, pan(0.6)); loop(pink, F('highpass', 500, 0.5, bedR), 1.13);
+    // Electric motor: a soft hum that is never quite still, with two low overtones, a fifth above it that comes in under hard
+    // drive at low speed, and a gear whirr of noise. All of it goes through a low-pass, away from the 2 to 5 kHz the ear finds sharp.
+    const HUM = [1, 0.42, 0.12];
+    const mo = {}, mbus = pan(0.25, eng); mo.lp = F('lowpass', 1300, 0.5, mbus); mo.g = G(0, mo.lp); mo.a = osc(wave(HUM), G(0.62, mo.g)); mo.bg = G(0.3, mo.g); mo.b = osc(wave([1, 0.12]), mo.bg); const wob = G(900, mo.a.detune); wob.connect(mo.b.detune); loop(white, F('lowpass', 34, 0.5, wob), 0.3);
     mo.am = G(5, mo.g.gain); mo.amd = G(0, mo.am); loop(white, F('lowpass', 24, 0.5, mo.amd), 0.35);
-    mo.wg = G(0, mbus); mo.wa = G(0.75, mo.wg); mo.w1 = F('bandpass', 300, 1.3, mo.wa); mo.w2 = F('bandpass', 700, 1.0, G(0.7, mo.wa)); loop(pink, mo.w1, 1.1); loop(pink, mo.w2, 0.85); mo.wt = G(0, mo.wa.gain); loop(white, F('lowpass', 60, 0.5, mo.wt), 0.5);
-    mo.rg = G(0, mo.a.detune); mo.rg.connect(mo.b.detune); mo.r = osc('sine', mo.rg, 30); mo.ig = G(0, mbus); mo.i1 = osc('sine', G(0.6, mo.ig)); mo.i2 = osc('sine', G(0.4, mo.ig)); mo.sg = G(0, mbus); mo.s = osc('triangle', mo.sg);
+    mo.wg = G(0, mo.lp); mo.wa = G(0.75, mo.wg); mo.w1 = F('bandpass', 300, 1.3, mo.wa); mo.w2 = F('bandpass', 700, 1.0, G(0.7, mo.wa)); loop(pink, mo.w1, 1.1); loop(pink, mo.w2, 0.85); mo.wt = G(0, mo.wa.gain); loop(white, F('lowpass', 60, 0.5, mo.wt), 0.5);
+    mo.rg = G(0, mo.a.detune); mo.rg.connect(mo.b.detune); mo.r = osc('sine', mo.rg, 30); mo.sg = G(0, mo.lp); mo.s = osc('triangle', mo.sg);
     // Two-stroke: one bang per turn into a tuned pipe, which brightens as it comes on the pipe.
     const en = {}, sat = c.createWaveShaper(), cu = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const x = i / 512 - 1; cu[i] = Math.tanh(2.6 * x + 0.35) - Math.tanh(0.35); } sat.curve = cu;
     en.g = G(0, mbus); en.lp = F('lowpass', 2500, 0.7, en.g); en.p2 = F('peaking', 1450, 0.9, en.lp, 3); en.p1 = F('peaking', 520, 0.7, en.p2, 3); sat.connect(en.p1); const pre = G(1, sat), bang = wave([1, 0.82, 0.66, 0.58, 0.44, 0.38, 0.3, 0.26, 0.2, 0.17, 0.14, 0.12, 0.1, 0.08]);
@@ -54,8 +56,8 @@
     // of the three nearest rivals.
     const place = (to) => { const n = c.createStereoPanner ? c.createStereoPanner() : G(1); n.connect(to); return n; };
     const scr = [], rv = [];
-    const scrapeVoice = () => { const v = { p: place(dry) }; v.g = G(0, v.p); v.am = G(0.75, v.g); v.f = F('bandpass', 620, 4.5, v.am); loop(white, v.f, 1); v.lfo = osc('sine', G(0.25, v.am.gain), 32); return v; };
-    const rivalVoice = () => { const v = { p: place(dry) }; v.g = G(0, v.p); v.o = osc(wave([1, 0.22, 0.05, 0.125, 0.125]), G(0.10, v.g), 320); wob.connect(v.o.detune); v.n = F('bandpass', 900, 0.5, G(0.5, v.g)); loop(pink, v.n, 1.05); return v; };
+    const scrapeVoice = () => { const v = { p: place(fx) }; v.g = G(0, v.p); v.am = G(0.75, v.g); v.f = F('bandpass', 620, 4.5, v.am); loop(white, v.f, 1); v.lfo = osc('sine', G(0.25, v.am.gain), 32); return v; };
+    const rivalVoice = () => { const v = { p: place(eng) }; v.g = G(0, F('lowpass', 1300, 0.5, v.p)); v.o = osc(wave(HUM), G(0.12, v.g), 160); wob.connect(v.o.detune); v.n = F('bandpass', 900, 0.5, G(0.5, v.g)); loop(pink, v.n, 1.05); return v; };
 
     const set = (p, v, t, k) => p.setTargetAtTime(Number.isFinite(v) ? v : 0, t, k);
     const api = {
@@ -75,18 +77,18 @@
         const o = WHEELS * S, kind = a[o], f = a[o + 1], ld = a[o + 2], v = a[o + 3], th = a[o + 4], al = Math.abs(ld), n = Math.min(1, v / 24), mv = Math.min(1, v / 1.2);
         set(master.gain, a[o + 5] * 0.95, t, 0.05); { const hd = a[o + 7] > 0.5; set(veil.frequency, hd ? 3400 : 20000, t, 0.08); set(veil2.frequency, hd ? 6000 : 20000, t, 0.08); let ro = 0; for (let i = 0; i < WHEELS; i++) ro += a[i * S]; ro = Math.sqrt(ro); set(bed.gain, ro * BED, t, 0.05); set(bedR.gain, ro * BED * 0.5, t, 0.05); } set(send.gain, a[o + 6], t, 0.15);
         if (kind < 0.5) {
-          const f1 = f; set(mo.a.frequency, f1, t, 0.02); set(mo.b.frequency, f1 * 1.45, t, 0.02); { const lv = mv * (0.030 + 0.075 * al) * (1 + 0.25 * n); set(mo.g.gain, lv, t, 0.03); set(mo.amd.gain, lv * 2, t, 0.05); } set(mo.wg.gain, mv * (0.03 + 0.16 * al), t, 0.04); set(mo.w1.frequency, f1 * 1.15, t, 0.03); set(mo.w2.frequency, f1 * 2.3, t, 0.03); set(mo.wt.gain, 7, t, 0.1); set(mo.bg.gain, 0.10 + 0.85 * al * Math.exp(-v / 7), t, 0.05); set(mo.r.frequency, 24 + v * 3, t, 0.05); set(mo.rg.gain, 5 + al * 22, t, 0.05);
-          set(mo.i1.frequency, f1 * 3.6, t, 0.03); set(mo.i2.frequency, f1 * 4.4, t, 0.03); set(mo.ig.gain, mv * al * 0.02, t, 0.04); set(mo.s.frequency, 34 + v * 4.2, t, 0.05); set(mo.sg.gain, al * 0.012 * Math.min(1, v / 2 + 0.3), t, 0.05); set(en.g.gain, 0, t, 0.03); set(en.ring.gain, 0, t, 0.03);
+          const f1 = f; set(mo.a.frequency, f1, t, 0.02); set(mo.b.frequency, f1 * 1.5, t, 0.02); { const lv = mv * (0.036 + 0.075 * al); set(mo.g.gain, lv, t, 0.03); set(mo.amd.gain, lv * 2, t, 0.05); } set(mo.wg.gain, mv * (0.03 + 0.16 * al), t, 0.04); set(mo.w1.frequency, f1 * 1.6, t, 0.03); set(mo.w2.frequency, f1 * 3.2, t, 0.03); set(mo.wt.gain, 7, t, 0.1); set(mo.bg.gain, 0.05 + 0.45 * al * Math.exp(-v / 7), t, 0.05); set(mo.r.frequency, 24 + v * 3, t, 0.05); set(mo.rg.gain, 5 + al * 22, t, 0.05);
+          set(mo.s.frequency, 34 + v * 4.2, t, 0.05); set(mo.sg.gain, al * 0.012 * Math.min(1, v / 2 + 0.3), t, 0.05); set(en.g.gain, 0, t, 0.03); set(en.ring.gain, 0, t, 0.03);
         } else {
-          const hz = Math.max(20, f / 60), pipe = Math.max(0, Math.min(1, (f - 6800) / 2600)), up = Math.min(1, f / 14000); set(mo.g.gain, 0, t, 0.03); set(mo.amd.gain, 0, t, 0.03); set(mo.wg.gain, 0, t, 0.03); set(mo.ig.gain, 0, t, 0.03); set(mo.sg.gain, 0, t, 0.03);
+          const hz = Math.max(20, f / 60), pipe = Math.max(0, Math.min(1, (f - 6800) / 2600)), up = Math.min(1, f / 14000); set(mo.g.gain, 0, t, 0.03); set(mo.amd.gain, 0, t, 0.03); set(mo.wg.gain, 0, t, 0.03); set(mo.sg.gain, 0, t, 0.03);
           set(en.o.frequency, hz, t, 0.012); set(en.h.frequency, hz * 0.5, t, 0.012); set(en.amo.frequency, hz, t, 0.012); set(en.jit.gain, 900 + 1100 * (1 - up) + (1 - th) * 500, t, 0.05); set(en.brk.gain, 9, t, 0.05);
           set(en.g.gain, 0.036 + 0.085 * th + 0.033 * up, t, 0.025); set(en.lp.frequency, 900 + 2600 * up + (1300 + 3200 * pipe) * th, t, 0.03); set(en.p1.frequency, 380 + 330 * up, t, 0.04); set(en.p2.frequency, 1150 + 1100 * pipe, t, 0.04); set(en.p2.gain, 2 + 3 * pipe * th, t, 0.04); set(en.blat.gain, 1.6 + 1.8 * th, t, 0.03); set(en.ring.gain, 0.012 * up + 0.01 * th * pipe, t, 0.04);
         }
-        set(chain.gain, 0.018 * n + 0.012 * al * Math.min(1, v / 3), t, 0.04); set(cf.frequency, 1500 + v * 70, t, 0.05); set(wind.gain, 0.035 * (v / 24) ** 2, t, 0.1); set(wf.frequency, 130 + v * 7, t, 0.1);
+        set(chain.gain, 0.018 * n + 0.012 * al * Math.min(1, v / 3), t, 0.04); set(cf.frequency, 1500 + v * 70, t, 0.05); set(wind.gain, 0.035 * (v / 24) ** 2 * a[o + 9], t, 0.1); set(eng.gain, a[o + 8], t, 0.03); set(fx.gain, a[o + 9], t, 0.03); set(wf.frequency, 130 + v * 7, t, 0.1);
        
       },
       knock(amp, pitch, pan) {
-        if (amp < 0.01) return; const t = c.currentTime, out = place(dry), g = G(amp * 0.85, out); if (out.pan) out.pan.value = pan; g.gain.setTargetAtTime(0, t, 0.045);
+        if (amp < 0.01) return; const t = c.currentTime, out = place(fx), g = G(amp * 0.85, out); if (out.pan) out.pan.value = pan; g.gain.setTargetAtTime(0, t, 0.045);
         for (const [f0, f1, v] of [[135, 52, 0.75], [290, 160, 0.25]]) { const o = c.createOscillator(); o.frequency.setValueAtTime(f0 * pitch, t); o.frequency.setTargetAtTime(f1 * pitch, t, 0.045); o.connect(G(v, g)); o.start(t); o.stop(t + 0.4); if (v < 0.5) o.onended = () => out.disconnect(); }
       },
       scrape(i, speed, pitch, near, pan) {

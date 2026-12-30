@@ -161,8 +161,6 @@ gus = np.where(abs(blue) > 50, gus, gus)
 
 flap = np.where((front > 0) & (trunk > .6), 1.7 - abs(TL[:, 2] - .5), -9)         # storm flap over the zip
 flap = np.minimum(flap, 27.5 - TL[:, 1])
-strap = np.where((trunk > .5) & (np.hypot(NL[:, 0], NL[:, 2]) < 8.2), 1.6 - abs(NL[:, 1] - 4.6), -9)                      # collar strap and its tab
-tab = np.minimum(np.where(front > 0, 3.4 - abs(NL[:, 2] - 2.4), -9), strap + .2)
 buckle = np.minimum(np.where(front > 0, 4.2 - abs(LL[:, 2] - 2.0), -9), belt + .15)
 
 # ---- colour
@@ -182,10 +180,9 @@ paint(BLACK * 1.25, over(flap) * over(-white))
 paint(YELLOW, piping)
 team = on_b.copy()
 line = piping.copy()
-for k, c in ((on_g, CHAR), (on_pad, BLACK * 1.35), (on_belt, BLACK * 1.5), (over(buckle), BLACK * 2.0), (over(strap), BLACK * 1.4), (over(tab), BLUE)):
+for k, c in ((on_g, CHAR), (on_pad, BLACK * 1.35), (on_belt, BLACK * 1.5), (over(buckle), BLACK * 2.0)):
     paint(c, k)
     team, line = team * (1 - k), line * (1 - k)
-team = np.maximum(team, over(tab))
 edge = band(buckle, .11)
 paint(YELLOW, edge)
 line, team = np.maximum(line, edge), team * (1 - edge)
@@ -245,11 +242,11 @@ r_ = abs(np.sin(rib * np.pi / .72))
 H += on_g * (1.15 * r_ ** .7 - .6)
 pad_q = np.minimum(abs(np.sin((p[:, 0] + p[:, 1]) * 100 * np.pi / 2.0)), abs(np.sin((p[:, 0] - p[:, 1] + p[:, 2]) * 100 * np.pi / 2.0)))
 H += on_pad * (1.6 + .7 * np.minimum(pad_q * 2.5, 1))
-H += 1.3 * on_belt + .9 * over(buckle) + 1.1 * over(strap) + .9 * over(tab) + .8 * over(flap)
+H += 1.3 * on_belt + .9 * over(buckle) + .8 * over(flap)
 H += 1.1 * np.sqrt(np.clip(1 - (pipe / .26) ** 2, 0, 1)) * (1 - np.maximum(on_g, on_belt))                # piping is a cord
 
 # Seams: a valley, slight puckering, and a twin row of stitches on each side.
-plain = 1 - np.maximum(on_belt, over(strap)) * .9
+plain = 1 - on_belt * .9
 thread = np.zeros(len(p), np.float32)
 dash = lambda s, off=0.0: sm(.10, .24, abs((s / .52 + off) % 1 - .5) * -1 + .44)
 knit = lambda s: s
@@ -278,8 +275,6 @@ seam(flap, (.30, .60), over(-white + 30), TL[:, 1])
 plain = np.ones(len(p), np.float32)
 seam(belt, (.30, .60), 1 - over(buckle), LL[:, 2] + LL[:, 0])
 seam(buckle, (.32,), 1.0, LL[:, 2] + LL[:, 1])
-seam(tab, (.30,), 1.0, NL[:, 2] + NL[:, 1])
-seam(strap, (.28,), 1 - over(tab), NL[:, 2] + NL[:, 0])
 H += .38 * thread
 
 # ---- maps

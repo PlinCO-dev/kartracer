@@ -24,7 +24,7 @@ var bp_band := 0.0
 var chatter_phase := 0.0
 
 func _ready() -> void:
-	bus = "Kart" if AudioServer.get_bus_index("Kart") >= 0 else "Master"
+	bus = "Effects" if AudioServer.get_bus_index("Effects") >= 0 else "Master"
 	unit_size = 5.0
 	max_distance = 45.0
 	if OS.has_feature("web"):
