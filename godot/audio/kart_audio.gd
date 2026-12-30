@@ -4,6 +4,7 @@ extends Node
 ## Web builds use a Web Audio graph (graph.js). Everywhere else the engine's own mixer does the work.
 
 const W := TyreAudioModel.STRIDE * 4
+var open_air := false            # no walls and roof to throw the sound back
 enum { KIND = W, PITCH, LOAD, SPEED, THROTTLE, MASTER, ECHO, HEAD, ENGINE, EFFECTS }
 const SIZE := 72      # rounded up to blocks of eight
 ## Balance follows a recording made in a real indoor electric kart: a wash of road noise as strong as the
@@ -43,7 +44,7 @@ func update(k: KartPhysicsSolver, active: bool) -> void:
 	data[MASTER] = 1.0 if active else 0.0
 	data[ENGINE] = 1.0 if engine_on else 0.0
 	data[EFFECTS] = 1.0 if on else 0.0
-	data[ECHO] = model.echo
+	data[ECHO] = model.echo * (0.15 if open_air else 1.0)
 	if web:
 		# Plain numbers in fixed blocks: no strings, arrays or objects are made on the way over.
 		for o in range(0, SIZE, 8):

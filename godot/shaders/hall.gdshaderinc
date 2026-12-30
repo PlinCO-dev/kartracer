@@ -6,6 +6,8 @@ uniform vec4 hall_rect;       // x, z, width, depth
 uniform vec2 led_grid;        // fixtures along each side
 uniform vec2 led_half;        // half size of one fixture
 uniform float led_h = 5.9;
+uniform vec3 sun_light = vec3(0.0);   // outdoors
+uniform vec3 sun_dir = vec3(0.129, 0.961, 0.243);
 
 float led_seen(vec3 p, vec3 r, float rough) {
 	if (r.y < 0.02) return 0.0;

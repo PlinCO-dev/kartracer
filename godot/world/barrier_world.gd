@@ -140,7 +140,7 @@ func _floor() -> void:
 
 ## Point on the face of a wall. side -1 left, 1 right.
 func face(i: int, side: float) -> Vector3:
-	return hall._at(i % track.n, track.wall * side, 0.0)
+	return hall._at(i % track.n, track.edge(i % track.n, side) * side, 0.0)
 
 ## kg for each 2 m of wall.
 func set_weight(kg: float) -> void:
@@ -163,9 +163,10 @@ func _walls() -> void:
 	var rows := {-1.0: [], 1.0: []}
 	for b: Array in hall.blocks():
 		var at: Vector3 = b[0]
-		var i := track.nearest(at.x, at.z)
+		var known: Array = b[3] if b.size() > 3 else []      # its side and nearest sample, where the hall knows them
+		var i: int = track.nearest(at.x, at.z) if known.is_empty() else track.follow(at.x, at.z, known[1])
 		var s := i + ((at.x - track.x[i]) * track.tx[i] + (at.z - track.y[i]) * track.ty[i]) / track.ds
-		rows[signf(track.offset(at.x, at.z, i))].append([s, b])
+		rows[signf(track.offset(at.x, at.z, i)) if known.is_empty() else known[0]].append([s, b])
 	for side: float in rows:
 		var row: Array = rows[side]
 		row.sort_custom(func(a, b) -> bool: return a[0] < b[0])
@@ -203,7 +204,7 @@ func _solids() -> void:
 	stand.size = Vector3(1.36, 1.0, 1.36)
 	for q in FlagControl.sites(track, hall):
 		var i: int = q[0]
-		var o: float = (track.wall + FlagControl.OFF) * q[1]
+		var o: float = (track.edge(i, q[1]) + FlagControl.OFF) * q[1]
 		_shape(f, stand, Transform3D(Basis(Vector3.UP, -track.heading(i)), Vector3(track.x[i] - track.ty[i] * o, 0.5, track.y[i] + track.tx[i] * o)))
 	var r: Array = hall.info.rect
 	for k in 4:
@@ -477,7 +478,7 @@ func _bollards() -> void:
 	for t in track.turns:
 		for q: float in [-2.4, 0.0, 2.4]:
 			var i := (int(t.mid) + int(q / track.ds) + track.n) % track.n
-			var at := hall._at(i, (track.wall - 0.28) * signf(t.sg), 0.0)
+			var at := hall._at(i, (track.edge(i, t.sg) - 0.28) * signf(t.sg), 0.0)
 			var b := RigidBody3D.new()
 			b.mass = 3.0
 			b.collision_layer = SECONDARY

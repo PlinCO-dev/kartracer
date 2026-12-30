@@ -470,10 +470,12 @@ func pose(k: KartPhysicsSolver, dt: float, look: float) -> void:
 	position = Vector3(lerpf(k.o_px, k.px, a), 0, lerpf(k.o_py, k.py, a))
 	rotation.y = -lerp_angle(k.o_yaw, k.yaw, a)
 	# Floor texture felt through the frame, stronger on kerbs.
-	var kerb := 0
+	var kerb := 0.0
 	for i in 4:
 		if k.surface[i] == SurfaceAudioProfile.KERB and k.load[i] > 0.0:
-			kerb += 1
+			kerb += 1.0
+		elif k.surface[i] == SurfaceAudioProfile.GRASS and k.load[i] > 0.0:
+			kerb += 0.8
 	_phase += dt * absf(k.u)
 	var rough := (0.10 + 0.55 * kerb / 4.0) * clampf(absf(k.u) / 8.0, 0.0, 1.2)
 	body.position.y = k.heave + 0.0045 * rough * sin(_phase * 21.0)
