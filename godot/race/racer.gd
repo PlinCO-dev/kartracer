@@ -95,6 +95,16 @@ func rescue() -> void:
 	put(i, track.line_o[i])
 	valid = false
 
+## Back on the racing line, standing still, by metres back from here. Over the line is a lap less, for it comes
+## again. This lap won't count.
+func respot(by: float) -> void:
+	var i := body.solver.track_i + roundi(by / track.ds)
+	if i < 0: laps -= 1
+	i = posmod(i, track.n)
+	put(i, track.line_o[i])
+	_far = -track.n
+	valid = false
+
 ## best_of: best sectors of the whole field, updated in place. True when a lap is completed.
 func tick(dt: float, best_of: Array) -> bool:
 	var i := body.solver.track_i

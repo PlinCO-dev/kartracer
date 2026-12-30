@@ -3,8 +3,8 @@ extends RefCounted
 ## What links the barriers. Each stands loose on the floor and is pinned to the next at both ends, with a
 ## little play. A kart moves the one it hits; that one takes up the play and drags or bends the next along,
 ## and so on, so a hit runs outwards, is largest where it came from and dies out as the floor and the
-## joints use it up. Nothing holds a barrier but its neighbours and friction, until it has gone as far as
-## its floor anchor lets it.
+## joints use it up. Nothing holds a barrier but its neighbours, friction and what stands in the way: a hard
+## enough crash folds the row, also across the track.
 ##
 ## step() runs once a physics tick, between the engine's contacts. Joints are soft constraints solved in
 ## pairs (equal and opposite, so no momentum appears or disappears) and implicit, so they are steady for
@@ -21,14 +21,9 @@ const TAUT_K := 500000.0
 const FREE := 0.02               # radians a joint turns before it resists
 const BEND := 2600.0             # N m per radian
 const BEND_DAMP := 70.0
-const FOLD := 0.26               # radians at which the corners meet
+const FOLD := 0.7                # radians at which the corners meet
 const FOLDED := 200000.0
-const ANCHOR := 22000.0          # N/m once the slack of the anchor is gone
-const ANCHOR_DAMP := 900.0
-const EASE := 6.0                # how much faster it lets go again: straps and tyres swallow the rest
-const HARD_K := 400000.0
-const HARD_DAMP := 8000.0
-const TRACKWARD := 0.02          # metres it may come towards the track
+const LAZY := 0.7                # seconds of hardly moving until a barrier is laid to rest
 const ROUNDS := 4
 const LONG := 24                 # joints at work; with more, half the rounds will do, as each starts from the last tick
 const G := 9.81
@@ -55,6 +50,7 @@ class Joint:
 	var bn := 0.0
 
 var awake := {}
+var busy := 0                    # joints at work in the last step
 
 func wake(w: BarrierBlock) -> void:
 	awake[w] = true
@@ -75,7 +71,8 @@ static func _turned(e: Vector2, by: float) -> Vector2:
 	var s := sin(by)
 	return Vector2(c * e.x + s * e.y, -s * e.x + c * e.y)
 
-func step(dt: float) -> void:
+func step(dt: float, karts := PackedVector2Array()) -> void:
+	busy = 0
 	if awake.is_empty():
 		return
 	var list: Array[BarrierBlock] = []
@@ -90,7 +87,7 @@ func step(dt: float) -> void:
 			w.wait()
 	var joints := {}
 	for w in list:
-		w.fetch()
+		w.fetch(karts)
 	# Whoever stands next to one on the move is in it from this tick on, or it would act as a rock.
 	for i in list.size():
 		if not list[i].lively: continue
@@ -101,13 +98,13 @@ func step(dt: float) -> void:
 				o.fetch()
 				list.append(o)
 	for w in list:
-		_anchor(w, dt)
 		for j: Joint in w.joints: joints[j] = true
 	var work: Array[Joint] = []
 	for j: Joint in joints:
 		for w: BarrierBlock in [j.a, j.b]:
 			if not w.going: w.fetch_still()
 		if _prepare(j): work.append(j)
+	busy = work.size()
 	for r in (ROUNDS if work.size() < LONG else 2):
 		for j in work: _solve(j, dt)
 		work.reverse()
@@ -122,7 +119,7 @@ func step(dt: float) -> void:
 					var s := -1.0 if o.a == w else 1.0
 					p += (o.t * o.pull + o.n * o.side) * s
 					q += ((o.at * o.pull + o.an * o.side if o.a == w else o.bt * o.pull + o.bn * o.side) + o.bend) * s
-				# Twice, as its anchor may already be using up as much again the other way.
+				# Twice, to be certain.
 				var hold := 2.2 * FLOOR * w.weight_kg * G * dt
 				if p.length() > hold or absf(q) > hold * w.length / 4.0:
 					_rouse(w)
@@ -142,44 +139,24 @@ func step(dt: float) -> void:
 			j.b.felt_i += more * j.eb.length_squared() * 0.5
 	for w in list:
 		w.settle(dt)
+	# Rows that lean on each other wake each other for ever, one after the other, and creep. So the slow ones
+	# are laid to rest together.
+	var still: Array[BarrierBlock] = []
+	for w: BarrierBlock in awake:
+		w.slow = w.slow + dt if w.v.length() + 0.4 * absf(w.w) < 0.2 or not w.going else 0.0
+		if w.slow > LAZY:
+			for k in karts:
+				if k.distance_squared_to(Vector2(w.global_position.x, w.global_position.z)) < 9.0: w.slow = 0.0
+			if w.slow > 0.0: still.append(w)
+	for w in still:
+		w.rest()
+		awake.erase(w)
 
 func _rouse(w: BarrierBlock) -> void:
 	w.sleeping = false
 	w.going = true
 	awake[w] = true
 	w.touched.emit(w)            # the engine only tells of those it woke itself
-
-## The anchor's strap comes tight, and nothing comes out onto the track. Worked in as extra mass, which the
-## engine is told of too (felt), so a kart runs into it at once.
-func _anchor(w: BarrierBlock, dt: float) -> void:
-	var d := (w.at.x - w.home.origin.x) * w.out.x + (w.at.y - w.home.origin.z) * w.out.y
-	var m := w.weight_kg
-	var speed := w.v.dot(w.out)
-	var force := 0.0
-	var k := 0.0
-	var c := ANCHOR_DAMP
-	if d < -TRACKWARD:
-		k = HARD_K if d < -TRACKWARD * 3.0 else ANCHOR * 2.0
-		force = k * (d + TRACKWARD)
-	elif d > w.give:
-		w.deepest = maxf(w.deepest, d)
-		k = ANCHOR
-		force = k * (d - w.give)
-		if d < w.deepest:
-			force -= EASE * ANCHOR * (w.deepest - d)
-			k *= 1.0 + EASE
-		elif d > w.limit:
-			k = HARD_K
-			force += k * (d - w.limit)
-			if speed > 0.0: c = HARD_DAMP
-		if force <= 0.0:
-			force = 0.0
-			k = 0.0
-	if k > 0.0:
-		m += dt * c + dt * dt * k
-		# A tight strap holds along the wall just as much.
-		w.v = (w.v * w.weight_kg - w.out * (dt * force)) / m
-	w.im = 1.0 / m
 
 func _prepare(j: Joint) -> bool:
 	var a := j.a
@@ -195,7 +172,7 @@ func _prepare(j: Joint) -> bool:
 	j.gn = signf(e) * maxf(absf(e) - SIDE, 0.0)
 	e = maxf(absf(j.gt), absf(j.gn))
 	j.k = LINK if e < TAUT else (LINK * TAUT + TAUT_K * (e - TAUT)) / e
-	e = b.turn - a.turn
+	e = angle_difference(a.turn, b.turn)
 	var over := maxf(absf(e) - FREE, 0.0)
 	j.gb = signf(e) * over
 	j.kb = BEND

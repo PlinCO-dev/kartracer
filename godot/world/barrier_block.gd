@@ -8,14 +8,12 @@ const DENTS := 4
 const DENT_LEAST := 45.0         # N s
 const DENT_FULL := 1500.0        # N s that fold a heavy one all the way
 const DENT_MOST := 0.16          # metres
+const REACH := 2.6               # metres from a kart to the middle of what it can touch
+const FASTEST := 30.0            # m/s
 
 var length := 1.0
 var home := Transform3D()        # x away from the track, z along the wall
-var room := 9.0                  # metres it can go before it would be in something
-var give := 1.0                  # until its floor anchor comes tight
-var limit := 1.45                # and until there is no more to give
 var push := 1.0                  # how much of a blow it takes, 1 for just what the kart gave
-var deepest := 0.0               # the furthest it has pulled its anchor
 var links: Array = []            # [neighbour, my end, its end], ends in body space
 var joints: Array = []           # BarrierChain.Joint, one for each end
 var weight_kg := 1.0
@@ -37,6 +35,7 @@ var fresh := 0.0                 # seconds since the last blow, for the plastic 
 var changed := false
 var lively := false              # and by enough to set others going
 var _quiet := 0
+var slow := 0.0                  # seconds it has hardly moved, asleep or not
 var felt := 1.0                  # the mass a kart runs into
 var felt_i := 1.0
 var _v := Vector2.ZERO           # as handed to the engine last tick
@@ -69,7 +68,8 @@ func _tell() -> void:
 		mass = felt
 		inertia = Vector3.ONE * felt_i
 
-func fetch() -> void:
+## karts: where they are, for push only counts when one of them did it.
+func fetch(karts := PackedVector2Array()) -> void:
 	var xf := global_transform
 	at = Vector2(xf.origin.x, xf.origin.z)
 	turn = _turn(xf.basis)
@@ -77,12 +77,16 @@ func fetch() -> void:
 	ii = 1.0 / _inertia()
 	# A blow changed its speed as if it had the mass karts feel. All of that blow goes into this one, and
 	# the joints share it out.
-	# push makes it more or less than that while the row is loose, and nothing once the anchor is tight.
-	var gone := (at - Vector2(home.origin.x, home.origin.z)).dot(out)
-	var more := lerpf(push, 1.0, clampf(gone / give, 0.0, 1.0))
-	v = _v + (Vector2(linear_velocity.x, linear_velocity.z) - _v) * mass * im * more
-	w = _w + (angular_velocity.y - _w) * inertia.y * ii * more
-	lively = v.length() + absf(w) > 0.02
+	# push makes it more or less than that, but only what a kart did, not a pillar or another row.
+	var dv := Vector2(linear_velocity.x, linear_velocity.z) - _v
+	var dw := angular_velocity.y - _w
+	var more := 1.0
+	if absf(dv.x) + absf(dv.y) + absf(dw) > 0.02:
+		for k in karts:
+			if k.distance_squared_to(at) < REACH * REACH: more = push
+	v = (_v + dv * mass * im * more).limit_length(FASTEST)
+	w = clampf(_w + dw * inertia.y * ii * more, -FASTEST, FASTEST)
+	lively = v.length() + absf(w) > 0.06
 
 func fetch_still() -> void:
 	fetch()
@@ -127,6 +131,15 @@ func _rest() -> void:
 	angular_velocity = Vector3.ZERO
 	sleeping = true
 
+## Lets it lie, with nobody near.
+func rest() -> void:
+	going = false
+	_rest()
+
+## Asleep, or as good as: one wedged against a pillar is woken by it over and over.
+func still() -> bool:
+	return sleeping or slow > BarrierChain.LAZY
+
 func moved() -> float:
 	return (global_position - home.origin).length()
 
@@ -137,7 +150,6 @@ func put_back() -> void:
 	felt = weight_kg
 	felt_i = _inertia()
 	_tell()
-	deepest = 0.0
 	for j: BarrierChain.Joint in joints:
 		j.pull = 0.0
 		j.side = 0.0

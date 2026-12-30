@@ -85,7 +85,7 @@ func go() -> void:
 		print("     %-5s laps %d  best %s  stopped %.1f s" % [q.title, q.laps, Hud.time_text(q.best), stopped[q.id]])
 	ok(field.all(func(q): return q.laps >= 3), "everyone keeps lapping")
 	ok(stopped.max() < 12.0, "nobody stays stuck", "longest standstill in all %.1f s" % stopped.max())
-	ok(out < tr.wall + 0.1, "all inside the walls", "%.2f m" % out)
+	ok(out < tr.wall + BarrierWorld.OUT, "nobody ends up behind the walls", "%.2f m" % out)
 	ok(passes > 4, "places change", "%d place changes seen" % passes)
 	ok(haze < 0.08 * 1200, "ghosting is the exception", "%.0f s of 1200 kart-seconds" % haze)
 	ok(knocks[0] <= 24, "clean racing", "%d knocks over 40 N s in all" % knocks[0])

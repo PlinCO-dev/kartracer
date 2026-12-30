@@ -61,7 +61,7 @@ func _draw() -> void:
 	draw_rect(Rect2(0, 0, size.x, h), RaceStyle.AMBER if mine else Color(RaceStyle.BG, 0.88))
 	var stop := director.red > 0.0
 	draw_rect(Rect2(0, h - 3 * k, size.x, 3 * k), RaceStyle.RED if stop else RaceStyle.AMBER if any else RaceStyle.GREEN)
-	var words := "RED FLAG   Stop safely" if stop else "LOCAL YELLOW   Slow down, no passing" if mine else ("LOCAL YELLOW   Turn %d" % director._turn(_nearest()) if any else "GREEN")
+	var words := ("TIME OUT   Putting the course back" if director.ready_to_mend else "TIME OUT   Stop safely") if director.time_out else "RED FLAG   Stop safely" if stop else "LOCAL YELLOW   Slow down, no passing" if mine else ("LOCAL YELLOW   Turn %d" % director._turn(_nearest()) if any else "GREEN")
 	RaceStyle.txt(self, RaceStyle.f7, words, Vector2(size.x / 2, h * 0.72), int(17 * k), RaceStyle.RED if stop else Color("#1c1204") if mine else (RaceStyle.AMBER if any else RaceStyle.GREEN), 1)
 	_draw_flag(k, h)
 	if _drop < 0.02: return

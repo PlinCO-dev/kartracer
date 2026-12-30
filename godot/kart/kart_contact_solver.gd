@@ -16,6 +16,7 @@ const LAYER_TRACK := 1 << 0              # Layer 1
 const LAYER_KART := 1 << 1               # Layer 2
 const LAYER_PRIMARY_BARRIER := 1 << 2    # Layer 3
 const LAYER_SECONDARY_OBSTACLE := 1 << 3 # Layer 4
+const LAYER_SOLID := 1 << 4              # Layer 5: pillars, railings, marshals' stands, behind the barriers
 const LOW := 0.05
 const HIGH := 0.35
 const BLOW := 8                          # ticks
@@ -35,7 +36,7 @@ var _blow := Vector3(-1, 0, 0)           # closing speed, slide, against a wall 
 func _init() -> void:
 	solver.own_walls = false
 	collision_layer = LAYER_KART
-	collision_mask = LAYER_KART | LAYER_PRIMARY_BARRIER | LAYER_SECONDARY_OBSTACLE
+	collision_mask = LAYER_KART | LAYER_PRIMARY_BARRIER | LAYER_SECONDARY_OBSTACLE | LAYER_SOLID
 	custom_integrator = true
 	can_sleep = false
 	gravity_scale = 0.0
@@ -163,7 +164,7 @@ func _contacts(state: PhysicsDirectBodyState3D) -> void:
 		var layer := other.collision_layer
 		var is_kart := (layer & LAYER_KART) != 0
 		var is_primary := (layer & LAYER_PRIMARY_BARRIER) != 0
-		var is_secondary := (layer & LAYER_SECONDARY_OBSTACLE) != 0
+		var is_secondary := (layer & (LAYER_SECONDARY_OBSTACLE | LAYER_SOLID)) != 0
 		if not (is_kart or is_primary or is_secondary):
 			continue
 		if other.is_in_group("bollard"):
