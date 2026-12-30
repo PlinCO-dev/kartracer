@@ -212,7 +212,7 @@ func _line(q: Racer, n: Note) -> void:
 		q.ai.pull_over = false
 		q.ai.let_by = null
 	n.order = ""
-	_say("%s %s %s" % [q.title, "finishes" if q.ai else "finish", place_text(finished.size())])
+	_say("%s %s %s" % [q.title, "finish" if q.title == "You" else "finishes", place_text(finished.size())])
 	if field.size() > 1:
 		alert.emit("Race over", "You finished %s of %d" % [place_text(finished.size()), field.size()], 0.0, q)
 	else:

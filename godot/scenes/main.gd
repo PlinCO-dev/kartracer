@@ -76,6 +76,7 @@ var _feel_l := {}
 var barrier_kg: float = BarrierWorld.WEIGHT[3]
 var _mending := false              # the course is being put back
 var _look_round := 0.0
+var _posing := false               # the kart stands still for its picture while the driver is being dressed
 var _bad := 0
 var barrier_push: float = BarrierWorld.PUSH[3]
 
@@ -157,6 +158,7 @@ func _ready() -> void:
 	menu.tilt.connect(_tilt)
 	full.changed.connect(_show_full)
 	menu.helmet.connect(func(k: int) -> void: view.set_helmet(k))
+	menu.dressed.connect(_dress)
 	_load_feel()
 	var kg := Keep.read("barriers")
 	if kg.is_valid_float():
@@ -222,6 +224,7 @@ func _open(t: TrackData) -> void:
 	cam.far = hall.far()
 	audio.open_air = track.out
 	me = _racer(0)
+	me.dress(menu.me)
 	solver = me.body.solver
 	view = me.view
 	_grid()
@@ -506,6 +509,17 @@ func _pause() -> void:
 	menu.turn_to("paused")
 
 func _page(name: String) -> void:
+	var look := name in GameMenu.DRIVER_PAGES
+	if look != _posing:
+		_posing = look
+		if look:
+			_camera(mode)
+			view.first_person(false)
+			hall.roof.visible = true
+			cam.projection = Camera3D.PROJECTION_PERSPECTIVE
+			cam.near = 0.04
+		else:
+			_camera(mode)
 	if name == "setup":
 		menu.show_record(_record())
 	elif name == "review" and laps_done:
@@ -566,8 +580,13 @@ func _field() -> void:
 			q.ai.know(q.title)
 			if game == GameMenu.DUEL: q.ai.pace = DUEL_PACE
 			q.ai.pace *= GameMenu.LEVELS[menu.opt.level][1]
+	_dress()
 	director.watch(racers)
 	_feel(0, 0, 0)
+
+func _dress() -> void:
+	for q in racers: q.dress(menu.me)
+	tower.queue_redraw()
 
 func _grid() -> void:
 	# The player starts at the back of the front half: someone to chase and someone behind.
@@ -832,7 +851,7 @@ func _physics_process(_dt: float) -> void:
 
 func _process(dt: float) -> void:
 	_clock += dt
-	var run := playing or not started or _over
+	var run := (playing or not started or _over) and not _posing
 	PhysicsServer3D.set_active(run)
 	set_physics_process(run)
 	if run:
@@ -886,12 +905,28 @@ func _process(dt: float) -> void:
 	if _args.has("probe") and OS.has_feature("web"):
 		JavaScriptBridge.get_interface("window").set("kartJson", JSON.stringify({"v": solver.u, "steer": solver.steer, "wheel": rad_to_deg(solver.wheel_a), "thr": solver.throttle, "brk": solver.brake, "load": Array(solver.load), "slip": Array(solver.slip_raw), "src": input.source, "touch": input.touch_ui, "playing": playing, "steering": solver.steering_pct, "grip": solver.grip_pct, "power": solver.power_pct, "count": _count, "fps": Engine.get_frames_per_second(), "cpu": Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, "phys": Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, "karts": racers.size(), "order": tower.order().map(func(q): return q.title), "log": director.log, "best": me.best, "at": racers.map(func(q): return snappedf(q.progress(), 0.1)), "rpm": solver.rpm(), "regrips": view.rig.regrips}))
 
+## From ahead and a little above, on the side where the track has more room, with the menu beside or below it.
+func _pose_camera(p: Vector3, f: Vector3, r: Vector3) -> void:
+	var v := get_viewport().get_visible_rect().size
+	var room := -1.0 if track.offset(solver.px, solver.py, solver.track_i) > 0.0 else 1.0
+	var a := 0.62 + 0.22 * sin(_clock * 0.35)
+	var tall := v.y > v.x
+	cam.position = p + (f * cos(a) + r * sin(a) * room) * (4.3 if tall else 4.0) + Vector3(0, 1.9 if tall else 1.35, 0)
+	cam.look_at(p + Vector3(0, 0.45, 0))
+	cam.h_offset = 0.0
+	if tall: cam.rotate_object_local(Vector3.RIGHT, -0.27)
+	else: cam.rotate_object_local(Vector3.UP, 0.35)
+	cam.fov = 62.0 if tall else 42.0
+
 func _move_camera(dt: float) -> void:
 	glance.step(input.look if playing and not demo else Vector2.ZERO, dt)
 	var p := view.position
 	var yaw := -view.rotation.y
 	var f := Vector3(cos(yaw), 0, sin(yaw))
 	var r := Vector3(-sin(yaw), 0, cos(yaw))
+	if _posing:
+		_pose_camera(p, f, r)
+		return
 	if mode != Cam.CHASE:
 		cam.h_offset = 0.0
 	match mode:

@@ -44,14 +44,12 @@ func setup(n: int, t: TrackData, kind: int) -> void:
 	id = n
 	track = t
 	title = FIELD[n][0]
-	number = FIELD[n][1]
-	color = FIELD[n][2]
 	add_child(body)
 	body.setup(KartSpecs.all()[kind], t)
 	add_child(view)
 	view.build(kind)
 	view.follow(body)
-	view.set_team(FIELD[n][2], FIELD[n][3], number)
+	dress(DriverCard.new())
 	trace.resize(t.n)
 	if n > 0:
 		ai = AiDriver.new()
@@ -60,6 +58,21 @@ func setup(n: int, t: TrackData, kind: int) -> void:
 		ai.recovery = AiWallRecovery.new()
 		ai.recovery.setup(body)
 		view.first_person(false)
+
+## Name, number and colours. A rival who would share the player's number or colour takes the one left free.
+func dress(card: DriverCard) -> void:
+	var f: Array = FIELD[id]
+	if id == 0:
+		title = card.called()
+		number = card.number
+		color = card.color("body")
+		view.set_team(color, card.color("line"), number, card.color("helmet"))
+		return
+	var free: Array = FIELD[0]
+	number = free[1] if f[1] == card.number else f[1]
+	var same: bool = f[2].is_equal_approx(card.color("body"))
+	color = free[2] if same else f[2]
+	view.set_team(color, free[3] if same else f[3], number)
 
 ## Metres round the lap from the line.
 func at() -> float:

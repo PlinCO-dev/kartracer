@@ -19,7 +19,8 @@ class Row extends Control:
 		RaceStyle.txt(self, RaceStyle.f9, str(place), Vector2(17 * k, y), fs, RaceStyle.INK, 1)
 		draw_rect(Rect2(31 * k, h * 0.18, 30 * k, h * 0.64), q.color)
 		RaceStyle.txt(self, RaceStyle.f7, str(q.number), Vector2(46 * k, y - k), int(16 * k), Color("#0b1220") if q.color.get_luminance() > 0.55 else Color.WHITE, 1)
-		RaceStyle.txt(self, RaceStyle.f7, q.title, Vector2(69 * k, y), fs)
+		var room := 95 * k - RaceStyle.f5.get_string_size(gap, HORIZONTAL_ALIGNMENT_LEFT, -1, int(16 * k)).x
+		RaceStyle.txt(self, RaceStyle.f7, RaceStyle.fit(RaceStyle.f7, q.title, fs, room), Vector2(69 * k, y), fs)
 		RaceStyle.txt(self, RaceStyle.f5, gap, Vector2(168 * k, y), int(16 * k), RaceStyle.DIM, 2)
 		var x := 176 * k
 		if not t.small:

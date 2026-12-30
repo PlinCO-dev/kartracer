@@ -93,7 +93,7 @@ func _run() -> void:
 	main.coach.setup(main.track, perfect)
 	main.laps_done.assign([perfect, perfect])
 	main.lap_numbers.assign([1, 2])
-	for p: String in ["", "setup", "paused", "results", "review", "options", "advanced"]:
+	for p: String in ["", "setup", "paused", "results", "review", "options", "driver", "name", "number", "advanced"]:
 		menu.turn_to(p)
 		var seen := await walk(menu._first[p])
 		var missed := []

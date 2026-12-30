@@ -25,6 +25,7 @@ Gamepads, racing wheels and touch work without set-up. In the menu, the d-pad or
 - `core/kart_specs.gd` every number for each kart. `core/kart_input_provider.gd` all input devices.
 - `kart/driver_rig.gd` seat, spine, arms, wrists, re-gripping, feet and gaze. `kart/kart_view.gd` draws it.
 - `scripts/driver_biomechanics.gd` how the driver's body answers the forces: lean, pitch, a neck that swings with the force on its own looser spring, kerb trembling, gaze and a nearly level helmet. It only reads the kart (`KartContactSolver.driver_telemetry`), and `DriverRig` applies it just before solving the arms. The mass shift the physics uses comes from `DriverRig.lean`, which it does not touch. `test/body.gd` checks both, and the same script on a Mixamo-style skeleton with `SkeletonIK3D`. Add `gvec` to the command line for force arrows.
+- The player's own name, number and colours: `core/driver_card.gd`, set on the menu's "Your driver" page and worn through `Racer.dress`, which also keeps the rivals from sharing the number or the colour. `python tools/make_digits.py` draws the digits for the gloves
 - Optional helmets, picked in the menu (`KartView.HELMETS`): `tools/helmet_shapes.py` holds the outlines, panels and paint traced from a side picture, and `python tools/make_helmets.py` turns them into `assets/models/helmets/` and `assets/textures/helmets/`; then run `--import` and `setup_imports_and_materials.gd`. `test/helmets.gd` checks them.
 - Driver model: `tools/driver.py` sculpts it, `tools/fix_driver_anatomy.py` finishes it in Blender (shoulders, back against the seat, stand-up suit collar, balaclava, joint loops, skin weights, texture atlas) as `assets/models/driver_rigged.glb`, and `tools/make_suit_textures.py` tailors the suit maps for `materials/mat_driver_suit.tres`. Rivals wear the same suit, dyed in their colours through `suit_mask.png`. The resting pose, elbow flare and forearm twist are constants at the top of `DriverRig`. They are looks only: the weight that shifts in the physics uses the `LEAN_` constants there. The seat, wheel and driver sit where side-on photos of real karts have them (`fit` in `tools/kart.mjs`). After changing any of this, rebuild from `godot/`, in this order:
 
@@ -67,7 +68,7 @@ Gamepads, racing wheels and touch work without set-up. In the menu, the d-pad or
 
 ## Tests
 
-    for t in run rig audio human pace dials contact director race body driver menu helmets rivals hulls marshals wear rubber timeout drift chain; do godot --headless --path godot --fixed-fps 20 -s test/$t.gd; done
+    for t in run rig audio human pace dials contact director race body driver menu helmets rivals hulls marshals wear rubber timeout drift chain card; do godot --headless --path godot --fixed-fps 20 -s test/$t.gd; done
     godot --headless --path godot --fixed-fps 20 -s test/race.gd -- indoor350
     godot --headless --path godot --fixed-fps 60 -s test/modes.gd        # every mode, played by a bot
     godot --headless --path godot --fixed-fps 60 -s test/builder.gd      # drawings, codes, every kart, the builder by mouse, finger and gamepad

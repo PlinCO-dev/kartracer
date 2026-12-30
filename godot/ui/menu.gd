@@ -10,6 +10,7 @@ signal again                   # the same once more
 signal opened(page: String)
 signal picked                  # another track, kart or number of laps
 signal helmet(kind: int)
+signal dressed                # another name, number or colour
 signal full_screen
 signal tilt(on: bool)
 signal build(from: int)       # open the track builder: on this track of TrackStore, -1 to go on with the last drawing
@@ -31,6 +32,14 @@ const LEVELS := [["Easy", 0.86], ["Medium", 0.94], ["Hard", 1.0], ["Expert", 1.0
 ## How many there are of everything that is picked from a row.
 const MANY := {"mode": 5, "floor": 2, "wheel": 2, "rivals": 4, "level": 4, "laps": 4, "runs": 3, "ghost": 3, "assist": 3, "units": 2}
 var opt := {"mode": 0, "level": 2, "runs": 1, "ghost": 1, "assist": 0, "units": 0, "track": 0, "kart": 0, "helmet": 0, "floor": 0, "wheel": 0, "rivals": 2, "laps": 1, "help": true, "line": false, "tilt": false, "engine": true, "sound": true, "tyres": false, "dials": true}
+const DRIVER_PAGES := ["driver", "name", "number"]
+const PART := {"body": "Kart", "line": "Stripes", "helmet": "Helmet colour"}
+var me := DriverCard.new()
+var _swatches := {}            # part: [label, row, buttons]
+var _who: Button
+var _no: Button
+var _written := {}             # page: the label over its keys
+var shade := ColorRect.new()
 var _panel: PanelContainer
 var _btns := {}
 var _go: Button
@@ -57,7 +66,7 @@ var _map := TrackThumb.new()
 var _edit: Button
 var _to_builder: Button
 var running := false           # there is something to carry on with
-var page := ""                 # "" what to play, then "setup", "paused", "results", "review", "options", "lock" or "advanced"
+var page := ""                 # "" what to play, then "setup", "paused", "results", "review", "options", "driver", "name", "number", "lock" or "advanced"
 var _base := ""                # where Back leads to from the last four
 var open := false              # the passcode has been given
 var _pages := {}
@@ -169,7 +178,6 @@ func _ready() -> void:
 	if DisplayServer.is_touchscreen_available() and Keep.read("options") == "":
 		opt.rivals = 1                     # a lighter field for phones; more can be picked
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	var shade := ColorRect.new()
 	shade.color = Color(0.03, 0.03, 0.04, 0.35)
 	shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	shade.mouse_filter = MOUSE_FILTER_IGNORE
@@ -205,7 +213,11 @@ func _ready() -> void:
 	grid.add_theme_constant_override("v_separation", 8)
 	v.add_child(grid)
 	for i in range(1, MODES.size()): _tiles.append(_tile(grid, i))
-	_plain(v, "Track builder", func() -> void: build.emit(-1))
+	var pair := HBoxContainer.new()
+	pair.add_theme_constant_override("separation", 8)
+	v.add_child(pair)
+	_plain(pair, "Track builder", func() -> void: build.emit(-1))
+	_btns.driver = _plain(pair, "Your driver", func() -> void: turn_to("driver"))
 	_side_pages(v)
 	_back_to_it = _plain(v, "Back to the race", back)
 
@@ -265,7 +277,6 @@ func _ready() -> void:
 	_choice(v, "assist", ["No driving help", "Help braking", "Help braking and steering"])
 	_choice(v, "units", ["km/h", "mph"])
 	_choice(v, "wheel", ["Round-top wheel", "Flat-top wheel"])
-	_picker(v, "helmet", func() -> int: return KartView.HELMETS.size(), func() -> void: helmet.emit(opt.helmet))
 	var h := GridContainer.new()
 	h.columns = 2
 	h.add_theme_constant_override("h_separation", 8)
@@ -283,6 +294,7 @@ func _ready() -> void:
 		_btns[q[0]] = b
 	_first.options = _btns.engine
 	_back(v)
+	_driver_page(col)
 	_lock_page(col)
 
 	v = _page(col, "advanced")
@@ -403,6 +415,7 @@ func back() -> void:
 		"paused": carry_on.emit()
 		"":
 			if running: turn_to("paused")
+		"name", "number": turn_to("driver")
 		_: turn_to(_base)
 
 ## Open a page. The advanced settings ask for the passcode first.
@@ -411,11 +424,13 @@ func turn_to(name: String) -> void:
 	page = "lock" if name == "advanced" and not open else name
 	_first[""] = _tiles[opt.mode]
 	_back_to_it.visible = running
-	_typed = ""
+	shade.visible = not page in DRIVER_PAGES
+	_typed = me.name if page == "name" else ""
 	_show_typed("Enter the passcode")
+	_show_written()
 	for q: String in _pages:
 		_pages[q].visible = q == page
-	_title.text = {"setup": MODES[opt.mode][0], "paused": "Paused", "results": result, "review": "Lap review", "options": "Options", "lock": "Advanced settings", "advanced": "Advanced settings"}.get(page, "Kartracer")
+	_title.text = {"setup": MODES[opt.mode][0], "paused": "Paused", "results": result, "review": "Lap review", "options": "Options", "driver": "Your driver", "name": "Your name", "number": "Your number", "lock": "Advanced settings", "advanced": "Advanced settings"}.get(page, "Kartracer")
 	opened.emit(page)
 	_focus()
 
@@ -456,20 +471,104 @@ func _lock_page(col: Control) -> void:
 		p.custom_minimum_size = Vector2(22, 22)
 		h.add_child(p)
 		_dots.append(p)
-	for row: String in ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM<"]:
+	_first.lock = _keypad(v, ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM<"], type)
+	_back(v)
+
+## Rows of keys, "<" to delete and "_" for a space. Returns the first.
+func _keypad(v: Control, rows: Array, told: Callable) -> Button:
+	var first: Button
+	for row: String in rows:
 		var r := HBoxContainer.new()
 		r.alignment = BoxContainer.ALIGNMENT_CENTER
 		r.add_theme_constant_override("separation", 6)
 		v.add_child(r)
 		for c in row:
-			var b := _pick("Delete" if c == "<" else c)
+			var b := _pick({"<": "Delete", "_": "Space"}.get(c, c))
 			b.size_flags_horizontal = SIZE_SHRINK_CENTER
-			b.custom_minimum_size = Vector2(92 if c == "<" else 45, 52)
-			b.pressed.connect(func() -> void: type("" if c == "<" else c))
+			b.custom_minimum_size = Vector2(92 if c in "<_" else 45, 52)
+			b.pressed.connect(func() -> void: told.call({"<": "", "_": " "}.get(c, c)))
 			_paint(b, false)
 			r.add_child(b)
-			if c == "Q": _first.lock = b
+			if first == null: first = b
+	return first
+
+## Name, number and colours, with the kart itself in view beside the page.
+func _driver_page(col: Control) -> void:
+	var v := _page(col, "driver")
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	v.add_child(h)
+	_who = _plain(h, "", func() -> void: turn_to("name"))
+	_who.size_flags_stretch_ratio = 2.0
+	_no = _plain(h, "", func() -> void: turn_to("number"))
+	_first.driver = _who
+	for part: String in PART:
+		if part == "helmet":
+			_picker(v, "helmet", func() -> int: return KartView.HELMETS.size(), func() -> void: helmet.emit(opt.helmet))
+		var box := VBoxContainer.new()
+		box.add_theme_constant_override("separation", 2)
+		v.add_child(box)
+		var l := _label("", 20, Color(1, 1, 1, 0.8))
+		box.add_child(l)
+		var r := HBoxContainer.new()
+		r.add_theme_constant_override("separation", 6)
+		box.add_child(r)
+		_swatches[part] = [l, box, []]
+		for i: int in DriverCard.COLOURS[part].size():
+			var b := _pick("")
+			b.custom_minimum_size = Vector2(46, 46)
+			b.tooltip_text = DriverCard.COLOURS[part][i][0]
+			b.pressed.connect(func() -> void:
+				me.pick[part] = i
+				_dressed())
+			b.draw.connect(func() -> void:
+				if me.pick[part] != i: return
+				b.draw_circle(b.size / 2, 10, Color("#141518"), true, -1.0, true)
+				b.draw_circle(b.size / 2, 6.5, Color.WHITE, true, -1.0, true))
+			r.add_child(b)
+			_swatches[part][2].append(b)
 	_back(v)
+	for q: Array in [["name", ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM", "_<"]], ["number", ["123", "456", "789", "0<"]]]:
+		v = _page(col, q[0])
+		var l := _label("", 44, Color.WHITE, "700")
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(l)
+		_written[q[0]] = l
+		_first[q[0]] = _keypad(v, q[1], write)
+		var h2 := _back(v)
+		_paint(h2.get_child(0), false)
+		var done := _plain(h2, "Done", _wrote)
+		_paint(done, true)
+
+## One character of the name or the number, "" to take the last one back. Tapped letters come as capitals: only the
+## first of a word stays one.
+func write(c: String, as_typed := false) -> void:
+	if c == "":
+		_typed = _typed.left(-1)
+	elif page == "number":
+		if c.is_valid_int() and _typed.length() < 2 and _typed + c != "0": _typed += c
+	elif DriverCard.takes(c) and _typed.length() < DriverCard.LONGEST and not (c == " " and (_typed == "" or _typed.ends_with(" "))):
+		_typed += c if as_typed or _typed == "" or _typed.ends_with(" ") else c.to_lower()
+	_show_written()
+
+func _show_written() -> void:
+	if not _written.has(page): return
+	var l: Label = _written[page]
+	var empty := _typed == ""
+	l.text = (me.called() if page == "name" and me.name == "" else "No name" if page == "name" else str(me.number)) if empty else _typed + "_"
+	l.modulate.a = 0.4 if empty else 1.0
+
+## Done. A number left empty stays what it was; without a name you are "You".
+func _wrote() -> void:
+	if page == "name": me.name = DriverCard.tidy(_typed)
+	elif _typed: me.number = int(_typed)
+	_dressed()
+	turn_to("driver")
+
+func _dressed() -> void:
+	me.write()
+	refresh()
+	dressed.emit()
 
 ## One letter of the passcode, "" to take the last one back.
 func type(c: String) -> void:
@@ -504,6 +603,12 @@ func _input(e: InputEvent) -> void:
 		return
 	if e.keycode == KEY_ESCAPE:
 		back()
+	elif _written.has(page) and e.keycode in [KEY_ENTER, KEY_KP_ENTER]:
+		if not e.echo: _wrote()
+	elif _written.has(page) and e.keycode == KEY_BACKSPACE:
+		write("")
+	elif _written.has(page) and e.unicode >= 32 and not e.ctrl_pressed and not e.meta_pressed:
+		write(char(e.unicode), true)
 	elif page == "lock" and e.keycode == KEY_BACKSPACE:
 		type("")
 	elif page == "lock" and e.keycode >= KEY_A and e.keycode <= KEY_Z:
@@ -630,6 +735,7 @@ func show_push(pct: float) -> void:
 
 ## What was picked last time. The floor and the tyre data are for testing and start as they should be.
 func remember() -> void:
+	me.read()
 	var d := Keep.read_all("options")
 	for q: String in d:
 		if opt.has(q) and not q in ["floor", "tyres"]:
@@ -646,6 +752,20 @@ func refresh() -> void:
 	var race: bool = opt.mode <= DUEL
 	for q: Array in [["rivals", opt.mode == RACE], ["level", race and (opt.mode == DUEL or opt.rivals > 0)], ["laps", race], ["runs", opt.mode == DRIFT], ["ghost", opt.mode == ATTACK]]:
 		_rows[q[0]].visible = q[1]
+	_who.text = me.called()
+	_no.text = "Number %d" % me.number
+	for part: String in _swatches:
+		var w: Array = _swatches[part]
+		w[0].text = "%s: %s" % [PART[part], DriverCard.COLOURS[part][me.pick[part]][0].to_lower()]
+		w[1].visible = part != "helmet" or opt.helmet == 0       # the others come painted
+		for i: int in w[2].size():
+			var c: Color = DriverCard.COLOURS[part][i][1] if part != "helmet" or i else me.color("body")
+			for st in ["normal", "hover", "pressed"]:
+				var s := _style(c.lightened(0.15) if st == "hover" else c, 8, 0)
+				s.border_color = Color(1, 1, 1, 0.25)
+				s.set_border_width_all(1)
+				w[2][i].add_theme_stylebox_override(st, s)
+			w[2][i].queue_redraw()
 	_names.helmet.text = "Helmet: " + KartView.HELMETS[opt.helmet][0]
 	for k: String in _rows:
 		for i in _btns[k].size():
@@ -675,3 +795,4 @@ func _process(_d: float) -> void:
 	_panel.size = need
 	_panel.scale = Vector2(s, s)
 	_panel.position = Vector2(size.x * 0.5 - need.x * s / 2 if size.x < 900 or size.y > size.x or page == "review" else size.x * 0.06, (size.y - need.y * s) / 2)
+	if page in DRIVER_PAGES and size.y > size.x: _panel.position.y = size.y - need.y * s - 10      # the kart is above it
