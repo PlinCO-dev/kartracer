@@ -10,16 +10,18 @@ const SECONDARY := KartContactSolver.LAYER_SECONDARY_OBSTACLE
 const KART := KartContactSolver.LAYER_KART
 const LOW := KartContactSolver.LOW
 const HIGH := KartContactSolver.HIGH
+# The track is no longer safe when a barrier stands this far into a lane, or its row this far out of place.
+const INTO := 0.8
+const OUT := 3.5
+const MEND := 2.5                        # seconds it takes to put the course back
 const WORN := 80                         # barriers that may be marked, dented or shoved at once
 const TIDY := 300.0                      # seconds after the last touch until a barrier is put right
 # kg for each 2 m of wall: least, most, step, to begin with. Blow-moulded kart blocks are 12 to 25 kg,
 # the rest is ballast; beyond this a kart hardly shifts them.
 const WEIGHT := [5.0, 150.0, 5.0, 20.0]
 # How strongly a blow moves the row, in per cent: least, most, step, to begin with. It scales what the row takes
-# of a blow and how far it slides before its anchors come tight. The kart feels the same either way.
-const PUSH := [25.0, 300.0, 25.0, 200.0]
-const SLACK := 1.0                       # metres to the anchors at 100 %
-const STRETCH := 0.45                    # and from there to the end
+# of a blow. Nothing else holds the row back. The kart feels the same either way.
+const PUSH := [25.0, 1000.0, 25.0, 200.0]
 
 var track: TrackData
 var hall: Hall
@@ -32,6 +34,11 @@ var push: float = PUSH[3]
 var clock := 0.0
 var worn := {}                           # blocks that are not as new, the only ones that take up memory
 var _sweep := 0.0
+var _tick := 0
+var _every := 1
+var _lanes := {}                         # 4 m squares -> samples of the track in and around them, one a metre
+var _from := {}                          # block -> where it was when the course is put back
+var _mend := -1.0
 var _busy := {}                          # blocks whose looks are still changing
 var _tyres := {}                         # block -> tyres that lean on it
 var stacks: Array[RigidBody3D] = []
@@ -47,13 +54,16 @@ func build(t: TrackData, h: Hall) -> void:
 	hdpe.absorbent = false
 	rubber.friction = 0.65
 	rubber.bounce = 0.22
+	_map_lanes()
 	_floor()
 	_walls()
+	_solids()
 	_stacks()
 	_bollards()
 
 ## Put everything back where it stood, for a restart.
 func reset() -> void:
+	_let_go()
 	for w in walls:
 		_renew(w)
 	_busy.clear()
@@ -70,7 +80,7 @@ func _renew(w: BarrierBlock) -> void:
 		hall.mend(w.source, w.look)
 		w.look = null
 	for i in _tyres.get(w, []):
-		hall.shift_tyre(i, Vector3.ZERO)
+		hall.shift_tyre(i, Transform3D())
 	_tyres.erase(w)
 	_busy.erase(w)
 	worn.erase(w)
@@ -100,7 +110,7 @@ func tidy() -> void:
 			for b in group: _renew(b)
 
 func _can_renew(w: BarrierBlock, karts: Array, cam: Camera3D, old: bool) -> bool:
-	if not w.sleeping or clock - w.last < (TIDY if old else 10.0):
+	if not w.still() or clock - w.last < (TIDY if old else 10.0):
 		return false
 	var at := w.home.origin
 	if cam and cam.global_position.distance_to(at) < 45.0 and (cam.is_position_in_frustum(at) or cam.global_position.distance_to(at) < 5.0):
@@ -143,8 +153,6 @@ func set_push(pct: float) -> void:
 	push = clampf(pct, PUSH[0], PUSH[1])
 	for w in walls:
 		w.push = sqrt(push / 100.0)
-		w.limit = minf(SLACK * push / 100.0 + STRETCH, w.room)
-		w.give = maxf(w.limit - STRETCH, 0.05)
 
 func _side_point(s: float, side: float) -> Vector3:
 	var i := int(floor(s))
@@ -177,45 +185,32 @@ func _walls() -> void:
 			a.links.append([b, mine, its])
 			b.links.append([a, its, mine])
 			chain.join(a, b, at)
-	_room()
+			# Rows stop each other, but the ones next to it overlap.
+			a.add_collision_exception_with(b)
+			a.add_collision_exception_with(made[(q + 2) % n])
+	set_push(push)
 
-## Where a pillar, a marshal or another wall stands close behind, a barrier has less way to go.
-func _room() -> void:
-	var cells := {}
-	for w in walls:
-		var c := Vector2i(floori(w.home.origin.x / 3.0), floori(w.home.origin.z / 3.0))
-		if not cells.has(c): cells[c] = []
-		cells[c].append([w.home.origin, w.length / 2.0, 0.24, 0.5])   # it may be shoved this way too
+## What stands behind the barriers and does not give: pillars, marshals' stands and the railing, 2.4 m in from
+## the walls of the hall. Karts and barriers only get there in a big crash.
+func _solids() -> void:
+	var f := _static(KartContactSolver.LAYER_SOLID, rubber)
+	var post := BoxShape3D.new()
+	post.size = Vector3(0.5, 1.0, 0.5)
 	for p: Array in hall.info.get("columns", []):
-		var c := Vector2i(floori(p[0] / 3.0), floori(p[1] / 3.0))
-		if not cells.has(c): cells[c] = []
-		cells[c].append([Vector3(p[0], 0, p[1]), 0.25, 0.25])
-	# A marshal's stand: nobody wants a wall in the shins, however hard it is hit.
+		_shape(f, post, Transform3D(Basis(), Vector3(p[0], 0.5, p[1])))
+	var stand := BoxShape3D.new()
+	# A little more than is drawn, as a heavy row digs in.
+	stand.size = Vector3(1.36, 1.0, 1.36)
 	for q in FlagControl.sites(track, hall):
 		var i: int = q[0]
 		var o: float = (track.wall + FlagControl.OFF) * q[1]
-		var at := Vector3(track.x[i] - track.ty[i] * o, 0, track.y[i] + track.tx[i] * o)
-		var c := Vector2i(floori(at.x / 3.0), floori(at.z / 3.0))
-		if not cells.has(c): cells[c] = []
-		cells[c].append([at, 0.9, 0.9])
-	for w in walls:
-		var back := w.home.affine_inverse()
-		var c := Vector2i(floori(w.home.origin.x / 3.0), floori(w.home.origin.z / 3.0))
-		for i in range(-2, 3):
-			for j in range(-2, 3):
-				for o: Array in cells.get(c + Vector2i(i, j), []):
-					var d: Vector3 = back * (o[0] as Vector3)
-					if d.x > 0.3 and absf(d.z) < w.length / 2.0 + o[1]:
-						w.room = clampf((d.x - 0.24 - o[2]) * (o[3] if o.size() > 3 else 1.0), 0.15, w.room)
-		# And the railing, 2.4 m in from the walls of the hall.
-		var r: Array = hall.info.rect
-		var x := w.home.basis.x
-		var at := w.home.origin
-		for q: Array in [[x.x, at.x, r[0], r[2]], [x.z, at.z, r[1], r[3]]]:
-			if absf(q[0]) > 0.3:
-				var far: float = (q[2] + q[3] - 2.6 - q[1] if q[0] > 0.0 else q[1] - q[2] - 2.6) / absf(q[0])
-				w.room = clampf(far - 0.24, 0.15, w.room)
-	set_push(push)
+		_shape(f, stand, Transform3D(Basis(Vector3.UP, -track.heading(i)), Vector3(track.x[i] - track.ty[i] * o, 0.5, track.y[i] + track.tx[i] * o)))
+	var r: Array = hall.info.rect
+	for k in 4:
+		var s := BoxShape3D.new()
+		s.size = Vector3(2.4, 1.0, r[3]) if k < 2 else Vector3(r[2], 1.0, 2.4)
+		_shape(f, s, Transform3D(Basis(), [Vector3(r[0] + 1.2, 0.5, r[1] + r[3] / 2), Vector3(r[0] + r[2] - 1.2, 0.5, r[1] + r[3] / 2),
+				Vector3(r[0] + r[2] / 2, 0.5, r[1] + 1.2), Vector3(r[0] + r[2] / 2, 0.5, r[1] + r[3] - 1.2)][k]))
 
 func _wall(from: Array, side: float, s0: float, s1: float) -> BarrierBlock:
 	var a := _side_point(s0, side)
@@ -226,7 +221,7 @@ func _wall(from: Array, side: float, s0: float, s1: float) -> BarrierBlock:
 	body.length = (b - a).length()
 	body.source = from[2]
 	body.collision_layer = PRIMARY
-	body.collision_mask = KART
+	body.collision_mask = KART | PRIMARY | KartContactSolver.LAYER_SOLID
 	body.physics_material_override = hdpe
 	body.center_of_mass = Vector3(0, (LOW + HIGH) / 2, 0)
 	body.out = Vector2(out.x, out.z)
@@ -252,8 +247,79 @@ func _wall(from: Array, side: float, s0: float, s1: float) -> BarrierBlock:
 	walls.append(body)
 	return body
 
+## Where the track cannot be raced on any more: a sample of the lap, or -1.
+func unsafe() -> int:
+	if _mend >= 0.0:
+		return -1
+	for w: BarrierBlock in worn:
+		var gone := w.moved()
+		if gone < INTO:
+			continue
+		if gone > OUT:
+			return track.nearest(w.home.origin.x, w.home.origin.z)
+		for z: float in [-0.5, 0.0, 0.5]:
+			var p := w.global_transform * Vector3(0, 0, z * w.length)
+			for i: int in _lanes.get(Vector2i(floori(p.x / 4.0), floori(p.z / 4.0)), []):
+				if Vector2(p.x - track.x[i], p.z - track.y[i]).length() < track.wall + 0.24 - INTO:
+					return i
+	return -1
+
+func _map_lanes() -> void:
+	for i in range(0, track.n, maxi(1, int(1.0 / track.ds))):
+		var c := Vector2i(floori(track.x[i] / 4.0), floori(track.y[i] / 4.0))
+		for a in range(-1, 2):
+			for b in range(-1, 2):
+				var k := c + Vector2i(a, b)
+				if not _lanes.has(k): _lanes[k] = []
+				_lanes[k].append(i)
+
+## Puts the course back in front of everybody: the barriers slide home, out of contact while they do.
+func mend() -> void:
+	_mend = 0.0
+	_from.clear()
+	for w in walls:
+		if w.moved() > 0.002:
+			_from[w] = w.global_transform
+			w.collision_layer = 0
+			w.collision_mask = 0
+			w.freeze = true
+	chain.awake.clear()
+
+## True once everything is back.
+func mended(dt: float) -> bool:
+	if _mend < 0.0:
+		return true
+	_mend += dt
+	var t := smoothstep(0.0, 1.0, _mend / MEND)
+	for w: BarrierBlock in _from:
+		w.global_transform = (_from[w] as Transform3D).interpolate_with(w.home, t)
+		_busy[w] = true
+	if _mend < MEND:
+		return false
+	_let_go()
+	reset()
+	return true
+
+func _let_go() -> void:
+	for w: BarrierBlock in _from:
+		w.freeze = false
+		w.collision_layer = PRIMARY
+		w.collision_mask = KART | PRIMARY | KartContactSolver.LAYER_SOLID
+	_from.clear()
+	_mend = -1.0
+
 func _physics_process(dt: float) -> void:
-	chain.step(dt)
+	if chain.awake.is_empty():
+		_every = 1
+		return
+	# The engine does contacts at every tick; what the joints do to a long row is worked out less often.
+	_tick += 1
+	if _tick % _every: return
+	var karts := PackedVector2Array()
+	for k: Node3D in get_tree().get_nodes_in_group("kart"):
+		karts.append(Vector2(k.global_position.x, k.global_position.z))
+	chain.step(dt * _every, karts)
+	_every = 1 if chain.busy < 20 else 2 if chain.busy < 90 else 3
 
 ## Looks follow the bodies. Only barriers that have been touched cost anything.
 func _process(dt: float) -> void:
@@ -265,7 +331,7 @@ func _process(dt: float) -> void:
 	for w: BarrierBlock in _busy.keys():
 		w.fresh += dt
 		w.mark(dt)
-		if not w.sleeping: w.last = clock
+		if not w.still(): w.last = clock
 		if w.look == null:
 			if w.moved() < 0.002 and w.dents.is_empty() and w.wear == null:
 				if w.sleeping: _busy.erase(w)
@@ -282,7 +348,7 @@ func _process(dt: float) -> void:
 				_tyres[w] = hall.tyres_by(w.home.origin + w.home.basis.x * 0.45, w.length * 0.5 + 0.12)
 			w.changed = true
 		for i in _tyres[w]:
-			hall.shift_tyre(i, w.global_position - w.home.origin)
+			hall.shift_tyre(i, w.global_transform * w.home.affine_inverse())
 		var m: ShaderMaterial = w.look.material_override
 		if w.wear and w.wear.show(dt):
 			m.set_shader_parameter("wear_tex", w.wear.texture)
@@ -293,7 +359,7 @@ func _process(dt: float) -> void:
 			_show_dents(w, m)
 		var spring := 0.7 * exp(-w.fresh * 9.0) * cos(w.fresh * 38.0)
 		m.set_shader_parameter("dent_spring", spring if w.fresh < 0.6 else 0.0)
-		if w.sleeping and w.fresh > 0.7 and w._rubs.is_empty() and not (w.wear and w.wear.dirty):
+		if w.still() and w.fresh > 0.7 and w._rubs.is_empty() and not (w.wear and w.wear.dirty):
 			_busy.erase(w)
 
 ## From the body's axes to the mesh's: the long side is x there, the thickness z.

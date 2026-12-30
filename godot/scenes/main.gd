@@ -52,6 +52,9 @@ const SAVE := "user://feel3.json"
 const SAVE_WALLS := "user://barriers.json"
 const SAVE_PUSH := "user://barrier_push.json"
 var barrier_kg: float = BarrierWorld.WEIGHT[3]
+var _mending := false              # the course is being put back
+var _look_round := 0.0
+var _bad := 0
 var barrier_push: float = BarrierWorld.PUSH[3]
 
 func _ready() -> void:
@@ -436,7 +439,28 @@ func _grid() -> void:
 		n += 1
 	me.grid(slot)
 
+## A crash can fold the barriers across the track. Then the race is stopped, the course put back in front of
+## everybody, and they start again from about where they were.
+func _safe(dt: float) -> void:
+	if director.time_out:
+		if director.ready_to_mend:
+			_mending = true
+			director.line_up()
+			_cam_yaw = solver.yaw
+			world.mend()
+		return
+	_look_round += dt
+	if _look_round < 0.25: return
+	_look_round = 0.0
+	var at := world.unsafe()
+	_bad = _bad + 1 if at >= 0 else 0
+	if _bad > 1:
+		_bad = 0
+		director.call_time_out(at)
+
 func _reset() -> void:
+	_mending = false
+	_bad = 0
 	_grid()
 	world.reset()
 	hall.reset()
@@ -475,7 +499,7 @@ func _physics_process(_dt: float) -> void:
 	if Engine.get_physics_frames() % 4:
 		return
 	var h := 4.0 / KartPhysicsSolver.HZ
-	var go := _count <= 0.0
+	var go := _count <= 0.0 and not _mending
 	if demo or not started:
 		bot.drive(solver, track)
 		solver.steer = bot.steer
@@ -492,7 +516,14 @@ func _physics_process(_dt: float) -> void:
 			q.tick(h, best_of)
 			hall.skid(q.body.solver)
 	if started and not (demo and not playing):
-		if go: director.tick(h)
+		if go:
+			director.tick(h)
+			_safe(h)
+		elif _mending and world.mended(h):
+			# Everything is back in its place: count down and off again.
+			_mending = false
+			director.resume()
+			_count = 3.0
 		flags.tick(h, go)
 
 func _process(dt: float) -> void:
@@ -515,7 +546,7 @@ func _process(dt: float) -> void:
 			solver.brake = 1.0
 			solver.throttle = 0.0 if solver._kind == KartSpecs.ELECTRIC else input.throttle * 0.2
 		else:
-			hud.note = ""
+			hud.note = "Time out" if director.time_out else ""
 	for q in racers:
 		q.pose(dt, cam.position, _look() if q == me else 0.0)
 	flags.show_frame(dt if run else 0.0, cam.position)

@@ -17,6 +17,8 @@ const GHOST_LEAST := 3.0
 const BLOCKED := 4               # this many karts standing within BLOCK metres stop the race
 const BLOCK := 16.0
 const RED_LEAST := 4.0
+const PATIENCE := 8.0            # seconds until the course is put back although somebody still drives
+const SPACE := 5.0               # metres between karts when they line up after a time out
 const DAMAGE := 700.0            # N s into a wall that can break something
 const DAMAGED := 3               # such hits before a kart has to be looked at
 const SERVE := 3.0               # seconds to stand still when ordered off
@@ -50,6 +52,8 @@ var finished: Array[Racer] = []
 var won := 0.0                   # when the winner crossed the line
 var times := {}                  # Racer -> time at the finish
 var red := 0.0                   # seconds the race has been stopped, 0 when it is on
+var time_out := false            # stopped because the barriers are no longer where they belong
+var ready_to_mend := false       # and everybody has stopped
 var _pairs := {}                 # rear-end pairs already counted, with the time
 
 func watch(list: Array[Racer]) -> void:
@@ -73,6 +77,8 @@ func reset() -> void:
 	times.clear()
 	won = 0.0
 	red = 0.0
+	time_out = false
+	ready_to_mend = false
 	zones.clear()
 	log.clear()
 	_pairs.clear()
@@ -215,6 +221,10 @@ static func place_text(p: int) -> String:
 func _red(dt: float) -> void:
 	red += dt
 	var still := field.all(func(q: Racer) -> bool: return q.body.solver.speed() < 0.8)
+	if time_out:
+		# Nobody goes on until the course is back: whoever runs the race sees to that and calls resume().
+		ready_to_mend = red > RED_LEAST and still or red > PATIENCE
+		return
 	if red > RED_LEAST and still or red > 14.0:
 		red = 0.0
 		for q in field:
@@ -233,8 +243,55 @@ func stop_race(why: String) -> void:
 	zones.clear()
 	_say("Red flag: " + why)
 
+## The barriers have been shoved onto the track, or too far out of place. at: a sample of the lap.
+func call_time_out(at: int) -> void:
+	if time_out:
+		return
+	red = 0.0
+	stop_race("time out, barriers out of place at turn %d" % turn_at(at))
+	time_out = true
+	ready_to_mend = false
+	alert.emit("Time out", "Barriers out of place at turn %d. Stop safely" % turn_at(at), 0.0, field[0])
+
+## The course is as new. Everybody goes back on the racing line about where they were, in the same order, with
+## room between them, and starts again from standing.
+func line_up() -> void:
+	var list := field.duplicate()
+	list.sort_custom(func(a: Racer, b: Racer) -> bool: return a.at() > b.at())
+	# From the one with the most room in front.
+	var lap := list[0].track.length as float
+	var first := 0
+	var most := -1.0
+	for i in list.size():
+		var g := lap if list.size() == 1 else wrapf(list[i - 1].at() - list[i].at(), 0.0, lap)
+		if g > most:
+			most = g
+			first = i
+	var last := INF
+	for i in list.size():
+		var q: Racer = list[(first + i) % list.size()]
+		var at := q.at()
+		if last < INF:
+			at = last - maxf(wrapf(last - at, 0.0, lap), SPACE)
+		last = at
+		_solid(q)
+		var by := wrapf(q.at() - at, 0.0, lap)
+		q.respot(-by if by < lap - 1.0 else 0.0)
+		var n: Note = notes[q]
+		n.stopped = 0.0
+		n.sideways = 0.0
+		n.pile = 0.0
+		n.wrong = 0.0
+		if q.ai: q.ai.stop_now = false
+
+func resume() -> void:
+	red = 0.0
+	time_out = false
+	ready_to_mend = false
+	_say("Green: the course is back, the race is on again")
+
 func tick(dt: float) -> void:
-	clock += dt
+	if not time_out: clock += dt
 	if red > 0.0:
 		_red(dt)
 		for q in field: _line(q, notes[q])
@@ -306,10 +363,14 @@ func in_yellow(q: Racer) -> bool:
 	return false
 
 func _turn(q: Racer) -> int:
+	return turn_at(q.body.solver.track_i)
+
+func turn_at(i: int) -> int:
+	var tr := field[0].track
 	var best := 1
 	var bd := 1 << 30
-	for t in q.track.turns:
-		var d := absi(posmod(int(t.mid) - q.body.solver.track_i + q.track.n / 2, q.track.n) - q.track.n / 2)
+	for t in tr.turns:
+		var d := absi(posmod(int(t.mid) - i + tr.n / 2, tr.n) - tr.n / 2)
 		if d < bd:
 			bd = d
 			best = int(t.n)

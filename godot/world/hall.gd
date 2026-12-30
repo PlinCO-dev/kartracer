@@ -158,8 +158,8 @@ func tyres_by(at: Vector3, reach: float) -> PackedInt32Array:
 			l.append(i)
 	return l
 
-func shift_tyre(i: int, by: Vector3) -> void:
-	_tyre_mm.set_instance_transform(i, _tyre_at[i].translated(by))
+func shift_tyre(i: int, by: Transform3D) -> void:
+	_tyre_mm.set_instance_transform(i, by * _tyre_at[i])
 
 func barriers() -> void:
 	var lists: Array = [[], [], [], []]
