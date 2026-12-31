@@ -77,18 +77,34 @@ static func sheet() -> ArrayMesh:
 		return _sheet
 	var s := SurfaceTool.new()
 	s.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 4: s.set_custom_format(i, SurfaceTool.CUSTOM_RGBA_FLOAT)
 	var nx := 24
 	var ny := 16
 	for j in ny:
 		for i in nx:
 			for c: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(0, 1)]:
-				s.set_uv(Vector2((i + c.x) / nx, (j + c.y) / ny))
+				var uv := Vector2((i + c.x) / nx, (j + c.y) / ny)
+				s.set_uv(uv)
+				# Where it lies in its square of the net, and so how much the knots round it count.
+				var g := uv * Vector2(NX - 1, NY - 1)
+				var f := g - Vector2(mini(int(g.x), NX - 2), mini(int(g.y), NY - 2))
+				s.set_custom(0, _spline(f.x))
+				s.set_custom(1, _spline(f.y))
+				s.set_custom(2, _slope(f.x))
+				s.set_custom(3, _slope(f.y))
 				s.set_normal(Vector3.BACK)
 				s.set_tangent(Plane(1, 0, 0, 1))
 				s.add_vertex(Vector3(i + c.x, j + c.y, 0) * 0.04)
 	s.index()
 	_sheet = s.commit()
 	return _sheet
+
+## Catmull-Rom weights of four knots in a row, and how they change along the way.
+static func _spline(t: float) -> Color:
+	return Color(-t * t * t + 2.0 * t * t - t, 3.0 * t * t * t - 5.0 * t * t + 2.0, -3.0 * t * t * t + 4.0 * t * t + t, t * t * t - t * t) * 0.5
+
+static func _slope(t: float) -> Color:
+	return Color(-3.0 * t * t + 4.0 * t - 1.0, 9.0 * t * t - 10.0 * t, -9.0 * t * t + 8.0 * t + 1.0, 3.0 * t * t - 2.0 * t) * 0.5
 
 func set_kind(k: int) -> void:
 	kind = k
@@ -164,11 +180,22 @@ func advance(dt: float, fine := true) -> void:
 func draw() -> void:
 	global_transform = Transform3D(Basis(), stick.origin)
 	_pole.global_transform = stick
+	_mat.set_shader_parameter("net", _wide())
+
+## The net as seen from the hand, with one more knot all round where it goes on straight past the edge.
+## Done here to keep the shader simple.
+func _wide() -> PackedVector3Array:
 	var l := PackedVector3Array()
-	l.resize(COUNT)
-	for i in COUNT:
-		l[i] = p[i] - stick.origin
-	_mat.set_shader_parameter("net", l)
+	l.resize((NX + 2) * (NY + 2))
+	for j in range(-1, NY + 1):
+		var b := clampi(j, 0, NY - 1)
+		for i in range(-1, NX + 1):
+			var a := clampi(i, 0, NX - 1)
+			var k := p[b * NX + a] - stick.origin
+			if i != a: k += k - (p[b * NX + (1 if i < 0 else NX - 2)] - stick.origin)
+			if j != b: k += k - (p[(1 if j < 0 else NY - 2) * NX + a] - stick.origin)
+			l[(j + 1) * (NX + 2) + i + 1] = k
+	return l
 
 func _step(h: float, at: Transform3D) -> void:
 	var acc := PackedVector3Array()

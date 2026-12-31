@@ -22,6 +22,16 @@ html,body{margin:0;height:100%;background:#101114;color:#f2f2ee;overflow:hidden;
 <div id="load"><b>Kartracer</b><div id="bar"><i></i></div><span id="msg">Loading</span></div>
 <script src="graph.js"></script><script src="index.js"></script>
 <script>
+// The engine first builds each scene shader for everything it could ever meet: lightmaps, omni, spot and area lights, fog.
+// Those versions are never drawn here, yet 88 of them kept a new visitor waiting for over half a minute. They are the ones
+// with exactly this beginning. Give them the beginning of the versions that are drawn, which leaves out what the game does
+// not have, so that the browser has the drawn one ready at the same time. Take this out if the game ever gets such lights.
+{
+const gl = window.WebGL2RenderingContext && WebGL2RenderingContext.prototype, put = gl && gl.shaderSource, off = (l) => l.split(' ').map((n) => '#define DISABLE_' + n + '\n').join(''), top = '#version 300 es\n';
+const every = top + off('REFLECTION_PROBE') + '#define USE_RADIANCE_MAP\n#define BASE_PASS\n#define APPLY_TONEMAPPING\n';
+const seen = top + off('LIGHTMAP LIGHT_OMNI LIGHT_SPOT LIGHT_AREA REFLECTION_PROBE FOG') + every.slice(every.indexOf('#define USE_RAD')), depth = top + off('LIGHTMAP LIGHT_DIRECTIONAL LIGHT_OMNI LIGHT_SPOT LIGHT_AREA FOG');
+if (gl) gl.shaderSource = function (shader, text) { return put.call(this, shader, text.startsWith(every) ? (text.slice(0, 1500).includes('#define MODE_RENDER_DEPTH') ? depth : seen) + text.slice(every.length) : text); };
+}
 // The feel dials, kept in this browser. Written at once, so the last change always survives a reload.
 // Full screen and motion sensors. Browsers only allow either from inside a tap or a key press, so both wait for one.
 {
@@ -74,7 +84,7 @@ const phone = matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoint
 const ready = () => { if (!phone || window.KartScreen.full()) return hide(); window.KartScreen.arm(); box.classList.add('go'); msg.textContent = 'Tap to play'; box.addEventListener('click', () => setTimeout(hide, 700), { once: true }); };
 // A phone that cannot be turned by the page, or by its owner, still gets to play upright.
 turn.addEventListener('click', () => { window.KartScreen.full() || !window.KartScreen.able ? turn.classList.add('skip') : window.KartScreen.toggle(); });
-let got = 0; const seen = (n) => { got += n; const p = Math.min(1, got / total); bar.style.width = p * 100 + '%'; msg.textContent = p < 1 ? 'Loading ' + Math.round(p * 100) + '%' + (phone && window.KartScreen.able && !window.KartScreen.full() ? '. Tap for full screen' : '') : 'Getting the graphics ready. The first start can take a minute.'; };
+let got = 0; const seen = (n) => { got += n; const p = Math.min(1, got / total); bar.style.width = p * 100 + '%'; msg.textContent = p < 1 ? 'Loading ' + Math.round(p * 100) + '%' + (phone && window.KartScreen.able && !window.KartScreen.full() ? '. Tap for full screen' : '') : 'Getting the graphics ready. This takes a little longer the first time.'; };
 // One part. If the connection drops, ask again and skip what has already been handed on.
 const part = async (u, give) => { let sent = 0; for (let n = 0; ; n++) { try { const r = await real(u); if (!r.ok) throw new Error(u + ' ' + r.status); const s = r.body.getReader(); let at = 0; for (;;) { const { done, value } = await s.read(); if (done) return; const skip = Math.min(value.length, Math.max(0, sent - at)); at += value.length; if (skip < value.length) { sent = at; give(value.subarray(skip)); n = 0; } } } catch (e) { if (n >= 6) throw e; await new Promise((k) => setTimeout(k, 500 * 2 ** n)); } } };
 const join = (list, type) => new Response(new ReadableStream({ async start(c) { try { for (const u of list) await part(u, (v) => { seen(v.length); c.enqueue(v); }); c.close(); } catch (e) { c.error(e); } } }), { headers: { 'Content-Type': type } });
