@@ -219,6 +219,8 @@ func _open(t: TrackData) -> void:
 	var own := hall.environment()
 	env_node.environment = own if own else baked_env
 	sun.light_energy = hall.sun_energy()
+	cam.far = hall.far()
+	audio.open_air = track.out
 	me = _racer(0)
 	solver = me.body.solver
 	view = me.view

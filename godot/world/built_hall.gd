@@ -34,10 +34,10 @@ func _row() -> Array:
 		var at := PackedVector2Array()
 		var far := PackedFloat64Array([0.0])
 		for i in track.n + 1:
-			var p := _at(i % track.n, (track.wall + 0.24) * side, 0.0)
+			var p := _at(i % track.n, (track.edge(i % track.n, side) + 0.24) * side, 0.0)
 			at.append(Vector2(p.x, p.z))
 			if i: far.append(far[i - 1] + at[i].distance_to(at[i - 1]))
-		var n := maxi(8, roundi(far[-1] / BLOCK))
+		var n := maxi(8, roundi(far[-1] / _length()))
 		var l := far[-1] / n
 		var spot := func(s: float) -> Vector2:
 			var i := clampi(far.bsearch(s) - 1, 0, track.n - 1)
@@ -46,8 +46,17 @@ func _row() -> Array:
 			var a: Vector2 = spot.call(q * l)
 			var b: Vector2 = spot.call((q + 1) * l)
 			var m := (a + b) / 2.0
-			out.append([m.x, m.y, (b - a).angle(), l, [0, 1, 0, 2][q % 4] if q < n - n % 2 else 0])
+			out.append([m.x, m.y, (b - a).angle(), l, _colour(q, n), side, clampi(far.bsearch((q + 0.5) * l) - 1, 0, track.n - 1)])
 	return out
+
+func _length() -> float:
+	return BLOCK
+
+func _colour(q: int, n: int) -> int:
+	return [0, 1, 0, 2][q % 4] if q < n - n % 2 else 0
+
+func blocks() -> Array:
+	return info.blocks.map(func(b: Array) -> Array: return [Vector3(b[0], 0, b[1]), b[3], b, [b[5], b[6]]])
 
 ## Pillars every 12 m or so, wherever there is no track.
 func _columns(b: Rect2) -> Array:

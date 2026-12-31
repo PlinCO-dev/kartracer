@@ -32,5 +32,5 @@ void fragment() {
 	vec3 v = normalize(wp - CAMERA_POSITION_WORLD);
 	vec3 r = reflect(v, n);
 	float fr = 0.04 + 0.5 * pow(1.0 - clamp(-dot(v, n), 0.0, 1.0), 4.0);
-	ALBEDO = a * l * mix(0.52, 1.0, up) * low + gloss * (1.0 - 0.45 * max(worn.x, worn.y)) * fr * (11.0 * led_seen(wp, r, 0.09) + 0.05);
+	ALBEDO = a * (l * mix(0.52, 1.0, up) + sun_light * max(dot(n, sun_dir), 0.0)) * low + gloss * (1.0 - 0.45 * max(worn.x, worn.y)) * fr * (11.0 * led_seen(wp, r, 0.09) + 0.05);
 }

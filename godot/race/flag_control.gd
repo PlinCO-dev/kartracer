@@ -47,7 +47,7 @@ func place(t: TrackData, hall: Hall, draw := true) -> void:
 		p.man = Marshal.make()
 		add_child(p.man)
 		var i: int = s[0]
-		var o: float = (t.wall + OFF) * s[1]
+		var o: float = (t.edge(s[0], s[1]) + OFF) * s[1]
 		p.man.position = Vector3(t.x[i] - t.ty[i] * o, Marshal.LIFT, t.y[i] + t.tx[i] * o)
 		# Facing the karts as they come.
 		var j := posmod(i - int(15.0 / t.ds), t.n)
@@ -64,12 +64,13 @@ static func sites(t: TrackData, hall: Hall) -> Array:
 	var inf: Dictionary = hall.info
 	var r: Array = inf.rect
 	var ok := func(i: int, side: float) -> float:
-		var o := (t.wall + OFF) * side
+		var o := (t.edge(i, side) + OFF) * side
 		var p := Vector2(t.x[i] - t.ty[i] * o, t.y[i] + t.tx[i] * o)
 		if p.x < r[0] + 0.9 or p.y < r[1] + 0.9 or p.x > r[0] + r[2] - 0.9 or p.y > r[1] + r[3] - 0.9:
 			return -1.0
 		for q in range(0, t.n, 2):
-			if Vector2(t.x[q], t.y[q]).distance_to(p) < t.wall + OFF - 0.12:
+			var way := p - Vector2(t.x[q], t.y[q])
+			if way.length() < t.wall + 10.0 and way.length() < t.edge(q, way.y * t.tx[q] - way.x * t.ty[q]) + OFF - (0.5 if t.out else 0.12):
 				return -1.0
 		for c in inf.columns:
 			if p.distance_to(Vector2(c[0], c[1])) < 0.95: return -1.0
@@ -94,7 +95,7 @@ static func sites(t: TrackData, hall: Hall) -> Array:
 		return at
 	var out := [best.call(int(1.0 / t.ds), int(9.0 / t.ds))]
 	if out[0].is_empty(): out.clear()
-	var count := roundi(t.length / GAP)
+	var count := roundi(t.length / (GAP if not t.out else GAP * 1.6))
 	for q in range(1, count):
 		var mid := t.length * q / count
 		var s: Array = best.call(int((mid - GAP * 0.27) / t.ds), int((mid + GAP * 0.27) / t.ds))

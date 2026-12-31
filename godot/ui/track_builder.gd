@@ -136,10 +136,13 @@ func _build_main(v: VBoxContainer) -> void:
 	_button(h, "surprise", "Surprise me", func() -> void:
 		_change()
 		var name: String = d.name
-		d = TrackMaker.surprise()
+		d = TrackMaker.surprise(d.env == "out")
 		d.name = name
 		_changed()
 		fit())
+	h = _row(all)
+	_button(h, "in", "Indoor", _place.bind("in"))
+	_button(h, "out", "Outdoor", _place.bind("out"))
 	# One corner, or one thing on the track.
 	var one := _sheet(v, "one")
 	one.add_child(menu._slider(true, [4.0, 30.0, 0.5], _radius, func(to: float) -> void: _slide(func() -> void: d.pts[corner][2] = to)))
@@ -342,6 +345,13 @@ func _mirror() -> void:
 	_changed()
 	fit()
 
+## In a hall, or out on the grass.
+func _place(env: String) -> void:
+	if d.env == env: return
+	_change()
+	d.env = env
+	_changed()
+
 func _next(by: int) -> void:
 	if tool == Tool.CORNERS:
 		corner = posmod(corner + by, d.pts.size()) if corner >= 0 else 0 if by > 0 else d.pts.size() - 1
@@ -452,6 +462,7 @@ func _show() -> void:
 	_btns.name.text = d.name
 	for i in _tools.size(): menu._paint(_tools[i], i == tool)
 	menu._paint(_btns.line, show_line)
+	for k: String in ["in", "out"]: menu._paint(_btns[k], d.env == k)
 	var one := corner >= 0 or prop >= 0
 	_pages.all.visible = not one and tool == Tool.CORNERS
 	_pages.one.visible = one
@@ -675,7 +686,7 @@ func _plus(i: int) -> Vector2:
 func _paint_canvas() -> void:
 	var c := _canvas
 	var big := 1.8 if size.y > size.x else 1.0
-	c.draw_rect(Rect2(Vector2.ZERO, c.size), Color("#15171b"))
+	c.draw_rect(Rect2(Vector2.ZERO, c.size), Color("#1c2a17") if d.env == "out" else Color("#15171b"))
 	var a := to_track(Vector2.ZERO)
 	var b := to_track(c.size)
 	var step := 5.0 if zoom > 5.0 else 10.0 if zoom > 2.5 else 20.0
@@ -685,7 +696,7 @@ func _paint_canvas() -> void:
 	if t == null: return
 	var mid := PackedVector2Array()
 	for i in t.n + 1: mid.append(to_canvas(Vector2(t.x[i % t.n], t.y[i % t.n])))
-	c.draw_polyline(mid, Color("#d9b814"), (t.half * 2.0 + 0.9) * zoom, true)
+	c.draw_polyline(mid, Color("#e8e8e4") if d.env == "out" else Color("#d9b814"), (t.half * 2.0 + 0.9) * zoom, true)
 	c.draw_polyline(mid, Color("#5b5e63"), t.half * 2.0 * zoom, true)
 	for p: Dictionary in t.problems:
 		if p.type == "overlap":

@@ -18,6 +18,8 @@ const SLIDE := 0.42              # and by a full slide
 const FAINT := 0.024             # less than this is laid now and then instead of every time
 const FULL := 235.0              # as dark as it gets, of 255
 
+var px := PX                     # a long track gets bigger ones, so its layers fit
+var tile := TILE
 var tiles := {}                  # Vector2i -> its pixels, those with marks
 var _layer := {}                 # Vector2i -> its layer, all there is room for
 var _tex: Texture2DArray
@@ -33,10 +35,14 @@ func setup(t: TrackData) -> void:
 	_at = t.box.position - Vector2(2, 2)
 	var most := Vector2i.ZERO
 	var side := t.half + 0.8
+	px = PX
+	var all_of := t.length * (t.half + 1.0) * 2.0
+	while all_of * 1.75 > 250.0 * pow((SIZE - 2 * EDGE) * px, 2.0): px += 0.005
+	tile = (SIZE - 2 * EDGE) * px
 	for i in t.n:
 		for s in 5:
 			var o := lerpf(-side, side, s / 4.0)
-			var c := Vector2i(((Vector2(t.x[i] - t.ty[i] * o, t.y[i] + t.tx[i] * o) - _at) / TILE).floor())
+			var c := Vector2i(((Vector2(t.x[i] - t.ty[i] * o, t.y[i] + t.tx[i] * o) - _at) / tile).floor())
 			if not _layer.has(c) and c.x >= 0 and c.y >= 0 and _layer.size() < 255:
 				_layer[c] = _layer.size()
 				most = most.max(c)
@@ -54,7 +60,7 @@ func setup(t: TrackData) -> void:
 func dress(m: ShaderMaterial) -> void:
 	m.set_shader_parameter("rubber_tex", _tex)
 	m.set_shader_parameter("rubber_map", _map)
-	m.set_shader_parameter("rubber_grid", Vector4(_at.x, _at.y, TILE, float(EDGE) / SIZE))
+	m.set_shader_parameter("rubber_grid", Vector4(_at.x, _at.y, tile, float(EDGE) / SIZE))
 
 func _none() -> PackedByteArray:
 	var b := PackedByteArray()
@@ -78,7 +84,7 @@ func clear() -> void:
 
 ## How dark the floor is at a place, 0 to 1.
 func at(x: float, z: float) -> float:
-	var q := (Vector2(x, z) - _at) / TILE
+	var q := (Vector2(x, z) - _at) / tile
 	var c := Vector2i(q.floor())
 	if not tiles.has(c):
 		return 0.0
@@ -108,7 +114,7 @@ func lay(k: KartPhysicsSolver) -> void:
 			continue
 		_last[k][i] = now
 		# Off the ground or on a painted curb there is nothing to leave, and a kart that was put somewhere did not slide there.
-		if way > 3.0 or k.load[i] < 40.0 or k.surface[i] == SurfaceAudioProfile.KERB:
+		if way > 3.0 or k.load[i] < 40.0 or k.surface[i] in [SurfaceAudioProfile.KERB, SurfaceAudioProfile.GRASS]:
 			continue
 		var much := left(k.slip[i], k.load[i])
 		if much < FAINT:
@@ -126,8 +132,8 @@ func lay(k: KartPhysicsSolver) -> void:
 
 ## One tyre's path from a to b.
 func streak(a: Vector2, b: Vector2, half: float, much: float, grain: PackedFloat32Array) -> void:
-	var lo := ((a.min(b) - _at) / TILE - Vector2.ONE * ((half + PX * (EDGE + 1)) / TILE)).floor()
-	var hi := ((a.max(b) - _at) / TILE + Vector2.ONE * ((half + PX * (EDGE + 1)) / TILE)).floor()
+	var lo := ((a.min(b) - _at) / tile - Vector2.ONE * ((half + px * (EDGE + 1)) / tile)).floor()
+	var hi := ((a.max(b) - _at) / tile + Vector2.ONE * ((half + px * (EDGE + 1)) / tile)).floor()
 	for ty in range(int(lo.y), int(hi.y) + 1):
 		for tx in range(int(lo.x), int(hi.x) + 1):
 			var c := Vector2i(tx, ty)
@@ -135,9 +141,9 @@ func streak(a: Vector2, b: Vector2, half: float, much: float, grain: PackedFloat
 				_streak_in(c, a, b, half, much, grain)
 
 func _streak_in(c: Vector2i, a: Vector2, b: Vector2, half: float, much: float, grain: PackedFloat32Array) -> void:
-	var o := _at + Vector2(c) * TILE
-	var p := (a - o) / PX + Vector2(EDGE, EDGE)
-	var q := (b - o) / PX + Vector2(EDGE, EDGE)
+	var o := _at + Vector2(c) * tile
+	var p := (a - o) / px + Vector2(EDGE, EDGE)
+	var q := (b - o) / px + Vector2(EDGE, EDGE)
 	# Along the longer axis, so that one stretch joins the next without a gap or an overlap.
 	var flat := absf(q.x - p.x) >= absf(q.y - p.y)
 	if not flat:
@@ -152,8 +158,8 @@ func _streak_in(c: Vector2i, a: Vector2, b: Vector2, half: float, much: float, g
 	if u0 >= u1:
 		return
 	var slope := (q.y - p.y) / (q.x - p.x)
-	var wide := half / PX * sqrt(1.0 + slope * slope)
-	var px := PackedByteArray()
+	var wide := half / px * sqrt(1.0 + slope * slope)
+	var dots := PackedByteArray()
 	var step_u := 1 if flat else SIZE
 	var step_v := SIZE if flat else 1
 	for u in range(u0, u1):
@@ -162,17 +168,17 @@ func _streak_in(c: Vector2i, a: Vector2, b: Vector2, half: float, much: float, g
 		var v1 := mini(SIZE - 1, floori(mid + wide + 0.5))
 		if v0 > v1:
 			continue
-		if px.is_empty():
-			px = tiles[c] if tiles.has(c) else _none()
+		if dots.is_empty():
+			dots = tiles[c] if tiles.has(c) else _none()
 			tiles.erase(c)       # ours alone while it is written, or the engine would copy it
 		for v in range(v0, v1 + 1):
 			var e := v - mid
 			var cover := minf(1.0, wide + 0.5 - absf(e))
 			var i := u * step_u + v * step_v
-			var had := px[i]
-			px[i] = mini(255, had + int(much * cover * grain[clampi(int((e / wide + 1.0) * 4.5), 0, 8)] * maxf(0.0, FULL - had) + randf()* 0.999))
-	if not px.is_empty():
-		tiles[c] = px
+			var had := dots[i]
+			dots[i] = mini(255, had + int(much * cover * grain[clampi(int((e / wide + 1.0) * 4.5), 0, 8)] * maxf(0.0, FULL - had) + randf()* 0.999))
+	if not dots.is_empty():
+		tiles[c] = dots
 		if not _dirty.has(c):
 			_dirty[c] = SEND
 

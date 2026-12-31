@@ -5,7 +5,7 @@ extends SceneTree
 ##   godot --headless --path . -s tools/perfect_lap.gd -- join                        # all of them into assets/perfect.json
 ## Starts from the racing line of the track file, then tries small changes of speed and line at points round the
 ## lap and keeps what is quicker. Best run several at once; each takes the seconds given, 120 if none.
-const KNOTS := 26
+var KNOTS := 26                  # more on a long lap
 var tr: TrackData
 var kart: KartPhysicsSolver
 var kind := 0
@@ -35,7 +35,7 @@ func lap(p: PackedFloat64Array) -> LapTape:
 	k.hit = 0.0
 	var prev := s
 	var line := -1
-	for j in 240 * 120:
+	for j in 240 * 330:
 		if j % 4 == 0:
 			var i := k.track_i
 			var sp := maxf(k.u, 0.5)
@@ -54,6 +54,8 @@ func lap(p: PackedFloat64Array) -> LapTape:
 			if line >= 0: out.add(k, (j - line) / 240.0)
 		k.step()
 		if k.hit > 0.2: return out
+		# Outdoors the lap has to stay on the road and its curbs.
+		if tr.out and line >= 0 and SurfaceAudioProfile.GRASS in k.surface: return out
 		if prev > n * 0.8 and k.track_i < n * 0.2:
 			if line >= 0:
 				# A lap that ends slower or wider than it began could not be driven twice.
@@ -89,7 +91,8 @@ func _init() -> void:
 	tr = TrackStore.open(int(u[0]))
 	kind = int(u[1])
 	TrackLine.fit(tr, kind)
-	tr.set_floor(int(u[2]))
+	tr.set_floor(1 if tr.out else int(u[2]))
+	KNOTS = maxi(26, roundi(tr.length / 24.0))
 	kart = KartPhysicsSolver.new()
 	kart.setup(KartSpecs.all()[kind], tr)
 	kart.set_feel(KartSpecs.TIERS.average.steering, KartSpecs.TIERS.average.grip)

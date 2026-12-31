@@ -18,11 +18,15 @@ var rubber := TyreRubber.new()
 
 ## The hall a track belongs in.
 static func of(t: TrackData) -> Hall:
-	return BuiltHall.new() if t.made else IndoorHall.new() if t.id == "indoor350" else Hall.new()
+	return OutdoorHall.new() if t.out else BuiltHall.new() if t.made else IndoorHall.new() if t.id == "indoor350" else Hall.new()
 
 ## Surroundings for the karts' own lighting. Null: the baked hall's.
 func environment() -> Environment:
 	return null
+
+## How far there is anything to see, m.
+func far() -> float:
+	return 160.0
 
 func sun_energy() -> float:
 	return 1.5
@@ -138,7 +142,7 @@ func loosen(b: Variant) -> MeshInstance3D:
 	var d: Array = _drawn[b]
 	d[0].set_instance_transform(d[1], Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), (d[2] as Transform3D).origin))
 	var m := MeshInstance3D.new()
-	m.mesh = block_mesh(true)
+	m.mesh = unit(true)
 	m.material_override = d[3].duplicate()
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(m)
@@ -172,12 +176,12 @@ func barriers() -> void:
 			k = 3
 		_drawn[b] = [k, lists[k].size(), Transform3D(bs, Vector3(b[0], 0, b[1])), null]
 		lists[k].append(_drawn[b][2])
-	var unit := block_mesh()
+	var one := unit()
 	var mms := []
 	for k in 4:
 		var a: Array[Transform3D] = []
 		a.assign(lists[k])
-		mms.append(_many(unit, block_mat(k), a))
+		mms.append(_many(one, block_mat(k), a))
 	for b in _drawn:
 		var k: int = _drawn[b][0]
 		_drawn[b][0] = mms[k]
@@ -192,6 +196,10 @@ func barriers() -> void:
 	for q in info.big:
 		bt.append(Transform3D(Basis(Vector3.UP, q[2]), Vector3(q[0], 0.24, q[1])))
 	_many(_tyre([Vector2(0.36, -0.20), Vector2(0.62, -0.24), Vector2(0.76, -0.20), Vector2(0.80, 0.0), Vector2(0.76, 0.20), Vector2(0.62, 0.24), Vector2(0.36, 0.20), Vector2(0.33, 0.0), Vector2(0.36, -0.20)], 36, 0.045), solid(Color("#19191b"), null, 0.2), bt)
+
+## What a barrier is drawn with, a metre long.
+func unit(fine := false) -> ArrayMesh:
+	return block_mesh(fine)
 
 static var _block := {}
 var _block_mats := {}
@@ -551,7 +559,7 @@ func _start() -> void:
 	g.add_child(up)
 	roof.visibility_changed.connect(func() -> void: up.visible = roof.visible)
 	var steel := solid(Color("#a9adb2"), null, 0.5)
-	var z := track.half + 0.75
+	var z := _gate()
 	for s in [-1.0, 1.0]:
 		_box(Vector3(0.2, 4.1, 0.2), steel, Vector3(0, 2.05, s * z), up)
 	_box(Vector3(0.24, 1.0, z * 2), solid(Color("#141518"), null, 0.3, 0.0), Vector3(0, 3.6, 0), up)
@@ -566,6 +574,10 @@ func _start() -> void:
 		l.position = Vector3(s * 0.13, 3.6, 0)
 		l.rotation.y = s * PI / 2
 		up.add_child(l)
+
+## From the middle of the road to the posts over the start line.
+func _gate() -> float:
+	return track.half + 0.75
 
 func _racing_line() -> void:
 	var m := StandardMaterial3D.new()

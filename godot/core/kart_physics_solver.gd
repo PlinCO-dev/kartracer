@@ -397,6 +397,8 @@ func _column() -> void:
 			amp = 21.0
 		elif surface[i] == 3:
 			amp = 0.9
+		elif surface[i] == 4:
+			amp = 5.0
 		var sg := -1.0 if i == FL else 1.0
 		kick += sg * amp * minf(load[i] / 400.0, 1.6) * clampf(absf(u) / 5.0, 0.0, 1.0) * (0.55 * sin(_way * 11.4 + i * 2.1) + 0.35 * sin(_way * 17.3 + i) + 0.5 * sin(_way * TAU / 0.14))
 	kick += _jolt
@@ -512,6 +514,8 @@ func step() -> void:
 			# A contact patch is some 15 cm long, so grip changes over that length, not at once.
 			grip[i] += (track.grip_at(cx, cy) - grip[i]) * 0.3
 			surface[i] = track.surface_at(cx, cy)
+		# Grass is soft: it holds a kart back, the more the faster it goes.
+		var crr := _crr if surface[i] != 4 else _crr + 0.11 + 0.014 * absf(u)
 		# Rear tyres share one axle. Their soft sidewalls wind up and take part of the difference in
 		# path length before the tread has to slide.
 		var vx := u - r * _y[i] * (1.0 if i < 2 else _bind)
@@ -522,7 +526,7 @@ func step() -> void:
 			var vl := vx * ca + vy * sa
 			var vt := -vx * sa + vy * ca
 			_tyre(i, load[i], vl, vt, vl)
-			var rf := -_crr * load[i] * clampf(vl * 2.0, -1.0, 1.0)
+			var rf := -crr * load[i] * clampf(vl * 2.0, -1.0, 1.0)
 			fx[i] = rf * ca - _tfy * sa
 			fy[i] = rf * sa + _tfy * ca
 			align -= _tfy * (0.044 + 0.02 * maxf(0.0, 1.0 - slip[i]))   # caster trail plus pneumatic trail
@@ -533,7 +537,7 @@ func step() -> void:
 			rear_x += _tfx
 			rear_k += _slope
 			_k[i] = _slope
-			fx[i] = _tfx - _crr * load[i] * clampf(vx * 2.0, -1.0, 1.0)
+			fx[i] = _tfx - crr * load[i] * clampf(vx * 2.0, -1.0, 1.0)
 			fy[i] = _tfy
 			wheel_w[i] = axle_w
 			spin[i] = fposmod(spin[i] + axle_w * H, TAU)
@@ -694,7 +698,7 @@ func _barriers() -> void:
 		var wy := py + ry
 		var i := track.follow(wx, wy, track_i)
 		var n := track.offset(wx, wy, i)
-		var pen := absf(n) - track.wall
+		var pen := absf(n) - track.edge(i, n)
 		if pen <= 0.0:
 			continue
 		var sg := -signf(n)

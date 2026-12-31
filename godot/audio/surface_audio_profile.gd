@@ -6,6 +6,7 @@ const CONCRETE := 0
 const ASPHALT := 1
 const KERB := 2
 const DUST := 3
+const GRASS := 4
 
 @export var title := ""
 # Layer 1, rolling texture
@@ -46,4 +47,6 @@ static func table() -> Array[SurfaceAudioProfile]:
 			"scrub_gain": 0.07, "scrub_freq": 1500.0, "squeal_from": 0.25, "squeal_full": 0.45, "squeal_gain": 0.08, "squeal_freq": 1050.0, "squeal_q": 6.0, "ridge": 0.14, "echo": 0.32}),
 		make({"title": "Dusty floor", "roll_gain": 0.02, "roll_freq": 3000.0, "roll_q": 0.5, "rumble": 0.06,
 			"scrub_gain": 0.07, "scrub_freq": 3800.0, "squeal_from": 0.35, "squeal_full": 0.70, "squeal_gain": 0.02, "squeal_freq": 1000.0, "squeal_q": 3.0, "crackle": 0.22, "echo": 0.26}),
+		make({"title": "Grass", "roll_gain": 0.03, "roll_freq": 520.0, "roll_q": 0.4, "rumble": 0.16,
+			"scrub_gain": 0.06, "scrub_freq": 900.0, "squeal_from": 0.9, "squeal_full": 1.6, "squeal_gain": 0.0, "squeal_freq": 800.0, "squeal_q": 3.0, "crackle": 0.10, "echo": 0.2}),
 	]
