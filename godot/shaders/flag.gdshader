@@ -5,7 +5,7 @@ render_mode cull_disabled;
 // UV: x from the stick to the free edge, y from the top down.
 const int NX = 10;
 const int NY = 7;
-uniform vec3 net[70];
+uniform vec3 net[108];          // NX by NY, and one more all round where it goes on straight past the edge
 uniform int kind = 0;           // MarshalFlags: 1 green 2 yellow 3 red 4 passing 5 black 6 mechanical 7 white 8 chequered
 uniform float aspect = 1.333;
 // Taken from the reference picture.
@@ -18,31 +18,15 @@ uniform vec3 orange_c : source_color = vec3(0.99, 0.43, 0.01);
 uniform vec3 white_c : source_color = vec3(0.95, 0.95, 0.95);
 uniform sampler2D weave : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 
-vec4 spline(float t) {
-	return 0.5 * vec4(-t * t * t + 2.0 * t * t - t, 3.0 * t * t * t - 5.0 * t * t + 2.0, -3.0 * t * t * t + 4.0 * t * t + t, t * t * t - t * t);
-}
-vec4 slope(float t) {
-	return 0.5 * vec4(-3.0 * t * t + 4.0 * t - 1.0, 9.0 * t * t - 10.0 * t, -9.0 * t * t + 8.0 * t + 1.0, 3.0 * t * t - 2.0 * t);
-}
-vec3 knot(int i, int j) {
-	// Past an edge the net goes on straight.
-	int a = clamp(i, 0, NX - 1);
-	int b = clamp(j, 0, NY - 1);
-	vec3 p = net[b * NX + a];
-	if (i != a) p += p - net[b * NX + (i < 0 ? 1 : NX - 2)];
-	if (j != b) p += p - net[(j < 0 ? 1 : NY - 2) * NX + a];
-	return p;
-}
-
 void vertex() {
 	vec2 g = UV * vec2(float(NX - 1), float(NY - 1));
 	ivec2 c = min(ivec2(g), ivec2(NX - 2, NY - 2));
-	vec2 f = g - vec2(c);
-	vec4 wx = spline(f.x), wy = spline(f.y), sx = slope(f.x), sy = slope(f.y);
+	// How much each knot counts comes with the mesh: worked out here, a browser needs a second to prepare this shader.
+	vec4 wx = CUSTOM0, wy = CUSTOM1, sx = CUSTOM2, sy = CUSTOM3;
 	vec3 p = vec3(0.0), du = vec3(0.0), dv = vec3(0.0);
 	for (int j = 0; j < 4; j++) {
 		for (int i = 0; i < 4; i++) {
-			vec3 k = knot(c.x + i - 1, c.y + j - 1);
+			vec3 k = net[(c.y + j) * (NX + 2) + c.x + i];
 			p += k * wx[i] * wy[j];
 			du += k * sx[i] * wy[j];
 			dv += k * wx[i] * sy[j];
