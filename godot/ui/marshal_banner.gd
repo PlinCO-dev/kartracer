@@ -4,6 +4,7 @@ extends Control
 
 var director: RaceDirector
 var flags: FlagControl
+var quiet := false              # no flags: only the card, for what the game has to say
 var _flag := 0                  # shown to me now
 var _hold := 0.0                # seconds it stays up after the post
 var me: Racer
@@ -43,7 +44,7 @@ func clear() -> void:
 func _process(dt: float) -> void:
 	if not is_visible_in_tree(): return
 	left = maxf(0.0, left - dt)
-	var now := flags.shown(me) if flags and me else 0
+	var now := flags.shown(me) if flags and me and not quiet else 0
 	if director and director.red > 0.0: now = FlagControl.RED
 	_hold -= dt
 	if now != 0 and now != _flag:
@@ -63,6 +64,10 @@ func _draw() -> void:
 	if director == null: return
 	var k := RaceStyle.scale_of(self)
 	var h := height()
+	if not quiet: _draw_bar(k, h)
+	_draw_card(k, h)
+
+func _draw_bar(k: float, h: float) -> void:
 	var mine := me and director.in_yellow(me)
 	var any := not director.zones.is_empty()
 	draw_rect(Rect2(0, 0, size.x, h), RaceStyle.AMBER if mine else Color(RaceStyle.BG, 0.88))
@@ -71,6 +76,8 @@ func _draw() -> void:
 	var words := ("TIME OUT   Putting the course back" if director.ready_to_mend else "TIME OUT   Stop safely") if director.time_out else "RED FLAG   Stop safely" if stop else "LOCAL YELLOW   Slow down, no passing" if mine else ("LOCAL YELLOW   Turn %d" % director._turn(_nearest()) if any else "GREEN")
 	RaceStyle.txt(self, RaceStyle.f7, words, Vector2(size.x / 2, h * 0.72), int(17 * k), RaceStyle.RED if stop else Color("#1c1204") if mine else (RaceStyle.AMBER if any else RaceStyle.GREEN), 1)
 	_draw_flag(k, h)
+
+func _draw_card(k: float, h: float) -> void:
 	if _drop < 0.02: return
 	# Long words go on more lines.
 	var w := 400.0 * k

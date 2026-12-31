@@ -91,6 +91,62 @@ func handbrake() -> void:
 	m.input.pads.pretend = {}
 	m.touch.set_process(false)
 
+## Drifting: no flags, no time out, the track as new behind the kart, and a new run for somebody who is stuck.
+func repairs() -> void:
+	await start(GameMenu.DRIFT, {"runs": 2})
+	var w: BarrierWorld = m.world
+	var tr: TrackData = m.track
+	var near := func(i: int) -> BarrierBlock:
+		var best: BarrierBlock = w.walls[0]
+		for b in w.walls:
+			if Vector2(b.home.origin.x - tr.x[i], b.home.origin.z - tr.y[i]).length() < Vector2(best.home.origin.x - tr.x[i], best.home.origin.z - tr.y[i]).length(): best = b
+		return best
+	var shove := func(b: BarrierBlock, by: Vector3) -> void:
+		var xf := b.global_transform
+		xf.origin += by
+		b.global_transform = xf
+		PhysicsServer3D.body_set_state(b.get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, xf)
+		b.fold(xf.origin, 0.1)
+	# One beside the kart, shoved right into the lane.
+	var here: BarrierBlock = near.call(m.solver.track_i)
+	shove.call(here, -here.home.basis.x * 1.6)
+	for i in 180: await process_frame
+	ok(w.unsafe() >= 0 and here.moved() > 0.8 and not here.dents.is_empty(), "a barrier in the lane next to the kart stays where it is", "%.1f m out" % here.moved())
+	ok(not m.director.time_out and m.director.red == 0.0 and m.director.zones.is_empty() and m.flags.posts.all(func(p) -> bool: return p.kind == FlagControl.NONE) and m.banner._flag == 0 and m.flags.posts.all(func(p) -> bool: return p.man == null or not p.man.flag.visible), "no time out and no flag, although it blocks the lane and the kart stands still")
+	var i := posmod(m.solver.track_i + int(45.0 / tr.ds), tr.n)
+	m.solver.place(tr.x[i], tr.y[i], tr.heading(i))
+	m.me.body.place(tr.x[i], tr.y[i], tr.heading(i))
+	for q in 150: await process_frame
+	ok(here.moved() < 0.002 and here.dents.is_empty() and here.look == null and here.collision_layer == BarrierWorld.PRIMARY and not here.freeze and w._home.is_empty(), "left behind, it is back in its place, as new and solid")
+	# Standing about is not being stuck; pushing against something that does not give is.
+	m.drift.total = 50.0
+	m.input.touch_steer = 0.0
+	m.input.touch_brake = 0.0
+	m.input.touch_throttle = 0.0
+	for q in 60 * 5: await process_frame
+	ok(m.drift.total == 50.0, "waiting for five seconds does not start the run again")
+	shove.call(here, here.home.basis.x * 0.5)
+	m.input.source = KartInputProvider.Source.TOUCH
+	m.input.touch_throttle = 1.0
+	m.me.body.axis_lock_linear_x = true
+	m.me.body.axis_lock_linear_z = true
+	var at := 0.0
+	for q in 60 * 6:
+		await process_frame
+		if m.drift.total == 0.0: break
+		m.me.body.place(tr.x[i], tr.y[i], tr.heading(i))
+		at += 1.0 / 60
+	m.me.body.axis_lock_linear_x = false
+	m.me.body.axis_lock_linear_z = false
+	m.input.touch_throttle = 0.0
+	ok(at > 2.5 and at < 4.0 and m.drift.total == 0.0 and here.moved() < 0.002 and m.banner.title == "Stuck" and m.playing and m.solver.sleeves, "stuck for %.1f s: the track is reset and the run starts again" % at)
+	var start_i: int = m.solver.track_i
+	ok(absi(start_i - (tr.n - int(m.RUN_UP / tr.ds))) < 12, "from the start")
+	# In a race the marshals are back.
+	await start(GameMenu.RACE)
+	for q in 30: await process_frame
+	ok(not m.banner.quiet and not m.director.no_flags and m.flags.posts[0].kind != FlagControl.NONE and m.flags.posts.any(func(p) -> bool: return p.man and p.man.flag.visible), "a race has its flags")
+
 func parts() -> void:
 	# The coach on laps it can know the answer for.
 	for id: String in ["indoor350", "home12"]:
@@ -216,6 +272,7 @@ func solo() -> void:
 	await start(GameMenu.DRIFT, {"runs": 0})
 	ok(m.solver.sleeves and m.input.drift and m.director.laps == 1 and m.panel.gold > 1000, "drift: sleeves on the rear tyres", "gold %d" % m.panel.gold)
 	await handbrake()
+	await repairs()
 	await start(GameMenu.DRIFT, {"runs": 0})
 	await drive(5, 0.8)
 	m.drift.now = 500.0

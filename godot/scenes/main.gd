@@ -6,6 +6,8 @@ enum Cam { EYES, CHASE, TOP, MAP }
 const RUN_UP := 30.0                 # metres before the line where the modes without a race start
 const KEPT := 12                     # laps of a session kept for the review
 const DUEL_PACE := 0.985             # of the one rival, before the level
+const STUCK := 3.0                   # seconds of trying within NUDGE metres in drift mode
+const NUDGE := 1.0
 const GOLD := 4.0                    # drift points for each metre
 const PERFECT := Color("#35d873")
 const OWN := Color("#ffffff")
@@ -53,6 +55,9 @@ var panel := ModePanel.new()
 var coach := LapCoach.new()
 var ghost := GhostKart.new()
 var drift := DriftScore.new()
+var _stuck := 0.0
+var _outside := 0.0
+var _was_at := Vector2.INF
 var tape := LapTape.new()           # the lap under way
 var laps_done: Array[LapTape] = []
 var lap_numbers: Array[int] = []
@@ -602,6 +607,26 @@ func _grid() -> void:
 		n += 1
 	me.grid(slot)
 
+## Drifting, nobody waves a flag or stops the run. The track repairs itself behind the kart, and a run that cannot go on
+## starts again on a new track.
+func _drift_on(dt: float) -> void:
+	_look_round += dt
+	if _look_round < 0.25: return
+	_look_round = 0.0
+	var at := Vector2(solver.px, solver.py)
+	world.repair(at, solver.track_i)
+	if _over: return
+	# Stuck: trying to get away for a while without getting anywhere, or out behind the barriers.
+	var trying := input.throttle > 0.2 or input.throttle < -0.1 or input.brake > 0.3
+	if at.distance_to(_was_at) > NUDGE:
+		_was_at = at
+		_stuck = 0.0
+	elif trying: _stuck += 0.25
+	_outside = _outside + 0.25 if absf(solver.track_n) > track.wall + 1.5 else 0.0
+	if _stuck >= STUCK or _outside >= 2.0:
+		_again()
+		banner.tell("Stuck", "The track is as new. The run starts again", 3.0)
+
 ## A crash can fold the barriers across the track. Then the race is stopped, the course put back in front of
 ## everybody, and they start again from about where they were.
 func _safe(dt: float) -> void:
@@ -622,6 +647,9 @@ func _safe(dt: float) -> void:
 		director.call_time_out(at)
 
 func _reset() -> void:
+	_stuck = 0.0
+	_outside = 0.0
+	_was_at = Vector2.INF
 	_mending = false
 	_bad = 0
 	_grid()
@@ -637,6 +665,7 @@ func _reset() -> void:
 	bot.pace = 0.93
 	var race := game <= GameMenu.DUEL
 	director.strict = race
+	director.no_flags = game == GameMenu.DRIFT
 	director.laps = GameMenu.LAPS[chosen.laps] if race else GameMenu.RUNS[chosen.runs] if game == GameMenu.DRIFT else 0
 	solver.set_drift(game == GameMenu.DRIFT)
 	input.drift = game == GameMenu.DRIFT
@@ -648,6 +677,8 @@ func _reset() -> void:
 	_knock = 0.0
 	drift.clear()
 	panel.clear()
+	banner.quiet = game == GameMenu.DRIFT
+	flags.away = game == GameMenu.DRIFT
 	ghost.tape = null
 	if not race: _alone()
 	_cam_yaw = solver.yaw
@@ -845,14 +876,15 @@ func _physics_process(_dt: float) -> void:
 	if started and not (demo and not playing):
 		if go:
 			director.tick(h)
-			_safe(h)
+			if game == GameMenu.DRIFT: _drift_on(h)
+			else: _safe(h)
 			_finish(h)
 		elif _mending and world.mended(h):
 			# Everything is back in its place: count down and off again.
 			_mending = false
 			director.resume()
 			_count = 3.0
-		flags.tick(h, go)
+		if game != GameMenu.DRIFT: flags.tick(h, go)
 
 func _process(dt: float) -> void:
 	_clock += dt

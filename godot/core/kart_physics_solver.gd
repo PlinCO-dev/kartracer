@@ -82,23 +82,34 @@ func set_feel(steering: float, grip_value: float) -> void:
 ## Drift set-up. Hard plastic sleeves over the rear tyres hold little and go on holding the same however fast they
 ## slide; the motor can always spin them; the front wheels turn further; weight at both ends slows the swing.
 ## Nothing here steers, brakes or lifts for the driver.
-const SLEEVE := 0.47       # share of the grip that is left at the back
-const FRONT := 0.54        # and at the front, on harder tyres
+const SLEEVE := 0.45       # share of the grip that is left at the back
+const FRONT := 0.55        # and at the front, on harder tyres
 const FRONT_SOFT := 2.0    # their peak comes later, so they answer more gently
 const LOCK_OUT := 0.80     # radians of steering
-const SWING := 0.27        # yaw inertia for each kg, about twice the usual
+const SWING := 0.23        # yaw inertia for each kg, nearly twice the usual
 const POWER := 98.0        # W for each kg, at the average power dial
 const PULL := 2.1          # most push of the motor against what the sleeves hold
 const SOFT := 4.0           # how gently the sleeves let go, against slicks
-const SCRUB := 2.0           # 1/s: wide tyres dragged round resist any turning, whichever way it goes
+const SCRUB := 1.2           # 1/s: wide tyres dragged round resist any turning, whichever way it goes
 const HAND := 420.0        # N m of the handbrake on the axle
+# Steadied like a gyroscope: whatever angle the kart has to its path, it is slow to leave it, either way. It aims at
+# nothing and never turns the wheels. A flick of the steering or the handbrake lets the kart swing.
+const GYRO := 14.0           # 1/s, how strongly a change of angle is resisted
+const LOOSE := 0.0          # share of that left during a flick or with the handbrake on
+const FLICK := [0.45, 0.85]  # how far the steering has to jump, in shares of full lock, to begin to count and to count in full
+const CATCH := 2.9          # 1/s, how soon the kart is held again afterwards
+const FLICK_T := 0.22        # seconds in which it has to
 var sleeves := false
+var steady := 0.0               # 1 while the kart is held steady, less while it is let go
+var _calm := 0.0                # where the steering has been of late
 var handbrake := 0.0            # its own hydraulic line to the rear disc
 
 func set_drift(on: bool) -> void:
 	if on == sleeves: return
 	sleeves = on
 	handbrake = 0.0
+	steady = 0.0
+	_calm = 0.0
 	if spec: setup(spec, track)
 
 ## 100 is the venue setting, a 21.5 s perfect lap of Home Twelve. Torque off the line rises more gently
@@ -600,7 +611,16 @@ func step() -> void:
 	u += (ax + r * v) * H
 	v += (ay - r * u) * H
 	r += mz / _izz * H
-	if sleeves: r -= r * SCRUB * H
+	if sleeves:
+		r -= r * SCRUB * (0.35 + 0.65 * steady) * H
+		_calm += (steer - _calm) * H / FLICK_T
+		var free := maxf(smoothstep(FLICK[0], FLICK[1], absf(steer - _calm)), smoothstep(0.1, 0.6, handbrake))
+		# Let go at once, taken hold of again within a third of a second.
+		var hold := lerpf(1.0, LOOSE, free)
+		steady = hold if hold < steady else minf(hold, steady + CATCH * H)
+		if u > 0.0:
+			var path := (u * ay - v * ax) / maxf(u * u + v * v, 4.0)
+			r -= (r - path) * minf(1.0, GYRO * steady * clampf((speed() - 1.5) / 2.0, 0.0, 1.0) * H)
 	_side = 0.0
 	_touch = maxf(0.0, _touch - H)
 	if hold_on > 0.0 and _touch <= 0.0 and not sleeves:

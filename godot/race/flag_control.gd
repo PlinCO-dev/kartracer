@@ -25,6 +25,7 @@ class Post:
 	var man: Marshal
 
 var posts: Array[Post] = []      # the first stands at the line
+var away := false                # drifting: they stand there with empty hands
 var director: RaceDirector
 var track: TrackData
 var seen := {}                   # Racer -> flag it can see now
@@ -297,7 +298,9 @@ func _tell() -> void:
 
 func show_frame(dt: float, ear: Vector3) -> void:
 	for p in posts:
-		if p.man: p.man.show_frame(dt, ear)
+		if p.man:
+			p.man.show_frame(dt, ear)
+			p.man.flag.visible = not away and p.man.body.held > 0
 
 ## The same patterns for the screens. r: the cloth, stick on its left.
 static func paint(c: CanvasItem, kind: int, r: Rect2) -> void:

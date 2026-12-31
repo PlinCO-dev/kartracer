@@ -5,8 +5,8 @@ extends SceneTree
 ## links the bends of both halls near the middle of the track. Then the points.
 var fails := 0
 ## How the made-up person drives: seconds looked ahead, firmness and calm of the hands, angles, speeds, gas, handbrake.
-var thumb := {"a0": 0.40, "a1": 0.77, "ay": 3.71, "gas": 0.48, "hb": 0.14, "k1": 0.75, "kd": 0.32, "look": 0.49, "vmax": 6.51}
-var fingers := {"a0": 0.44, "a1": 0.63, "ay": 3.99, "gas": 0.51, "hb": 0.10, "k1": 0.66, "kd": 0.53, "look": 0.71, "vmax": 7.18}
+var thumb := {"a0": 0.45, "a1": 0.77, "ay": 3.83, "gas": 0.64, "hb": 0.24, "k1": 1.07, "kd": 0.18, "look": 0.56, "vmax": 7.48}
+var fingers := {"a0": 0.56, "a1": 0.75, "ay": 6.36, "gas": 0.55, "hb": 0.28, "k1": 0.62, "kd": 0.3, "look": 0.75, "vmax": 8.66}
 
 func check(ok: bool, what: String) -> void:
 	print(("ok    " if ok else "FAIL  ") + what)
@@ -74,6 +74,29 @@ func _basics(kind: int) -> void:
 		if k.speed() > 1.0: out = maxf(out, absf(atan2(k.v, k.u)))
 	check(stop < 0.25 and out > 0.5, "%s: the handbrake locks the axle in %.2f s, and with no countersteer the tail swings out %.0f degrees" % [k.spec.name, stop, rad_to_deg(out)])
 	p.free()
+
+## Steered gently the angle changes slowly; a flick or the handbrake swings the kart at once.
+func _steady(kind: int) -> void:
+	var fastest := func(ease: float, far: float, hand: bool) -> float:
+		var k := _kart(kind)
+		k.place(0, 0, 0, 7.5)
+		var was := 0.0
+		var top := 0.0
+		for f in 120:
+			var t := f / 60.0
+			k.throttle = 0.35
+			k.steer = far * clampf((t - 0.5) / ease, 0.0, 1.0)
+			k.handbrake = 1.0 if hand and t > 0.8 and t < 1.1 else 0.0
+			if hand and t > 0.8 and t < 1.1: k.throttle = 0.0
+			k.advance(1.0 / 60)
+			var out := atan2(k.v, maxf(k.u, 0.1))
+			top = maxf(top, absf(out - was) * 60.0)
+			was = out
+		return rad_to_deg(top)
+	var calm: float = fastest.call(0.5, 0.5, false)
+	var flick: float = fastest.call(0.1, 1.0, false)
+	var hand: float = fastest.call(0.5, 0.5, true)
+	check(calm < 32.0 and flick > calm * 1.7 and hand > calm * 3.0, "%s: half lock turned in calmly changes the angle by %.0f degrees a second at most, a flick by %.0f, the handbrake by %.0f" % [KartSpecs.all()[kind].name, calm, flick, hand])
 
 func _run(tr: TrackData, kind: int, keys: bool, m: Dictionary, secs := 80.0) -> Dictionary:
 	var k := _kart(kind, tr)
@@ -237,6 +260,7 @@ func _init() -> void:
 		_points()
 		for kind in KartSpecs.all().size():
 			_basics(kind)
+			_steady(kind)
 			for keys: bool in [false, true]:
 				var o := _hold(kind, keys, fingers if keys else thumb, 0.6)
 				check(o.held > (0.6 if keys else 0.85) and o.spins == 0, "%s, %s: asked for 34 degrees on an open floor, %.0f on average, within 10 of it %.0f %% of 8 s, at %.0f km/h" % [KartSpecs.all()[kind].name, "keys" if keys else "thumb", o.angle, o.held * 100.0, o.speed * 3.6])
@@ -246,6 +270,6 @@ func _init() -> void:
 			for kind in KartSpecs.all().size():
 				for keys: bool in [false, true]:
 					var o := _run(tr, kind, keys, fingers if keys else thumb)
-					check(o.laps >= 1 and o.spins <= int(keys) and o.hits <= (18 if keys else 3) and o.slid > 20.0 and o.longest > 4.0 and o.off < (1.5 if keys else 1.0), "%s, %s, %s: %s" % [tr.title, KartSpecs.all()[kind].name, "keys" if keys else "thumb", _say(o)])
+					check(o.laps >= 1 and o.spins <= int(keys) and o.hits <= (4 if keys else 2) and o.slid > 30.0 and o.longest > 4.0 and o.off < (1.5 if keys else 1.0), "%s, %s, %s: %s" % [tr.title, KartSpecs.all()[kind].name, "keys" if keys else "thumb", _say(o)])
 	print("%d failed" % fails)
 	quit(1 if fails else 0)

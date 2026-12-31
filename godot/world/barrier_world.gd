@@ -14,6 +14,8 @@ const HIGH := KartContactSolver.HIGH
 const INTO := 0.8
 const OUT := 3.5
 const MEND := 2.5                        # seconds it takes to put the course back
+const AWAY := 12.0                       # metres a kart has to be away before a part is repaired behind it
+const HOMING := 0.9                      # and the seconds that takes
 const WORN := 80                         # barriers that may be marked, dented or shoved at once
 const TIDY := 300.0                      # seconds after the last touch until a barrier is put right
 # kg for each 2 m of wall: least, most, step, to begin with. Blow-moulded kart blocks are 12 to 25 kg,
@@ -39,6 +41,7 @@ var _every := 1
 var _lanes := {}                         # 4 m squares -> samples of the track in and around them, one a metre
 var _from := {}                          # block -> where it was when the course is put back
 var _mend := -1.0
+var _home := {}                          # block -> [where it was, seconds since]: on its way back alone
 var _busy := {}                          # blocks whose looks are still changing
 var _tyres := {}                         # block -> tyres that lean on it
 var stacks: Array[RigidBody3D] = []
@@ -85,6 +88,61 @@ func _renew(w: BarrierBlock) -> void:
 	_busy.erase(w)
 	worn.erase(w)
 
+## While somebody drives on: what was knocked about goes home and is as new, once the kart has left that part of the
+## lap. Rows that hang together go together. at: the kart; i: its sample of the lap.
+func repair(at: Vector2, i: int) -> void:
+	if _mend >= 0.0: return
+	var seen := {}
+	for w: BarrierBlock in worn.keys():
+		if seen.has(w) or _home.has(w): continue
+		var group: Array[BarrierBlock] = [w]
+		seen[w] = true
+		var n := 0
+		while n < group.size():
+			for l in group[n].links:
+				var o: BarrierBlock = l[0]
+				if not seen.has(o) and o.moved() > 0.05:
+					seen[o] = true
+					group.append(o)
+			n += 1
+		if group.all(func(b: BarrierBlock) -> bool: return _left(b, at, i)):
+			for b in group: _send_home(b)
+
+func _left(w: BarrierBlock, at: Vector2, i: int) -> bool:
+	if _home.has(w): return true
+	var h := w.home.origin
+	if at.distance_to(Vector2(h.x, h.z)) < AWAY or at.distance_to(Vector2(w.global_position.x, w.global_position.z)) < AWAY: return false
+	if not w.has_meta("sample"): w.set_meta("sample", track.nearest(h.x, h.z))
+	var d := absi(posmod(i - int(w.get_meta("sample")) + track.n / 2, track.n) - track.n / 2)
+	return d * track.ds > AWAY
+
+func _send_home(w: BarrierBlock) -> void:
+	if w.moved() < 0.002:
+		_renew(w)
+		return
+	_home[w] = [w.global_transform, 0.0]
+	w.collision_layer = 0
+	w.collision_mask = 0
+	w.freeze = true
+	chain.awake.erase(w)
+
+func _go_home(dt: float) -> void:
+	for w: BarrierBlock in _home.keys():
+		var h: Array = _home[w]
+		h[1] += dt
+		if h[1] < HOMING:
+			w.global_transform = (h[0] as Transform3D).interpolate_with(w.home, smoothstep(0.0, HOMING, h[1]))
+			_busy[w] = true
+			continue
+		_solid_again(w)
+		_home.erase(w)
+		_renew(w)
+
+func _solid_again(w: BarrierBlock) -> void:
+	w.freeze = false
+	w.collision_layer = PRIMARY
+	w.collision_mask = KART | PRIMARY | KartContactSolver.LAYER_SOLID
+
 ## Now and then: barriers nobody has touched for a long time are put right, and when too many are worn, the
 ## ones left alone the longest. Never in front of the camera or next to a kart. Shoved ones hang together,
 ## so they go back together.
@@ -94,7 +152,7 @@ func tidy() -> void:
 	var karts := get_tree().get_nodes_in_group("kart")
 	var cam := get_viewport().get_camera_3d()
 	for w: BarrierBlock in list:
-		if not worn.has(w):
+		if not worn.has(w) or _home.has(w):
 			continue
 		var old := clock - w.last > TIDY
 		if not old and worn.size() <= WORN:
@@ -302,14 +360,14 @@ func mended(dt: float) -> bool:
 	return true
 
 func _let_go() -> void:
-	for w: BarrierBlock in _from:
-		w.freeze = false
-		w.collision_layer = PRIMARY
-		w.collision_mask = KART | PRIMARY | KartContactSolver.LAYER_SOLID
+	for w: BarrierBlock in _from: _solid_again(w)
+	for w: BarrierBlock in _home: _solid_again(w)
 	_from.clear()
+	_home.clear()
 	_mend = -1.0
 
 func _physics_process(dt: float) -> void:
+	if _home: _go_home(dt)
 	if chain.awake.is_empty():
 		_every = 1
 		return
