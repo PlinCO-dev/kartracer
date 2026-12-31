@@ -9,13 +9,14 @@ const ACTIONS := {
 	"steer": ["Steering", "Steer fully to the right and hold it"],
 	"gas": ["Throttle", "Press the throttle all the way and hold it"],
 	"brake": ["Brake", "Press the brake all the way and hold it"],
+	"hand": ["Handbrake (drift)", "Press the button for the handbrake"],
 	"camera": ["Camera", "Press the button for the camera"],
 	"reset": ["Back on track", "Press the button that puts you back on the track"],
 	"pause": ["Pause", "Press the button for the pause"],
 	"map": ["Map", "Press the button for the map"],
 	"order": ["Running order", "Press the button for the running order"],
 }
-const STEPS := ["steer", "gas", "brake", "camera", "reset", "pause"]      # one after another
+const STEPS := ["steer", "gas", "brake", "hand", "camera", "reset", "pause"]      # one after another
 const FACE := {"pad": ["A", "B", "X", "Y"], "sony": ["Cross", "Circle", "Square", "Triangle"], "nintendo": ["Bottom button", "Right button", "Left button", "Top button"]}
 var pretend := {}              # device: name. Tests have no real ones; a name with "raw" in it has no standard layout
 var _own := {}                 # name: {action: controls}
@@ -43,7 +44,7 @@ func of(d: int) -> Dictionary:
 
 func _standard(d: int) -> Dictionary:
 	var out := {"steer": [_axis(JOY_AXIS_LEFT_X, 0.0, 1.0)], "gas": [{"k": "a", "i": JOY_AXIS_TRIGGER_RIGHT}, _button(JOY_BUTTON_A)], "brake": [{"k": "a", "i": JOY_AXIS_TRIGGER_LEFT}, _button(JOY_BUTTON_B)],
-			"camera": [_button(JOY_BUTTON_Y)], "reset": [_button(JOY_BUTTON_BACK)], "pause": [_button(JOY_BUTTON_START)], "map": [], "order": []}
+			"hand": [_button(JOY_BUTTON_RIGHT_SHOULDER)], "camera": [_button(JOY_BUTTON_Y)], "reset": [_button(JOY_BUTTON_BACK)], "pause": [_button(JOY_BUTTON_START)], "map": [], "order": []}
 	if KartInputProvider.is_wheel(name_of(d)):
 		out.gas = [{"k": "a", "i": JOY_AXIS_TRIGGER_RIGHT if known(d) else 2}]
 		out.brake = [{"k": "a", "i": JOY_AXIS_TRIGGER_LEFT if known(d) else 3}]
@@ -91,6 +92,11 @@ func read() -> void:
 		var m := {}
 		for q: String in ACTIONS:
 			m[q] = []
+			if q == "hand" and not all[n].has(q):
+				# Kept before there was a handbrake: the usual button, unless something else has it.
+				var rb := _button(JOY_BUTTON_RIGHT_SHOULDER)
+				var taken: bool = all[n].values().any(func(l: Variant) -> bool: return l is Array and l.any(func(c: Variant) -> bool: return not _sound(c).is_empty() and same(_sound(c), rb)))
+				all[n][q] = [] if taken else [rb]
 			var l: Variant = all[n].get(q)
 			for c: Variant in (l if l is Array else []):
 				var ok := _sound(c)

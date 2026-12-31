@@ -79,12 +79,27 @@ func set_feel(steering: float, grip_value: float) -> void:
 	_mu_scale = lerpf(0.45, 1.0, grip_pct / 50.0) if grip_pct < 50.0 else 1.0 + 0.4 * hold_on
 	lat_max = (1.78 * _mu_scale if grip_pct < 50.0 else lerpf(1.78, 2.9, hold_on)) * _rubber
 
-## Drift mode: hard plastic sleeves over the rear tyres, as drift karts wear. They hold far less, and heat does
-## nothing for them.
-const SLEEVE := 0.47     # share of the grip that is left
+## Drift set-up. Hard plastic sleeves over the rear tyres hold little and go on holding the same however fast they
+## slide; the motor can always spin them; the front wheels turn further; weight at both ends slows the swing.
+## Nothing here steers, brakes or lifts for the driver.
+const SLEEVE := 0.47       # share of the grip that is left at the back
+const FRONT := 0.54        # and at the front, on harder tyres
+const FRONT_SOFT := 2.0    # their peak comes later, so they answer more gently
+const LOCK_OUT := 0.80     # radians of steering
+const SWING := 0.27        # yaw inertia for each kg, about twice the usual
+const POWER := 98.0        # W for each kg, at the average power dial
+const PULL := 2.1          # most push of the motor against what the sleeves hold
+const SOFT := 4.0           # how gently the sleeves let go, against slicks
+const SCRUB := 2.0           # 1/s: wide tyres dragged round resist any turning, whichever way it goes
+const HAND := 420.0        # N m of the handbrake on the axle
 var sleeves := false
-var slide_aim := 0.0     # radians the nose should point to the right of where the kart goes
-var slide_hold := 0.0    # 0 leaves it to the tyres, 1 holds that angle
+var handbrake := 0.0            # its own hydraulic line to the rear disc
+
+func set_drift(on: bool) -> void:
+	if on == sleeves: return
+	sleeves = on
+	handbrake = 0.0
+	if spec: setup(spec, track)
 
 ## 100 is the venue setting, a 21.5 s perfect lap of Home Twelve. Torque off the line rises more gently
 ## than power, up to what a full race motor or an open engine gives.
@@ -96,16 +111,24 @@ func set_power(pct: float) -> void:
 	if spec.is_empty():
 		return
 	var p := power_pct * 0.01
+	var pw := 0.0
+	var pull := 0.0
+	var more := 1.0
+	if sleeves:
+		pw = POWER * _m * p / (KartSpecs.TIERS.average.power * 0.01)
+		pull = PULL * _mu * SLEEVE * _m * G * _a / (_a + _b) * _rr / _ratio / _eff
+		more = maxf(1.0, pull / 16.0)
 	if _kind == KartSpecs.ELECTRIC:
-		_pw = spec.motor_power * p
-		_tq = minf(spec.motor_torque * pow(p, 0.4), spec.get("torque_max", 30.0))
+		_pw = maxf(spec.motor_power * p, pw)
+		_tq = maxf(minf(spec.motor_torque * pow(p, 0.4), spec.get("torque_max", 30.0)), pull)
+		_wmax = maxf(spec.motor_rpm * TAU / 60.0, 18.0 / _rr * _ratio if sleeves else 0.0)
 	else:
-		_pw = spec.max_power * p
-		_tq = 20.0
+		_pw = maxf(spec.max_power * p, pw)
+		_tq = 20.0 * more
 		# Intake restrictor: full torque low down, then no more than the power it lets through.
 		_curve = PackedFloat64Array(KartSpecs.TORQUE_125)
 		for i in range(1, _curve.size()):
-			_curve[i] = minf(_curve[i], _pw / (i * 1000.0 * TAU / 60.0))
+			_curve[i] = minf(_curve[i] * more, _pw / (i * 1000.0 * TAU / 60.0))
 
 # Body state.
 var px := 0.0
@@ -281,6 +304,16 @@ func setup(s: Dictionary, t: TrackData = null) -> void:
 		_cmax = s.clutch_max
 		_d0 = s.drag0
 		_d1 = s.drag1
+	if sleeves:
+		_smax = LOCK_OUT
+		_steer_ratio = LOCK / _smax
+		_acker *= 0.4
+		_izz = SWING * _m
+		_ap_f *= FRONT_SOFT
+		_mu_f *= FRONT
+		_ap *= SOFT
+		_kp *= SOFT
+		_je = minf(_je, 0.2 / (_ratio * _ratio))         # a motor that spins up at once
 	set_power(power_pct)
 	_bind = s.axle_bind
 	_mfb = tan(PI / (2.0 * MF_C))
@@ -446,9 +479,9 @@ func _tyre(i: int, n: float, vlong: float, vlat: float, wr: float) -> void:
 	elif use_heat:
 		mu *= _heat_grip(temp[i])
 	# A tyre dragged along without turning smears its surface and holds less.
-	mu *= 1.0 - 0.13 * clampf((absf(kx) - 3.0) / 5.0, 0.0, 1.0)
+	if not sleeve: mu *= 1.0 - 0.13 * clampf((absf(kx) - 3.0) / 5.0, 0.0, 1.0)
 	var peak := mu * n
-	var f := _mfb * MF_C if s < 1e-4 else _mf(s) / s
+	var f := 2.0 / sqrt(1.0 + 4.0 * s * s) if sleeve else _mfb * MF_C if s < 1e-4 else _mf(s) / s
 	_tfx = peak * f * kx
 	_tfy = peak * f * ky
 	# How fast the long force falls as the wheel speeds up; used to solve the axle implicitly.
@@ -567,12 +600,7 @@ func step() -> void:
 	u += (ax + r * v) * H
 	v += (ay - r * u) * H
 	r += mz / _izz * H
-	if sleeves and u > 1.0:
-		# Help, as the older game gave in its drift mode: the tail swings out as far as was asked for and stays
-		# there. Where the kart goes and how fast is up to the tyres alone.
-		var path := (u * ay - v * ax) / (u * u + v * v)
-		var turn := path + clampf((slide_aim + atan2(v, u)) * 6.0, -3.0, 3.0)
-		r += (turn - r) * minf(1.0, H * 16.0 * slide_hold)
+	if sleeves: r -= r * SCRUB * H
 	_side = 0.0
 	_touch = maxf(0.0, _touch - H)
 	if hold_on > 0.0 and _touch <= 0.0 and not sleeves:
@@ -625,7 +653,7 @@ func _drive(rear_x: float, rear_k: float) -> void:
 	var inertia := _iax
 	var t_ax := 0.0
 	clutch_slip = 0.0
-	var stop_max := brake * _bmax
+	var stop_max := brake * _bmax + handbrake * HAND
 	if throttle < 0.0:
 		# Reverse: a slow, gentle drive on either kart, for backing out of trouble.
 		engine_w = maxf(_idle, 0.0)
@@ -662,7 +690,7 @@ func _drive(rear_x: float, rear_k: float) -> void:
 		clutch_slip = rel
 		drive_torque = tc
 		t_ax = tc * _ratio * (_eff if tc > 0.0 else 1.0)
-	if hold_on > 0.0:
+	if hold_on > 0.0 and not sleeves:
 		# Neither wheelspin nor lock-up at full grip: drive and brake stay inside what the tyres carry.
 		var most := _mu * _mu_scale * 0.85 * (load[RL] + load[RR]) * _rr
 		t_ax = lerpf(t_ax, clampf(t_ax, -most, most), hold_on)

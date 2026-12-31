@@ -638,8 +638,9 @@ func _reset() -> void:
 	var race := game <= GameMenu.DUEL
 	director.strict = race
 	director.laps = GameMenu.LAPS[chosen.laps] if race else GameMenu.RUNS[chosen.runs] if game == GameMenu.DRIFT else 0
-	solver.sleeves = game == GameMenu.DRIFT
+	solver.set_drift(game == GameMenu.DRIFT)
 	input.drift = game == GameMenu.DRIFT
+	me.body.inertia.y = solver._izz
 	laps_done.clear()
 	lap_numbers.clear()
 	tape = LapTape.new()
@@ -754,7 +755,9 @@ func _finish(dt: float) -> void:
 			_over = true
 			_after = 2.5
 			bot.pace = 0.7
-			if game == GameMenu.DRIFT: drift.finish()
+			if game == GameMenu.DRIFT:
+				drift.finish()
+				solver.set_drift(false)          # the car park is no place for it
 		return
 	if playing:
 		_after -= dt
@@ -862,6 +865,7 @@ func _process(dt: float) -> void:
 			solver.steer = input.steer
 			solver.throttle = input.throttle
 			solver.brake = input.brake
+			solver.handbrake = input.handbrake
 			_assist()
 		if _count > 0.0 and started and not demo:
 			var b := ceili(_count)

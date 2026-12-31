@@ -652,6 +652,8 @@ func _tell() -> void:
 		t = "The browser has blocked the motion sensors, so your left thumb steers. Allow motion for this site, then reload"
 	elif opt.tilt:
 		t = "Hold the phone level and turn it like a steering wheel. Slide up a pedal for more. Hold Brake when stopped to reverse"
+	if opt.mode == DRIFT and _trouble != "denied":
+		t = "Turn in, pull the handbrake to break the rear loose, then steer into the slide and hold it on the gas. " + ("Slide your thumb up from the pedals for the handbrake" if _touch else "Handbrake: Space, or RB on a controller")
 	for l in _hints: l.text = t
 
 ## Why tilt does not steer yet, from KartInputProvider.tilt_trouble().
@@ -765,6 +767,7 @@ func refresh() -> void:
 	if _was != "" and now != _was: Keep.write_all("options", opt)
 	_was = now
 	var race: bool = opt.mode <= DUEL
+	_tell()
 	for q: Array in [["rivals", opt.mode == RACE], ["level", race and (opt.mode == DUEL or opt.rivals > 0)], ["laps", race], ["runs", opt.mode == DRIFT], ["ghost", opt.mode == ATTACK]]:
 		_rows[q[0]].visible = q[1]
 	_who.text = me.called()

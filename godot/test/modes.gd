@@ -43,6 +43,54 @@ func go() -> void:
 	print("%d failed" % fails)
 	quit(1 if fails else 0)
 
+## Space, the right bumper and the button on the screen: each locks the rear axle, and lets it go again.
+func handbrake() -> void:
+	for how: String in ["Space", "right bumper", "screen", "thumb slid up from the gas"]:
+		await start(GameMenu.DRIFT, {"runs": 0})
+		m.input.pads.pretend = {}
+		m.touch.set_process(false)
+		m.touch.visible = false
+		await drive(1.6, 0.8)
+		m.input.touch_throttle = 0.0
+		m.input.touch_steer = 0.0
+		m.touch.set_process(how != "Space" and how != "right bumper")
+		var rolling: float = m.solver.axle_w
+		var least := 99.0
+		var act := func(down: bool) -> void:
+			var e: InputEvent
+			if how == "Space":
+				e = InputEventKey.new()
+				e.physical_keycode = KEY_SPACE
+				e.pressed = down
+			elif how == "right bumper":
+				m.input.pads.pretend = {5: "Xbox Wireless Controller"}
+				e = InputEventJoypadButton.new()
+				e.device = 5
+				e.button_index = JOY_BUTTON_RIGHT_SHOULDER
+				e.pressed = down
+			else:
+				m.touch.visible = true
+				e = InputEventScreenTouch.new()
+				e.pressed = down
+				e.position = m.touch._hand_rect().get_center() if how == "screen" else m.touch._rect_of(true).get_center()
+				if down and how != "screen":
+					m.touch._unhandled_input(e)
+					e = InputEventScreenDrag.new()
+					e.position = m.touch._hand_rect().get_center()
+				m.touch._unhandled_input(e)
+				return
+			Input.parse_input_event(e)
+		act.call(true)
+		for i in 20:
+			await process_frame
+			least = minf(least, absf(m.solver.axle_w))
+		act.call(false)
+		var still: float = m.solver.u
+		for i in 20: await process_frame
+		ok(rolling > 20.0 and least < 0.5 and still > 2.0 and m.solver.handbrake == 0.0 and absf(m.solver.axle_w) > 5.0 and m.solver.brake == 0.0, "handbrake by %s locks the rear wheels and lets go" % how, "%.0f to %.1f rad/s, still rolling at %.1f m/s" % [rolling, least, still])
+	m.input.pads.pretend = {}
+	m.touch.set_process(false)
+
 func parts() -> void:
 	# The coach on laps it can know the answer for.
 	for id: String in ["indoor350", "home12"]:
@@ -167,6 +215,8 @@ func solo() -> void:
 
 	await start(GameMenu.DRIFT, {"runs": 0})
 	ok(m.solver.sleeves and m.input.drift and m.director.laps == 1 and m.panel.gold > 1000, "drift: sleeves on the rear tyres", "gold %d" % m.panel.gold)
+	await handbrake()
+	await start(GameMenu.DRIFT, {"runs": 0})
 	await drive(5, 0.8)
 	m.drift.now = 500.0
 	m._knock = 2.0
@@ -177,6 +227,7 @@ func solo() -> void:
 	ok(m.menu.page == "results" and LapBook.drift_best(LapBook.drift_key("home12", 0, 1)) >= 1234 and "points" in m.menu._result.text, "run over, points kept", m.menu._result.text)
 	await start(GameMenu.RACE)
 	ok(not m.solver.sleeves and not m.input.drift and m.ghost.tape == null, "a race after it is on ordinary tyres")
+	ok(m.input._feet() == 0.0 and KEY_SPACE in KartInputProvider.BRAKE and is_equal_approx(m.solver._izz, m.solver.spec.izz) and is_equal_approx(m.me.body.inertia.y, m.solver.spec.izz), "and is an ordinary kart again")
 	m._camera(3)
 	for i in 3: await process_frame
 	var v: Vector2 = root.get_visible_rect().size

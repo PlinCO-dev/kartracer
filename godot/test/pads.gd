@@ -159,12 +159,12 @@ func _run() -> void:
 		for v in [1.0, 0.4, -0.5, -1.0]: await axis(WHEEL, q[1], v)
 		await until(PadLearner.LET_GO)
 		for v in [0.0, 1.0]: await axis(WHEEL, q[1], v)
-	for b in [9, 4, 7]:
+	for b in [12, 9, 4, 7]:
 		await frames(10)
 		await until(PadLearner.ASK)
 		await tap(WHEEL, b)
 	await frames(10)
-	ok(not page.listening() and page.rows.gas.text == "Throttle: axis 6" and page.rows.brake.text == "Brake: axis 7" and page.rows.pause.text == "Pause: button 8", "six steps: %s, %s, %s" % [page.rows.gas.text, page.rows.brake.text, page.rows.pause.text])
+	ok(not page.listening() and page.rows.gas.text == "Throttle: axis 6" and page.rows.brake.text == "Brake: axis 7" and page.rows.pause.text == "Pause: button 8", "seven steps: %s, %s, %s" % [page.rows.gas.text, page.rows.brake.text, page.rows.pause.text])
 	ok(input.pressed(WHEEL, "gas") == 0.0 and input.pressed(WHEEL, "brake") == 0.0, "pedals up count as nothing")
 	await axis(WHEEL, 5, 0.0)
 	await axis(WHEEL, 0, -0.5)
