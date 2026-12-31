@@ -17,7 +17,7 @@ It needs the 4.7 export templates. Serve the folder over http.
 | Tab or M, L | marshal's map and log, order by position or best lap |
 | T, 1 to 0 | tyre data and the dials, once the advanced settings are unlocked |
 
-Gamepads, racing wheels and touch work without set-up. In the menu, the d-pad or left stick moves, A picks, B or Start carries on. While driving, the right stick looks around: a light push pans, a firm one snaps to the left or right, down is the rear view (`core/look_around.gd`). On a touch screen the button with the steering wheel switches tilt steering on and off; the engine has no motion sensors in a browser, so `tools/shell.html` reads them. The page goes full screen on the first tap or key press, which is the soonest a browser allows (`core/full_screen.gd`).
+Gamepads, racing wheels and touch work without set-up. Options, Controller buttons gives any action another button, stick, trigger or pedal, one at a time or step by step, for each controller by itself (`core/pad_map.gd`, `core/pad_learner.gd`, `ui/pad_page.gd`). In the menu, the d-pad or left stick moves, A picks, B or Start carries on. While driving, the right stick looks around: a light push pans, a firm one snaps to the left or right, down is the rear view (`core/look_around.gd`). On a touch screen the button with the steering wheel switches tilt steering on and off; the engine has no motion sensors in a browser, so `tools/shell.html` reads them. The page goes full screen on the first tap or key press, which is the soonest a browser allows (`core/full_screen.gd`).
 
 ## Where things are
 
@@ -68,7 +68,7 @@ Gamepads, racing wheels and touch work without set-up. In the menu, the d-pad or
 
 ## Tests
 
-    for t in run rig audio human pace dials contact director race body driver menu helmets rivals hulls marshals wear rubber timeout drift chain card; do godot --headless --path godot --fixed-fps 20 -s test/$t.gd; done
+    for t in run rig audio human pace dials contact director race body driver menu helmets rivals hulls marshals wear rubber timeout drift chain card pads; do godot --headless --path godot --fixed-fps 20 -s test/$t.gd; done
     godot --headless --path godot --fixed-fps 20 -s test/race.gd -- indoor350
     godot --headless --path godot --fixed-fps 60 -s test/modes.gd        # every mode, played by a bot
     godot --headless --path godot --fixed-fps 60 -s test/builder.gd      # drawings, codes, every kart, the builder by mouse, finger and gamepad

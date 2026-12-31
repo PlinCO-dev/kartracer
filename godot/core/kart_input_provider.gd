@@ -40,7 +40,10 @@ var touch_throttle := 0.0
 var touch_brake := 0.0
 var touch_active := false
 var touch_ui := false
-var map := {"steer": 0, "gas": -1, "brake": -1, "flip": false}  # racing wheel axes, -1 = find by itself
+var pads := PadMap.new()     # which button does what
+var latest := 0              # the controller touched last
+var deaf := false            # a button is being picked for something: it does nothing else
+var _on := {}                # axes that count as pressed buttons right now
 
 var _keys := {}
 var _kt := 0.0
@@ -70,6 +73,7 @@ const BRAKE := [KEY_DOWN, KEY_S, KEY_SPACE]
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	pads.read()
 	touch_ui = DisplayServer.is_touchscreen_available()
 	if OS.has_feature("web"):
 		_motion = JavaScriptBridge.get_interface("KartTilt")
@@ -112,11 +116,48 @@ func _input(e: InputEvent) -> void:
 	elif e is InputEventScreenTouch:
 		_set_touch(true)
 	elif e is InputEventJoypadButton and e.pressed:
-		match e.button_index:
-			JOY_BUTTON_START: pause_pressed.emit()
-			JOY_BUTTON_Y: camera_pressed.emit()
-			JOY_BUTTON_BACK: reset_pressed.emit()
-			JOY_BUTTON_X when advanced: telemetry_pressed.emit()
+		latest = e.device
+		if deaf: return
+		if advanced and e.button_index == JOY_BUTTON_X and not pads.used(e.device, "b", JOY_BUTTON_X): telemetry_pressed.emit()
+		_act(e.device, func(c: Dictionary) -> bool: return c.k == "b" and c.i == e.button_index)
+	elif e is InputEventJoypadMotion:
+		if absf(e.axis_value) > 0.5: latest = e.device
+		if deaf: return
+		_act(e.device, func(c: Dictionary) -> bool:
+			if c.k != "a" or c.i != e.axis: return false
+			var id := "%d %d %s" % [e.device, c.i, c.get("full", 1.0) > c.get("rest", 0.0)]
+			var v := travel(e.device, c, e.axis_value)
+			var was: bool = _on.get(id, false)
+			_on[id] = v > (0.35 if was else 0.55)
+			return _on[id] and not was)
+
+func _act(d: int, meant: Callable) -> void:
+	var m := pads.of(d)
+	for q: Array in [["pause", pause_pressed], ["camera", camera_pressed], ["reset", reset_pressed], ["map", marshal_pressed], ["order", order_pressed]]:
+		if m[q[0]].any(meant): q[1].emit()
+
+## How far a control is pressed, 0 to 1.
+func travel(d: int, c: Dictionary, raw: float) -> float:
+	if c.k == "b": return 1.0 if Input.is_joy_button_pressed(d, c.i) else 0.0
+	if not c.has("full"): return pedal(d, c.i, raw)
+	return clampf(((raw - c.rest) / (c.full - c.rest) - 0.05) / 0.92, 0.0, 1.0)
+
+func pressed(d: int, action: String) -> float:
+	var v := 0.0
+	for c: Dictionary in pads.of(d)[action]: v = maxf(v, travel(d, c, Input.get_joy_axis(d, c.i) if c.k == "a" else 0.0))
+	return v
+
+## Steering of one controller before any of the help, -1 to 1.
+func steering(d: int) -> float:
+	var s := 0.0
+	var wheel := is_wheel(pads.name_of(d))
+	for c: Dictionary in pads.of(d).steer:
+		var v: float = Input.get_joy_axis(d, c.i) * signf(c.full)
+		s = v if wheel else stick(v)
+	if not wheel:
+		if Input.is_joy_button_pressed(d, JOY_BUTTON_DPAD_LEFT) and not pads.used(d, "b", JOY_BUTTON_DPAD_LEFT): s = -1.0
+		if Input.is_joy_button_pressed(d, JOY_BUTTON_DPAD_RIGHT) and not pads.used(d, "b", JOY_BUTTON_DPAD_RIGHT): s = 1.0
+	return s
 
 func _set_touch(on: bool) -> void:
 	if on != touch_ui:
@@ -243,30 +284,15 @@ func update(dt: float, k: KartPhysicsSolver) -> void:
 	var pad_b := 0.0
 	var pad_src := Source.PAD
 	look = Vector2.ZERO
-	for d in Input.get_connected_joypads():
-		var wheel := is_wheel(Input.get_joy_name(d))
-		var s := 0.0
-		var t := 0.0
-		var b := 0.0
-		if wheel:
-			s = Input.get_joy_axis(d, map.steer) * (-1.0 if map.flip else 1.0)
-			var ga: int = map.gas
-			var ba: int = map.brake
-			if ga < 0:
-				ga = JOY_AXIS_TRIGGER_RIGHT if Input.is_joy_known(d) else 2
-			if ba < 0:
-				ba = JOY_AXIS_TRIGGER_LEFT if Input.is_joy_known(d) else 3
-			t = pedal(d, ga, Input.get_joy_axis(d, ga))
-			b = pedal(d, ba, Input.get_joy_axis(d, ba))
-		else:
-			s = stick(Input.get_joy_axis(d, JOY_AXIS_LEFT_X))
-			# Wheels are left out: some have a pedal on these axes.
+	for d: int in pads.devices():
+		var wheel := is_wheel(pads.name_of(d))
+		var s := steering(d)
+		var t := pressed(d, "gas")
+		var b := pressed(d, "brake")
+		# Wheels are left out: some have a pedal on these axes.
+		if not wheel and not pads.used(d, "a", JOY_AXIS_RIGHT_X) and not pads.used(d, "a", JOY_AXIS_RIGHT_Y):
 			var l := Vector2(Input.get_joy_axis(d, JOY_AXIS_RIGHT_X), Input.get_joy_axis(d, JOY_AXIS_RIGHT_Y))
 			if l.length() > look.length(): look = l
-			t = maxf(pedal(d, JOY_AXIS_TRIGGER_RIGHT, Input.get_joy_axis(d, JOY_AXIS_TRIGGER_RIGHT)), 1.0 if Input.is_joy_button_pressed(d, JOY_BUTTON_A) else 0.0)
-			b = maxf(pedal(d, JOY_AXIS_TRIGGER_LEFT, Input.get_joy_axis(d, JOY_AXIS_TRIGGER_LEFT)), 1.0 if Input.is_joy_button_pressed(d, JOY_BUTTON_B) else 0.0)
-			if Input.is_joy_button_pressed(d, JOY_BUTTON_DPAD_LEFT): s = -1.0
-			if Input.is_joy_button_pressed(d, JOY_BUTTON_DPAD_RIGHT): s = 1.0
 		if absf(s) > absf(pad_s):
 			pad_s = s
 			pad_src = Source.WHEEL if wheel else Source.PAD

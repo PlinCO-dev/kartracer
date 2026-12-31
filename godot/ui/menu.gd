@@ -58,6 +58,7 @@ var result := "Race over"
 var results := ResultsList.new()
 var _result: Label
 var review := ReviewPage.new()
+var pad := PadPage.new()       # what the buttons of a controller do
 var full: Button               # full screen, beside the title
 var _touch := false
 var _trouble := ""
@@ -66,7 +67,7 @@ var _map := TrackThumb.new()
 var _edit: Button
 var _to_builder: Button
 var running := false           # there is something to carry on with
-var page := ""                 # "" what to play, then "setup", "paused", "results", "review", "options", "driver", "name", "number", "lock" or "advanced"
+var page := ""                 # "" what to play, then "setup", "paused", "results", "review", "options", "pad", "driver", "name", "number", "lock" or "advanced"
 var _base := ""                # where Back leads to from the last four
 var open := false              # the passcode has been given
 var _pages := {}
@@ -293,7 +294,12 @@ func _ready() -> void:
 		h.add_child(b)
 		_btns[q[0]] = b
 	_first.options = _btns.engine
+	_btns.pad = _plain(v, "Controller buttons", func() -> void: turn_to("pad"))
 	_back(v)
+	v = _page(col, "pad")
+	v.add_child(pad)
+	pad.build(self)
+	_first.pad = pad.first
 	_driver_page(col)
 	_lock_page(col)
 
@@ -416,6 +422,7 @@ func back() -> void:
 		"":
 			if running: turn_to("paused")
 		"name", "number": turn_to("driver")
+		"pad": turn_to("options")
 		_: turn_to(_base)
 
 ## Open a page. The advanced settings ask for the passcode first.
@@ -430,7 +437,8 @@ func turn_to(name: String) -> void:
 	_show_written()
 	for q: String in _pages:
 		_pages[q].visible = q == page
-	_title.text = {"setup": MODES[opt.mode][0], "paused": "Paused", "results": result, "review": "Lap review", "options": "Options", "driver": "Your driver", "name": "Your name", "number": "Your number", "lock": "Advanced settings", "advanced": "Advanced settings"}.get(page, "Kartracer")
+	_title.text = {"setup": MODES[opt.mode][0], "paused": "Paused", "results": result, "review": "Lap review", "options": "Options", "pad": "Controller buttons", "driver": "Your driver", "name": "Your name", "number": "Your number", "lock": "Advanced settings", "advanced": "Advanced settings"}.get(page, "Kartracer")
+	if page == "pad": pad.open()
 	opened.emit(page)
 	_focus()
 
@@ -599,6 +607,13 @@ func lock() -> void:
 	refresh()
 
 func _input(e: InputEvent) -> void:
+	if pad.listening():
+		# Whatever is pressed on the controller is the answer, not a way round the menu.
+		if e is InputEventJoypadButton or e is InputEventJoypadMotion: get_viewport().set_input_as_handled()
+		elif e is InputEventKey and e.pressed and e.keycode == KEY_ESCAPE:
+			pad.stop()
+			get_viewport().set_input_as_handled()
+			return
 	if page == "" and not running or not is_visible_in_tree() or not e is InputEventKey or not e.pressed:
 		return
 	if e.keycode == KEY_ESCAPE:

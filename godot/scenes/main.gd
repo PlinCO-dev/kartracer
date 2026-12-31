@@ -89,6 +89,7 @@ func _ready() -> void:
 		menu.opt.track = clampi(int(_args.track), 0, TrackStore.count() - 1)
 	_light()
 	add_child(input)
+	menu.pad.input = input
 	add_child(audio)
 	add_child(flags)
 	flags.director = director
@@ -135,7 +136,8 @@ func _ready() -> void:
 		if playing: _pause()
 		elif menu.page == "paused": _carry_on()
 		elif menu.page == "setup": _go())
-	input.camera_pressed.connect(func() -> void: _camera((mode + 1) % Cam.size()))
+	input.camera_pressed.connect(func() -> void:
+		if not _posing: _camera((mode + 1) % Cam.size()))
 	input.reset_pressed.connect(_rescue)
 	input.telemetry_pressed.connect(func() -> void: _tyres(not hud.telemetry))
 	menu.tyres.connect(_tyres)
