@@ -83,31 +83,71 @@ func set_feel(steering: float, grip_value: float) -> void:
 ## slide; the motor can always spin them; the front wheels turn further; weight at both ends slows the swing.
 ## Nothing here steers, brakes or lifts for the driver.
 const SLEEVE := 0.45       # share of the grip that is left at the back
-const FRONT := 0.55        # and at the front, on harder tyres
+const FRONT := 0.62        # and at the front, on harder tyres
 const FRONT_SOFT := 2.0    # their peak comes later, so they answer more gently
 const LOCK_OUT := 0.80     # radians of steering
-const SWING := 0.23        # yaw inertia for each kg, nearly twice the usual
+const SWING := 0.20        # yaw inertia for each kg, over one and a half times the usual
 const POWER := 98.0        # W for each kg, at the average power dial
 const PULL := 2.1          # most push of the motor against what the sleeves hold
 const SOFT := 4.0           # how gently the sleeves let go, against slicks
-const SCRUB := 1.2           # 1/s: wide tyres dragged round resist any turning, whichever way it goes
-const HAND := 420.0        # N m of the handbrake on the axle
+const SCRUB := 1.4           # 1/s: wide tyres dragged round resist any turning, whichever way it goes
+# The handbrake (HandLever): the driver's hand, a lever, a master cylinder and a caliper of its own on the rear disc.
+const REACH := 0.10        # s for the right hand from the wheel to the lever
+const RETURN := 0.18       # and back
+const STAY := 0.30         # s it waits there for another pull
+const HAND_FORCE := 180.0  # N at the grip, pulled as hard as it goes
+const HAND_RATIO := 11.0   # lever, grip to pushrod
+const BORE := 1.98e-4      # m2, a 5/8 inch master cylinder
+const FREE := 0.22         # share of the travel before the port closes and the pads touch
+const SPRUNG := [20.0, 15.0]  # N at the grip from the return spring, at rest and more over the travel
+const STIFF := 340.0       # N at the grip from the fluid for the square of the travel after that
+const LEVER_C := 9.0       # N s, what slows the lever down
+const HAND_CALIPER := 4.24e-5  # N m for each Pa: two pads at 0.4, 30 mm pistons, 75 mm out on the disc
+const HAND := 345.0        # N m on the axle, about all it gives
 # Steadied like a gyroscope: whatever angle the kart has to its path, it is slow to leave it, either way. It aims at
 # nothing and never turns the wheels. A flick of the steering or the handbrake lets the kart swing.
-const GYRO := 14.0           # 1/s, how strongly a change of angle is resisted
+const GYRO := 13.0           # 1/s, how strongly a change of angle is resisted
 const LOOSE := 0.0          # share of that left during a flick or with the handbrake on
-const FLICK := [0.45, 0.85]  # how far the steering has to jump, in shares of full lock, to begin to count and to count in full
+const FLICK := [0.32, 0.72]  # how far the steering has to jump, in shares of full lock, to begin to count and to count in full
 const CATCH := 2.9          # 1/s, how soon the kart is held again afterwards
 const FLICK_T := 0.22        # seconds in which it has to
 var sleeves := false
 var steady := 0.0               # 1 while the kart is held steady, less while it is let go
 var _calm := 0.0                # where the steering has been of late
-var handbrake := 0.0            # its own hydraulic line to the rear disc
+var handbrake := 0.0            # how hard the driver wants to pull, 0 to 1
+var hand_on := 0.0              # right hand: 0 on the wheel, 1 on the lever
+var lever := 0.0                # 0 at rest, 1 against the far stop
+var line_bar := 0.0             # pressure in its line
+var _stay := 0.0
+
+func hand_torque() -> float:
+	return line_bar * 1e5 * HAND_CALIPER
+
+## The hand has to get there first. Then the lever moves until spring and fluid push back as hard as the hand pulls, so
+## the braking follows the force of the hand, not the travel.
+func _pull_lever() -> void:
+	if handbrake > 0.02:
+		_stay = STAY
+		hand_on = minf(1.0, hand_on + H / REACH)
+	else:
+		_stay -= H
+		if _stay <= 0.0: hand_on = maxf(0.0, hand_on - H / RETURN)
+	var force := handbrake * HAND_FORCE if hand_on >= 1.0 else 0.0
+	var fluid := STIFF * pow(maxf(0.0, lever - FREE), 2.0)
+	lever = clampf(lever + (force - SPRUNG[0] - SPRUNG[1] * lever - fluid) / LEVER_C * H, 0.0, 1.0)
+	line_bar = STIFF * pow(maxf(0.0, lever - FREE), 2.0) * HAND_RATIO / BORE * 1e-5
+
+func _let_lever_go() -> void:
+	handbrake = 0.0
+	hand_on = 0.0
+	lever = 0.0
+	line_bar = 0.0
+	_stay = 0.0
 
 func set_drift(on: bool) -> void:
 	if on == sleeves: return
 	sleeves = on
-	handbrake = 0.0
+	_let_lever_go()
 	steady = 0.0
 	_calm = 0.0
 	if spec: setup(spec, track)
@@ -381,6 +421,9 @@ func place(x: float, y: float, heading: float, speed := 0.0) -> void:
 	if _kind == KartSpecs.TWO_STROKE:
 		engine_w = maxf(engine_w, _idle)
 	_acc = 0.0
+	_let_lever_go()
+	steady = 0.0
+	_calm = 0.0
 	hit = 0.0
 	for i in 4:
 		load[i] = _sag[i] * _kt
@@ -449,8 +492,9 @@ func _column() -> void:
 	_jolt *= 0.90
 	# Muscles learn the steady load within a tenth of a second; anything faster gets through.
 	_hold += (-sat - _hold) * (H / 0.09)
-	var k := ARM_K * arm_grip
-	column_torque = k * (arm_target - wheel_a) - ARM_C * arm_grip * (wheel_v - arm_v) + COLUMN_I * arm_grip * (arm_v - was) / H + _hold + sat + kick
+	var grip := arm_grip * (1.0 - 0.3 * hand_on)      # one hand steers while the other pulls
+	var k := ARM_K * grip
+	column_torque = k * (arm_target - wheel_a) - ARM_C * grip * (wheel_v - arm_v) + COLUMN_I * grip * (arm_v - was) / H + _hold + sat + kick
 	wheel_v += column_torque / COLUMN_I * H
 	wheel_a += wheel_v * H
 	if absf(wheel_a) > LOCK:
@@ -504,6 +548,7 @@ func _tyre(i: int, n: float, vlong: float, vlat: float, wr: float) -> void:
 
 func step() -> void:
 	steps += 1
+	if sleeves: _pull_lever()
 	_column()
 	spindles()
 
@@ -614,7 +659,7 @@ func step() -> void:
 	if sleeves:
 		r -= r * SCRUB * (0.35 + 0.65 * steady) * H
 		_calm += (steer - _calm) * H / FLICK_T
-		var free := maxf(smoothstep(FLICK[0], FLICK[1], absf(steer - _calm)), smoothstep(0.1, 0.6, handbrake))
+		var free := maxf(smoothstep(FLICK[0], FLICK[1], absf(steer - _calm)), smoothstep(0.1, 0.5, hand_torque() / HAND))
 		# Let go at once, taken hold of again within a third of a second.
 		var hold := lerpf(1.0, LOOSE, free)
 		steady = hold if hold < steady else minf(hold, steady + CATCH * H)
@@ -673,7 +718,7 @@ func _drive(rear_x: float, rear_k: float) -> void:
 	var inertia := _iax
 	var t_ax := 0.0
 	clutch_slip = 0.0
-	var stop_max := brake * _bmax + handbrake * HAND
+	var stop_max := brake * _bmax + hand_torque()
 	if throttle < 0.0:
 		# Reverse: a slow, gentle drive on either kart, for backing out of trouble.
 		engine_w = maxf(_idle, 0.0)

@@ -69,7 +69,7 @@ const STEER_R := [KEY_RIGHT, KEY_D]
 const GAS := [KEY_UP, KEY_W]
 const BRAKE := [KEY_DOWN, KEY_S, KEY_SPACE]
 const HAND := [KEY_SPACE, KEY_SHIFT]      # in drift mode
-const PULL := 14.0           # the lever goes from nothing to locked in a fourteenth of a second
+const PULL := 30.0           # how soon a key asks for all of it; the arm and the lever take their own time
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS

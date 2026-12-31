@@ -669,6 +669,7 @@ func _reset() -> void:
 	director.laps = GameMenu.LAPS[chosen.laps] if race else GameMenu.RUNS[chosen.runs] if game == GameMenu.DRIFT else 0
 	solver.set_drift(game == GameMenu.DRIFT)
 	input.drift = game == GameMenu.DRIFT
+	view.fit_lever(solver.sleeves)
 	me.body.inertia.y = solver._izz
 	laps_done.clear()
 	lap_numbers.clear()

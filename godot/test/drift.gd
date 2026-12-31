@@ -5,8 +5,8 @@ extends SceneTree
 ## links the bends of both halls near the middle of the track. Then the points.
 var fails := 0
 ## How the made-up person drives: seconds looked ahead, firmness and calm of the hands, angles, speeds, gas, handbrake.
-var thumb := {"a0": 0.45, "a1": 0.77, "ay": 3.83, "gas": 0.64, "hb": 0.24, "k1": 1.07, "kd": 0.18, "look": 0.56, "vmax": 7.48}
-var fingers := {"a0": 0.56, "a1": 0.75, "ay": 6.36, "gas": 0.55, "hb": 0.28, "k1": 0.62, "kd": 0.3, "look": 0.75, "vmax": 8.66}
+var thumb := {"a0": 0.5, "a1": 0.83, "ay": 4.71, "gas": 0.52, "hb": 0.16, "k1": 0.76, "kd": 0.25, "look": 0.68, "vmax": 6.75}
+var fingers := {"a0": 0.53, "a1": 0.7, "ay": 3.85, "gas": 0.45, "hb": 0.13, "k1": 1.02, "kd": 0.34, "look": 0.65, "vmax": 6.23}
 
 func check(ok: bool, what: String) -> void:
 	print(("ok    " if ok else "FAIL  ") + what)
@@ -96,7 +96,41 @@ func _steady(kind: int) -> void:
 	var calm: float = fastest.call(0.5, 0.5, false)
 	var flick: float = fastest.call(0.1, 1.0, false)
 	var hand: float = fastest.call(0.5, 0.5, true)
-	check(calm < 32.0 and flick > calm * 1.7 and hand > calm * 3.0, "%s: half lock turned in calmly changes the angle by %.0f degrees a second at most, a flick by %.0f, the handbrake by %.0f" % [KartSpecs.all()[kind].name, calm, flick, hand])
+	check(calm > 22.0 and calm < 40.0 and flick > calm * 1.7 and hand > calm * 2.4, "%s: half lock turned in calmly changes the angle by %.0f degrees a second at most, a flick by %.0f, the handbrake by %.0f" % [KartSpecs.all()[kind].name, calm, flick, hand])
+
+## The lever does what a real one does: the hand gets there first, the first part of the travel does nothing, and then
+## the pressure follows the force.
+func _lever() -> void:
+	var k := _kart(0)
+	k.place(0, 0, 0, 7.5)
+	var settle := func(pull: float) -> void:
+		k.handbrake = pull
+		for f in 60: k._pull_lever()
+	k.handbrake = 1.0
+	var n := 0
+	while k.lever == 0.0 and n < 100:
+		k._pull_lever()
+		n += 1
+	var reach := n * KartPhysicsSolver.H
+	var idle := 0.0
+	while k.line_bar == 0.0 and n < 200:
+		k._pull_lever()
+		idle = k.lever
+		n += 1
+	while k.hand_torque() < 300.0 and n < 300:
+		k._pull_lever()
+		n += 1
+	check(absf(reach - KartPhysicsSolver.REACH) < 0.01 and idle > 0.2 and n * KartPhysicsSolver.H < 0.2, "the hand takes %.2f s to the lever, %.0f %% of the travel is free, and the brake bites hard after %.2f s" % [reach, idle * 100, n * KartPhysicsSolver.H])
+	settle.call(1.0)
+	var full := k.hand_torque()
+	var far := k.lever
+	settle.call(0.5)
+	var half := k.hand_torque()
+	check(k.lever < far and half > 0.3 * full and half < 0.55 * full and absf(full - KartPhysicsSolver.HAND) < 60.0 and k.line_bar < 100.0 and far < 1.0, "pulled hard it gives %.0f N m, half as hard %.0f, at %.0f bar" % [full, half, k.line_bar])
+	settle.call(0.0)
+	check(k.lever == 0.0 and k.line_bar == 0.0 and k.hand_on == 1.0, "let go, it springs back and the brake is free, with the hand still there")
+	for f in 60: k._pull_lever()
+	check(k.hand_on == 0.0, "then the hand goes back to the wheel")
 
 func _run(tr: TrackData, kind: int, keys: bool, m: Dictionary, secs := 80.0) -> Dictionary:
 	var k := _kart(kind, tr)
@@ -258,6 +292,7 @@ func _init() -> void:
 	var u := OS.get_cmdline_user_args()
 	if u.is_empty() or "points" in u:
 		_points()
+		_lever()
 		for kind in KartSpecs.all().size():
 			_basics(kind)
 			_steady(kind)

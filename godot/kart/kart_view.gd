@@ -54,6 +54,7 @@ var tint := Color(0.42, 0.98, 1.0)    # edge of the ghost
 var _ghost_mat: ShaderMaterial
 var _team := Color(0.094, 0.408, 0.871)
 const INK := Color(0.05, 0.053, 0.06)
+var lever: HandLever         # only on a drift kart
 var _extra: Node3D            # bodywork only some classes have
 
 static func mat(n: String) -> StandardMaterial3D:
@@ -344,6 +345,17 @@ func set_kind(i: int) -> void:
 		body.add_child(_extra)
 	_rims(level)
 
+## The handbrake of a drift kart, or none.
+func fit_lever(on: bool) -> void:
+	if on == (lever != null): return
+	if on:
+		lever = HandLever.new()
+		body.add_child(lever)
+	else:
+		lever.free()
+		lever = null
+		rig.reach = 0.0
+
 ## Gold rims on the Club kart, dark ones on the two quickest.
 func _rims(level: String) -> void:
 	var c: Color = {"Club": Color(1.0, 0.80, 0.46), "Pro": Color(0.30, 0.31, 0.34), "Super": Color(0.16, 0.17, 0.19)}.get(level, Color.WHITE)
@@ -495,6 +507,10 @@ func pose(k: KartPhysicsSolver, dt: float, look: float) -> void:
 	spin.rotation.z = -wa
 	_linkage(wa)
 	rig.kart_roll = body.rotation.x
+	if lever:
+		lever.pull(k.lever)
+		rig.reach = k.hand_on
+		rig.lever = lever.grip()
 	rig.update(minf(dt, 0.1), Quaternion(column.basis) * Quaternion(Vector3.BACK, -wa), wa, k.steer_torque, k.throttle, k.brake, k.ay, k.ax, look, rough * sin(_phase * 19.0))
 	k.lean_y = rig.lean.x
 	k.lean_x = rig.lean.y

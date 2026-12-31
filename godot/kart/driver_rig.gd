@@ -87,6 +87,8 @@ var targets: Array[Node3D] = []                  # LeftHandIKTarget, RightHandIK
 var pivot: Array[Quaternion] = [Quaternion.IDENTITY, Quaternion.IDENTITY]   # palm about the closed fingers
 var _tilt := PackedFloat32Array([0.0, 0.0])
 var _twist0: Array[float] = [INF, INF]
+var reach := 0.0                                 # right hand: 0 on the wheel, 1 on the handbrake lever
+var lever := Transform3D()                       # where that lever is held, body space
 var _mt := 0.0
 var _from := 0.0
 var _to := 0.0
@@ -206,6 +208,17 @@ func _rib_gap(p: Vector3) -> float:
 ## Keep nine and three while the wheel is inside its normal range. Past 115 degrees the hand that has
 ## been carried too far lets go, swings over in an arc and takes a fresh hold; the other stays on.
 func _shuffle(dt: float, wheel_a: float) -> void:
+	if reach > 0.0:
+		# The other hand keeps the wheel, wherever it goes. Coming back, this one takes hold where it is comfortable.
+		if moving >= 0:
+			hold[moving] = _to
+			open[moving] = 0.0
+			moving = -1
+		if reach >= 1.0: hold[1] = 0.0 if absf(wheel_a) < 1.2 else wheel_a - signf(wheel_a) * 0.45
+		open[1] = sin(PI * reach)
+		if reach > 0.99: open[1] = 0.0
+		return
+	if open[1] > 0.0 and moving != 1: open[1] = 0.0
 	if moving >= 0:
 		_mt += dt / REGRIP_TIME
 		var t := clampf(_mt, 0.0, 1.0)
@@ -246,9 +259,15 @@ func _arm(k: int, sd: float, dt: float, wheel_q: Quaternion, iT: int) -> void:
 	var ha: int = idx["Hand" + n]
 	var fr := Rim.frame(hold[k], k == 1)
 	# In the air the hand follows an arc towards the driver, clear of the rim and the other hand.
-	fr.origin += Vector3(0, 0, 0.085) * open[k] + fr.basis.x * sd * 0.03 * open[k]
+	var air := open[k] if k == 0 or reach <= 0.0 else 0.0
+	fr.origin += Vector3(0, 0, 0.085) * air + fr.basis.x * sd * 0.03 * air
 	var hb := Basis(wheel_q) * fr.basis
 	var at_rim := wheel_q * fr.origin + wheel_at
+	if k == 1 and reach > 0.0:
+		# Out round the rim first, then down onto the grip.
+		var t := reach * reach * (3.0 - 2.0 * reach)
+		hb = Basis(hb.get_rotation_quaternion().slerp(lever.basis.get_rotation_quaternion(), t))
+		at_rim = at_rim.lerp(lever.origin, t) + Vector3(-0.045, 0.0, 0.05) * sin(PI * reach)
 	var wl := Vector3(WRIST_AT.x * sd, WRIST_AT.y, WRIST_AT.z)
 	var along := -wl.normalized()
 	_place(c)

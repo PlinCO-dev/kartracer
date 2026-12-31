@@ -91,6 +91,34 @@ func handbrake() -> void:
 	m.input.pads.pretend = {}
 	m.touch.set_process(false)
 
+## The driver's right hand on the handbrake lever, and its elbow and wrist on the way there and back.
+func arm() -> void:
+	await start(GameMenu.DRIFT, {"runs": 2})
+	var v: KartView = m.view
+	ok(v.lever != null and is_equal_approx(v.lever.arm.rotation.z, HandLever.REST), "a drift kart has a handbrake lever")
+	m.input.source = KartInputProvider.Source.TOUCH
+	m.input.touch_steer = 0.0
+	for i in 60: await process_frame
+	v.rig.reset_info()
+	var jump := 0.0
+	var was := v.rig.hand_tf[1].origin
+	var held := 9.0
+	var back := 0.0
+	for i in 110:
+		m.input.touch_hand = i < 40
+		await process_frame
+		var h := v.rig.hand_tf[1].origin
+		jump = maxf(jump, h.distance_to(was))
+		was = h
+		if i == 38:
+			held = h.distance_to(v.lever.grip().origin)
+			back = v.lever.arm.rotation.z - HandLever.REST
+	m.input.touch_hand = false
+	var home := (Basis(v.column.basis) * Basis(Vector3.BACK, -m.solver.wheel_a)) * Rim.point(v.rig.hold[1]) + v.column.position
+	ok(held < 0.001 and back > 0.3 and jump < 0.09, "the right hand pulls it back", "%.0f degrees, hand moves %.0f mm a frame at most" % [rad_to_deg(back), jump * 1000])
+	ok(was.distance_to(home) < 0.01 and v.rig.reach == 0.0, "and is back on the wheel afterwards")
+	ok(v.rig.info.elbow_min > 5.0 and v.rig.info.rib > 0.0 and v.rig.info.hand < 0.01, "elbow, ribs and wrist stay as they should", "elbow %.0f to %.0f degrees, ribs %.0f mm clear, wrist off by %.1f mm" % [v.rig.info.elbow_min, v.rig.info.elbow_max, v.rig.info.rib * 1000, v.rig.info.hand * 1000])
+
 ## Drifting: no flags, no time out, the track as new behind the kart, and a new run for somebody who is stuck.
 func repairs() -> void:
 	await start(GameMenu.DRIFT, {"runs": 2})
@@ -146,6 +174,7 @@ func repairs() -> void:
 	await start(GameMenu.RACE)
 	for q in 30: await process_frame
 	ok(not m.banner.quiet and not m.director.no_flags and m.flags.posts[0].kind != FlagControl.NONE and m.flags.posts.any(func(p) -> bool: return p.man and p.man.flag.visible), "a race has its flags")
+	ok(m.view.lever == null, "and no handbrake lever")
 
 func parts() -> void:
 	# The coach on laps it can know the answer for.
@@ -272,6 +301,7 @@ func solo() -> void:
 	await start(GameMenu.DRIFT, {"runs": 0})
 	ok(m.solver.sleeves and m.input.drift and m.director.laps == 1 and m.panel.gold > 1000, "drift: sleeves on the rear tyres", "gold %d" % m.panel.gold)
 	await handbrake()
+	await arm()
 	await repairs()
 	await start(GameMenu.DRIFT, {"runs": 0})
 	await drive(5, 0.8)
