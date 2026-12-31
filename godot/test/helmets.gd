@@ -68,10 +68,10 @@ func _pad() -> void:
 	for i in 5: await process_frame
 	var menu: GameMenu = main.menu
 	var row: Control = menu._names.helmet.get_parent()
-	menu.turn_to("options")
-	menu._btns.wheel[0].grab_focus()
+	menu.turn_to("driver")
+	menu._swatches.line[2][0].grab_focus()
 	await _tap(JOY_BUTTON_DPAD_DOWN)
-	ok(root.gui_get_focus_owner() and root.gui_get_focus_owner().get_parent() == row, "gamepad: down from the wheels lands on the Helmet row")
+	ok(root.gui_get_focus_owner() and root.gui_get_focus_owner().get_parent() == row, "gamepad: down from the stripes lands on the Helmet row")
 	for i in 3: await _tap(JOY_BUTTON_DPAD_RIGHT)
 	ok(root.gui_get_focus_owner() == row.get_child(2), "gamepad: right arrow reached")
 	await _tap(JOY_BUTTON_A)

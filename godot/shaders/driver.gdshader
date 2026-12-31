@@ -4,6 +4,8 @@ render_mode cull_disabled;
 // centimetres, so seams and stripes stay sharp close up without a texture.
 uniform int part = 1;
 uniform sampler2D print_t : filter_linear_mipmap, repeat_disable;
+uniform sampler2D digits : filter_linear_mipmap, repeat_disable;
+uniform int number = 51;                  // on the back of the hand
 uniform float hand = 1.0;                 // 1 right, -1 left
 uniform sampler2D cloth_n : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform vec3 base : source_color = vec3(0.02, 0.021, 0.025);
@@ -23,6 +25,11 @@ vec3 raised(vec3 n, vec3 v, float h) {
 	float d = dot(px, r1);
 	vec3 g = sign(d) * (dFdx(h) * r1 + dFdy(h) * cross(n, px)) * 0.01;
 	return normalize(abs(d) * n - g);
+}
+// One of the ten cells of `digits`, by its middle.
+float digit(vec2 a, float mid, int n) {
+	float x = (a.x - mid) * 2.0 + 0.5;
+	return texture(digits, vec2((float(n) + clamp(x, 0.02, 0.98)) * 0.1, a.y)).r * step(0.0, x) * step(x, 1.0);
 }
 float fine(float size, float across) { return 1.0 - smoothstep(0.25, 0.6, across / size); }
 void fragment() {
@@ -48,7 +55,7 @@ void fragment() {
 		vec2 k = vec2(0.5 + hand * (f.y + 2.0) / 3.4, 0.5 + (f.x - 6.2) / 3.4);
 		float in_a = step(0.0, a.x) * step(a.x, 1.0) * step(0.0, a.y) * step(a.y, 1.0);
 		float in_k = step(0.0, k.x) * step(k.x, 1.0) * step(0.0, k.y) * step(k.y, 1.0);
-		c = mix(c, white, texture(print_t, vec2(clamp(a.x, 0.0, 1.0) * 0.5, a.y)).r * in_a * on(f.y - 0.5));
+		c = mix(c, white, (number > 9 ? max(digit(a, 0.285, number / 10), digit(a, 0.715, number % 10)) : digit(a, 0.5, number)) * in_a * on(f.y - 0.5));
 		c = mix(c, navy, texture(print_t, vec2(0.5 + clamp(k.x, 0.0, 1.0) * 0.5, k.y)).r * in_k * cuff * inner);
 		r = 0.78;
 	} else if (part == 2) {

@@ -23,6 +23,12 @@ static func txt(c: CanvasItem, f: Font, s: String, at: Vector2, fs: int, col := 
 	at.x -= w * [0.0, 0.5, 1.0][al]
 	c.draw_string(f, at, s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
 
+## What of `s` fits in this width.
+static func fit(f: Font, s: String, fs: int, w: float) -> String:
+	if f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= w: return s
+	while s and f.get_string_size(s + "\u2026", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > w: s = s.left(-1)
+	return s.strip_edges() + "\u2026"
+
 static func box(c: CanvasItem, r: Rect2, col: Color, rad := 6.0) -> void:
 	var s := StyleBoxFlat.new()
 	s.bg_color = col

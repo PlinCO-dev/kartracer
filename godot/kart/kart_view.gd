@@ -53,6 +53,7 @@ var ghost := false
 var tint := Color(0.42, 0.98, 1.0)    # edge of the ghost
 var _ghost_mat: ShaderMaterial
 var _team := Color(0.094, 0.408, 0.871)
+const INK := Color(0.05, 0.053, 0.06)
 var _extra: Node3D            # bodywork only some classes have
 
 static func mat(n: String) -> StandardMaterial3D:
@@ -239,6 +240,7 @@ func _driver() -> void:
 		if parts[n] == 1:
 			var gm: ShaderMaterial = src.find_child(n, true, false).material_override
 			gm.set_shader_parameter("print_t", load("res://assets/glove_print.png"))
+			gm.set_shader_parameter("digits", load("res://assets/digits.png"))
 			gm.set_shader_parameter("hand", 1.0 if n == "GloveR" else -1.0)
 	var sk: Skeleton3D = suit.get_parent()
 	var d: Node3D = take.call("Driver", body)
@@ -355,7 +357,8 @@ func _rims(level: String) -> void:
 			for i in n.mesh.get_surface_count():
 				if n.mesh.surface_get_material(i).resource_name == "metal": n.set_surface_override_material(i, m)
 
-func set_team(main: Color, line: Color, number: int) -> void:
+## The helmet in team colours can have one of its own.
+func set_team(main: Color, line: Color, number: int, top := main) -> void:
 	_team = main
 	if _extra: _extra.get_meta("plate").albedo_color = main
 	paint.set_shader_parameter("main_c", main)
@@ -363,8 +366,11 @@ func set_team(main: Color, line: Color, number: int) -> void:
 	for m in suits:
 		m.set_shader_parameter("main_c", main)
 		m.set_shader_parameter("line_c", line)
+		m.set_shader_parameter("number", number)
+	(_team_helmet as MeshInstance3D).material_override.set_shader_parameter("main_c", top)
 	for l in plates:
 		l.text = str(number)
+		l.modulate = INK if main.get_luminance() > 0.5 else Color(0.86, 0.86, 0.84)
 
 ## See-through with a bright edge while the race director has taken the kart out of contact, and for GhostKart.
 var _solid_mats := {}
