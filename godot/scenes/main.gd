@@ -682,6 +682,9 @@ func _reset() -> void:
 	bot.pace = 0.93
 	var race := game <= GameMenu.DUEL
 	director.strict = race
+	flags.off = game == GameMenu.DRIFT
+	director.yellows = not flags.off
+	world.stands(not flags.off)
 	director.laps = GameMenu.LAPS[chosen.laps] if race else GameMenu.RUNS[chosen.runs] if game == GameMenu.DRIFT else 0
 	input.drift = solver.sleeves
 	solver.handbrake = 0.0

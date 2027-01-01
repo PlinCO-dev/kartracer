@@ -168,6 +168,7 @@ func solo() -> void:
 	await start(GameMenu.DRIFT, {"runs": 0})
 	ok(m.solver.sleeves and m.input.drift and m.director.laps == 1 and m.panel.gold > 1000 and m.solver.spec.power_mode == 2, "drift: the drift kart, sleeves on the rear tyres", "gold %d" % m.panel.gold)
 	await drive(15, 0.8, func() -> bool: return m.me.laps == 0)
+	ok(m.flags.off and not m.flags.visible and m.flags.shown(m.me) == FlagControl.NONE and m.banner.height() == 0.0 and m.world._stands.all(func(c): return c.disabled), "no marshals, flags or flag bar")
 	# Everything by its own button: handbrake, power mode, and another setup while it slides.
 	m.input._keys[KEY_SPACE] = true
 	for i in 12: await process_frame
@@ -192,7 +193,8 @@ func solo() -> void:
 	await drive(70, 0.7, func() -> bool: return m.menu.page == "results")
 	ok(m.menu.page == "results" and LapBook.drift_best(LapBook.drift_key("home12", KartSetupResource.FILES[0], 1)) >= 1234 and "points" in m.menu._result.text, "run over, points kept", m.menu._result.text)
 	await start(GameMenu.RACE)
-	ok(not m.solver.sleeves and not m.input.drift and m.ghost.tape == null, "a race after it is on ordinary tyres")
+	await process_frame                # the stands come back at the end of the frame
+	ok(not m.solver.sleeves and not m.input.drift and m.ghost.tape == null and m.flags.visible and not m.flags.off and m.world._stands.all(func(c): return not c.disabled), "a race after it is on ordinary tyres")
 	m._camera(3)
 	for i in 3: await process_frame
 	var v: Vector2 = root.get_visible_rect().size

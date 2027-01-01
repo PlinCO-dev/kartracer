@@ -27,6 +27,11 @@ class Post:
 var posts: Array[Post] = []      # the first stands at the line
 var director: RaceDirector
 var track: TrackData
+var off := false:                # nobody at the posts and no flags: drift mode
+	set(on):
+		off = on
+		visible = not on
+		if on: reset()
 var seen := {}                   # Racer -> flag it can see now
 var _pace := {}                  # Racer -> speed against the racing line's, with nobody in the way
 var _held := {}                  # Racer -> seconds stuck behind the same kart
@@ -124,7 +129,7 @@ func _to(from: float, to: float) -> float:
 
 ## Sixty times a second. racing: the lights have gone out.
 func tick(dt: float, racing: bool) -> void:
-	if director == null or director.field.is_empty() or posts.is_empty():
+	if off or director == null or director.field.is_empty() or posts.is_empty():
 		return
 	_clock += dt
 	if racing and _started < 0.0:
@@ -296,6 +301,7 @@ func _tell() -> void:
 							q.ai.yellow = true
 
 func show_frame(dt: float, ear: Vector3) -> void:
+	if off: return
 	for p in posts:
 		if p.man: p.man.show_frame(dt, ear)
 

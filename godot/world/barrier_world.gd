@@ -23,6 +23,7 @@ const WEIGHT := [5.0, 150.0, 5.0, 20.0]
 # of a blow. Nothing else holds the row back. The kart feels the same either way.
 const PUSH := [25.0, 1000.0, 25.0, 200.0]
 
+var _stands: Array[CollisionShape3D] = []
 var track: TrackData
 var hall: Hall
 var hdpe := PhysicsMaterial.new()
@@ -191,6 +192,10 @@ func _walls() -> void:
 			a.add_collision_exception_with(made[(q + 2) % n])
 	set_push(push)
 
+## Whether the marshals' stands are there. They are not in drift mode.
+func stands(on: bool) -> void:
+	for c in _stands: c.set_deferred("disabled", not on)
+
 ## What stands behind the barriers and does not give: pillars, marshals' stands and the railing, 2.4 m in from
 ## the walls of the hall. Karts and barriers only get there in a big crash.
 func _solids() -> void:
@@ -206,6 +211,7 @@ func _solids() -> void:
 		var i: int = q[0]
 		var o: float = (track.edge(i, q[1]) + FlagControl.OFF) * q[1]
 		_shape(f, stand, Transform3D(Basis(Vector3.UP, -track.heading(i)), Vector3(track.x[i] - track.ty[i] * o, 0.5, track.y[i] + track.tx[i] * o)))
+		_stands.append(f.get_child(-1))
 	var r: Array = hall.info.rect
 	for k in 4:
 		var s := BoxShape3D.new()

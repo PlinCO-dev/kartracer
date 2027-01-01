@@ -56,8 +56,12 @@ func _process(dt: float) -> void:
 	_drop = lerpf(_drop, 1.0 if left > 0.0 else 0.0, 1.0 - exp(-dt * 13.0))
 	queue_redraw()
 
+## Without marshals the bar only shows for a time out, when the course has to be put back.
+func _bare() -> bool:
+	return flags != null and flags.off and director != null and director.red <= 0.0
+
 func height() -> float:
-	return 26.0 * RaceStyle.scale_of(self)
+	return 0.0 if _bare() else 26.0 * RaceStyle.scale_of(self)
 
 func _draw() -> void:
 	if director == null: return
@@ -65,11 +69,7 @@ func _draw() -> void:
 	var h := height()
 	var mine := me and director.in_yellow(me)
 	var any := not director.zones.is_empty()
-	draw_rect(Rect2(0, 0, size.x, h), RaceStyle.AMBER if mine else Color(RaceStyle.BG, 0.88))
-	var stop := director.red > 0.0
-	draw_rect(Rect2(0, h - 3 * k, size.x, 3 * k), RaceStyle.RED if stop else RaceStyle.AMBER if any else RaceStyle.GREEN)
-	var words := ("TIME OUT   Putting the course back" if director.ready_to_mend else "TIME OUT   Stop safely") if director.time_out else "RED FLAG   Stop safely" if stop else "LOCAL YELLOW   Slow down, no passing" if mine else ("LOCAL YELLOW   Turn %d" % director._turn(_nearest()) if any else "GREEN")
-	RaceStyle.txt(self, RaceStyle.f7, words, Vector2(size.x / 2, h * 0.72), int(17 * k), RaceStyle.RED if stop else Color("#1c1204") if mine else (RaceStyle.AMBER if any else RaceStyle.GREEN), 1)
+	if not _bare(): _bar(k, h, mine, any)
 	_draw_flag(k, h)
 	if _drop < 0.02: return
 	# Long words go on more lines.
@@ -90,6 +90,13 @@ func _draw() -> void:
 		RaceStyle.txt(self, RaceStyle.f9, "%.1f" % left, o + Vector2(w - 18 * k, 40 * k), int(32 * k), RaceStyle.INK, 2)
 		draw_rect(Rect2(o.x + 18 * k, o.y + ch - 10 * k, w - 36 * k, 4 * k), Color(1, 1, 1, 0.15))
 		draw_rect(Rect2(o.x + 18 * k, o.y + ch - 10 * k, (w - 36 * k) * left / full, 4 * k), c)
+
+func _bar(k: float, h: float, mine: bool, any: bool) -> void:
+	draw_rect(Rect2(0, 0, size.x, h), RaceStyle.AMBER if mine else Color(RaceStyle.BG, 0.88))
+	var stop := director.red > 0.0
+	draw_rect(Rect2(0, h - 3 * k, size.x, 3 * k), RaceStyle.RED if stop else RaceStyle.AMBER if any else RaceStyle.GREEN)
+	var words := ("TIME OUT   Putting the course back" if director.ready_to_mend else "TIME OUT   Stop safely") if director.time_out else "RED FLAG   Stop safely" if stop else "LOCAL YELLOW   Slow down, no passing" if mine else ("LOCAL YELLOW   Turn %d" % director._turn(_nearest()) if any else "GREEN")
+	RaceStyle.txt(self, RaceStyle.f7, words, Vector2(size.x / 2, h * 0.72), int(17 * k), RaceStyle.RED if stop else Color("#1c1204") if mine else (RaceStyle.AMBER if any else RaceStyle.GREEN), 1)
 
 ## The flag the marshal ahead is showing me, and what it asks.
 func _draw_flag(k: float, h: float) -> void:
