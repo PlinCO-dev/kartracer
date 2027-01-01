@@ -56,6 +56,14 @@ func _init() -> void:
 func setup(spec: Dictionary, track: TrackData) -> void:
 	solver.setup(spec, track)
 	add_to_group("kart")
+	_body(spec)
+
+## Another setup while the kart is moving.
+func swap(spec: Dictionary) -> void:
+	solver.swap(spec)
+	_body(spec)
+
+func _body(spec: Dictionary) -> void:
 	mass = solver._m
 	center_of_mass_mode = CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = Vector3(0, (LOW + HIGH) / 2, 0)

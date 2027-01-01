@@ -30,8 +30,8 @@ const MODES := [["Race", "Against up to 9 rivals"], ["1 v 1", "One rival, no exc
 		["Drift", "Points for sliding"], ["Lap coach", "Learn the perfect lap"]]
 const LEVELS := [["Easy", 0.86], ["Medium", 0.94], ["Hard", 1.0], ["Expert", 1.035]]    # and how fast the rivals go
 ## How many there are of everything that is picked from a row.
-const MANY := {"mode": 5, "floor": 2, "wheel": 2, "rivals": 4, "level": 4, "laps": 4, "runs": 3, "ghost": 3, "assist": 3, "units": 2}
-var opt := {"mode": 0, "level": 2, "runs": 1, "ghost": 1, "assist": 0, "units": 0, "track": 0, "kart": 0, "helmet": 0, "floor": 0, "wheel": 0, "rivals": 2, "laps": 1, "help": true, "line": false, "tilt": false, "engine": true, "sound": true, "tyres": false, "dials": true}
+const MANY := {"mode": 5, "floor": 2, "wheel": 2, "rivals": 4, "level": 4, "laps": 4, "runs": 3, "ghost": 3, "setup": 3, "power": 3, "assist": 3, "units": 2}
+var opt := {"mode": 0, "level": 2, "runs": 1, "ghost": 1, "setup": 0, "power": 1, "assist": 0, "units": 0, "track": 0, "kart": 0, "helmet": 0, "floor": 0, "wheel": 0, "rivals": 2, "laps": 1, "help": true, "line": false, "tilt": false, "engine": true, "sound": true, "tyres": false, "dials": true}
 const DRIVER_PAGES := ["driver", "name", "number"]
 const PART := {"body": "Kart", "line": "Stripes", "helmet": "Helmet colour"}
 var me := DriverCard.new()
@@ -235,6 +235,8 @@ func _ready() -> void:
 	_note.size_flags_horizontal = SIZE_EXPAND_FILL
 	_note.size_flags_vertical = SIZE_SHRINK_CENTER
 	look.add_child(_note)
+	_choice(v, "setup", ["Drift kart", "Rental grip", "Pro racing"])
+	_choice(v, "power", ["Mode 1, gentle", "Mode 2", "Mode 3, all of it"])
 	_choice(v, "rivals", ["Alone", "3 rivals", "5 rivals", "9 rivals"])
 	_choice(v, "level", LEVELS.map(func(l: Array) -> String: return l[0]))
 	_choice(v, "laps", ["5 laps", "10 laps", "20 laps", "No limit"])
@@ -648,6 +650,7 @@ func _tell() -> void:
 	var t := "Left thumb steers. Slide up a pedal for more. Hold Brake when stopped to reverse"
 	if not _touch:
 		t = "Arrows or WASD drive. C camera, M map, L order, R back on track, Esc pause. Hold brake to reverse"
+		if opt.mode == DRIFT: t = "Arrows or WASD drive, also brake and throttle together. Space handbrake, V power mode, K next kart, C camera, R back on track, Esc pause"
 	elif _trouble == "denied":
 		t = "The browser has blocked the motion sensors, so your left thumb steers. Allow motion for this site, then reload"
 	elif opt.tilt:
@@ -765,7 +768,7 @@ func refresh() -> void:
 	if _was != "" and now != _was: Keep.write_all("options", opt)
 	_was = now
 	var race: bool = opt.mode <= DUEL
-	for q: Array in [["rivals", opt.mode == RACE], ["level", race and (opt.mode == DUEL or opt.rivals > 0)], ["laps", race], ["runs", opt.mode == DRIFT], ["ghost", opt.mode == ATTACK]]:
+	for q: Array in [["rivals", opt.mode == RACE], ["level", race and (opt.mode == DUEL or opt.rivals > 0)], ["laps", race], ["runs", opt.mode == DRIFT], ["ghost", opt.mode == ATTACK], ["setup", opt.mode == DRIFT], ["power", opt.mode == DRIFT and opt.setup == 0]]:
 		_rows[q[0]].visible = q[1]
 	_who.text = me.called()
 	_no.text = "Number %d" % me.number
@@ -789,14 +792,16 @@ func refresh() -> void:
 		_paint(_btns[k], opt[k])
 	_tell()
 	_paint(_go, true)
-	var sp: Dictionary = KartSpecs.all()[opt.kart]
+	_names.kart.get_parent().visible = opt.mode != DRIFT
+	var su: KartSetupResource = KartSetupResource.open(KartSetupResource.FILES[opt.setup]) if opt.mode == DRIFT else null
+	var sp: Dictionary = KartSpecs.tuned(su) if su else KartSpecs.all()[opt.kart]
 	var level := KartSpecs.class_of(sp)
 	_names.track.text = TrackStore.name_of(opt.track)
 	_names.kart.text = "%s, %s" % [sp.name, "hire kart" if level == "Hire" else level + " class"]
 	_map.show_line(TrackStore.outline(opt.track))
 	_edit.visible = not TrackStore.drawing(opt.track).is_empty()
 	var top := ". Up to %d %s" % [roundi(sp.vmax * (2.237 if opt.units == 1 else 3.6)), "mph" if opt.units == 1 else "km/h"] if sp.has("vmax") else ""
-	_note.text = "%s.\n%s%s. Kart %d kg, driver %d kg" % [TrackStore.note_of(opt.track), sp.note, top, sp.mass_kart, sp.mass_driver]
+	_note.text = "%s.\n%s%s. Kart %d kg, driver %d kg" % [TrackStore.note_of(opt.track), su.note if su else sp.note, top, sp.mass_kart, sp.mass_driver]
 
 ## While a drawing is being tried out, the pause leads back to it.
 func can_build(on: bool) -> void:

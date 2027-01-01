@@ -20,7 +20,7 @@ class Map extends Control:
 			var y := PackedVector2Array()
 			for i in range(int(z.x / t.ds), int(z.y / t.ds) + 1): y.append(at.call(i))
 			if y.size() > 1: draw_polyline(y, Color(RaceStyle.AMBER, 0.85), 5.4 * s, true)
-		if m.flags:
+		if m.flags and not m.flags.off:
 			for q in m.flags.posts:
 				var i := int(q.at / t.ds)
 				var p: Vector2 = at.call(i) + Vector2(t.tx[i], t.ty[i]).orthogonal() * 5.2 * s

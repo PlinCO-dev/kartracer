@@ -37,8 +37,9 @@ static func perfect(t: TrackData, kart: int, floor: int) -> LapTape:
 		_perfect[k] = LapTape.unpack(all[t.id][kart][mini(floor, all[t.id][kart].size() - 1)])
 	return _perfect[k]
 
-static func drift_key(track: String, kart: int, laps: int) -> String:
-	return "%s %d %d" % [track, kart, laps]
+## setup: one of KartSetupResource.FILES.
+static func drift_key(track: String, setup: String, laps: int) -> String:
+	return "%s %s %d" % [track, setup, laps]
 
 static func drift_best(k: String) -> int:
 	var v: Variant = Keep.read_all("drift").get(k)

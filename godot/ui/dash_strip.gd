@@ -42,7 +42,7 @@ func _draw() -> void:
 		draw_rect(Rect2(x0 + (i + 5) * seg + (4 * k if i >= 0 else 0.0), o.y + 14 * k, seg - 2 * k, 18 * k), c if on or back else Color(1, 1, 1, 0.10))
 	RaceStyle.txt(self, RaceStyle.f7, "%.1f kW" % absf(kw) if elec else "%d rpm" % (int(s.rpm() / 100) * 100), Vector2(x0, o.y + 58 * k), int(20 * k))
 	var cut: bool = s.torque_limit < 1.0
-	RaceStyle.txt(self, RaceStyle.f7, "MARSHAL LIMIT 50%" if cut else "PRO %d%%" % roundi(s.power_pct), Vector2(x0 + 193 * k, o.y + 58 * k), int(18 * k), RaceStyle.RED if cut else RaceStyle.DIM, 2)
+	RaceStyle.txt(self, RaceStyle.f7, "MARSHAL LIMIT 50%" if cut else "MODE %d" % s.spec.power_mode if s.sleeves else "PRO %d%%" % roundi(s.power_pct), Vector2(x0 + 193 * k, o.y + 58 * k), int(18 * k), RaceStyle.RED if cut else RaceStyle.DIM, 2)
 	# Lap clock and the running difference.
 	var x1 := o.x + w - 16 * k
 	RaceStyle.txt(self, RaceStyle.f9, Hud.time_text(me.lap), Vector2(x1, o.y + 32 * k), int(27 * k), RaceStyle.INK if me.valid or me.laps < 0 else RaceStyle.DIM, 2)

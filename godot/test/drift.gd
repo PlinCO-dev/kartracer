@@ -1,58 +1,191 @@
 extends SceneTree
-## godot --headless --path godot -s test/drift.gd
-## Drift mode. The tail goes out as far as the steering asks and stays there; a person with keys or a thumb, a
-## fifth of a second late, gets round both tracks sliding through the bends; and points are counted as they should be.
+## godot --headless --path godot -s test/drift.gd [-- forces|slides|points|setups|<track>]
+## The drift kart. What its sleeves, motor, brakes and steering do on their own, what a slide answers to, and whether a
+## person with keys or a thumb, a fifth of a second late, gets round sliding. The angles, the speed and the time from
+## one side to the other are those of the Battle Aero video: 30 to 50 degrees, 15 to 25 km/h, about a second.
 var fails := 0
 
 func check(ok: bool, what: String) -> void:
 	print(("ok    " if ok else "FAIL  ") + what)
 	if not ok: fails += 1
 
-func _kart(kind: int, tr: TrackData = null) -> KartPhysicsSolver:
+static func deg(a: float) -> int:
+	return roundi(rad_to_deg(a))
+
+func _setup(mode := 0, change := {}) -> KartSetupResource:
+	var s: KartSetupResource = KartSetupResource.open("BattleAero_Drift_Kart").duplicate()
+	s.power_mode = mode
+	for q: String in change: s.set(q, change[q])
+	return s
+
+func _kart(s: KartSetupResource, tr: TrackData = null) -> KartPhysicsSolver:
 	var k := KartPhysicsSolver.new()
-	k.setup(KartSpecs.all()[kind], tr)
+	k.setup(KartSpecs.tuned(s), tr)
 	k.set_feel(KartSpecs.TIERS.average.steering, KartSpecs.TIERS.average.grip)
 	k.set_power(KartSpecs.TIERS.average.power)
-	k.sleeves = true
 	return k
 
-## Right for four seconds, nothing for one, then left, on an open floor.
-func _angle(kind: int, v0: float) -> void:
-	var k := _kart(kind)
-	k.place(0, 0, 0, v0)
-	var p := KartInputProvider.new()
-	p.drift = true
-	p.source = KartInputProvider.Source.TOUCH
-	p.touch_throttle = 1.0
-	var most := 0.0
-	var err := 0.0
-	var n := 0
-	var straight := 0.0
-	for f in 60 * 9:
-		var t := f / 60.0
-		p.touch_steer = 1.0 if t < 4.0 else 0.0 if t < 5.0 else -1.0
-		p.update(1.0 / 60, k)
-		k.steer = p.steer
-		k.throttle = p.throttle
-		k.brake = p.brake
-		k.advance(1.0 / 60)
-		var out := -atan2(k.v, k.u)
-		most = maxf(most, absf(out))
-		if t > 1.0 and t < 4.0 or t > 6.0:
-			err += absf(absf(out) - KartInputProvider.SLIDE)
-			n += 1
-		if t > 4.8 and t < 5.0: straight = maxf(straight, absf(out))
-	p.free()
-	check(err / n < 0.2 and most < 0.85 and straight < 0.15 and k.speed() > 2.5, "%s from %.1f m/s: slides at %.0f degrees, never beyond %.0f, straight again within a second (%.0f), %.1f m/s at the end" % [k.spec.name, v0, rad_to_deg(KartInputProvider.SLIDE - err / n), rad_to_deg(most), rad_to_deg(straight), k.speed()])
+## Degrees the nose points to the right of where the kart goes.
+static func out(k: KartPhysicsSolver) -> float:
+	return rad_to_deg(-atan2(k.v, k.u))
 
-func _laps(id: String, kind: int, keys: bool) -> void:
+func run(k: KartPhysicsSolver, sec: float, steer := 0.0, gas := 0.0, brake := 0.0, hand := 0.0) -> void:
+	for i in roundi(sec * 60):
+		k.steer = steer
+		k.throttle = gas
+		k.brake = brake
+		k.handbrake = hand
+		k.advance(1.0 / 60)
+
+func _forces() -> void:
+	var k := _kart(_setup())
+	# The sleeves: a peak within a few degrees, then flat.
+	var side := func(slide: float) -> float:
+		k._tyre(2, 400.0, 6.0 * cos(slide), 6.0 * sin(slide), 6.0 * cos(slide))
+		return sqrt(k._tfx * k._tfx + k._tfy * k._tfy) / 400.0
+	var peak := 0.0
+	var at := 0.0
+	for i in range(1, 90):
+		var f: float = side.call(deg_to_rad(i * 0.5))
+		if f > peak:
+			peak = f
+			at = i * 0.5
+	var flat := []
+	for a in [15, 25, 40, 60, 90]: flat.append(side.call(deg_to_rad(a)))
+	check(at < 5.0 and peak > flat[0] * 1.06 and flat.max() - flat.min() < 0.01 and flat[0] > 0.25 and flat[0] < 0.47, "sleeves let go at %.1f degrees, %.2f g, and then hold %.2f g at any angle" % [at, peak, flat[0]])
+	k.place(0, 0, 0, 5.0)
+	var cold: float = side.call(0.5)
+	run(k, 20, 1.0, 1.0)
+	check(is_equal_approx(side.call(0.5), cold), "twenty seconds of wheelspin change nothing")
+	# Lock, and both rear wheels on the floor in a slide.
+	k.place(0, 0, 0)
+	run(k, 1.0, 1.0)
+	check(deg(k.delta) >= 48 and rad_to_deg(maxf(k.angle[0], k.angle[1])) < 58.0, "%d degrees of lock, %d and %d at the wheels" % [deg(k.delta), deg(k.angle[0]), deg(k.angle[1])])
+	k.place(0, 0, 0, 6.0)
+	run(k, 2.0, 1.0, 1.0)
+	check(minf(k.load[2], k.load[3]) > 250.0, "both rear wheels stay down in a slide: %d and %d N" % [k.load[2], k.load[3]])
+	# Motor: three modes, each quicker to spin up and with more revs.
+	var took := []
+	var tops := []
+	for m in 3:
+		var q := _kart(_setup(m))
+		q.place(0, 0, 0, 1.0)
+		var t := 0.0
+		while q.axle_w * q._rr < q.u + 2.0 and t < 3.0:
+			run(q, 1.0 / 60, 0.0, 1.0)
+			t += 1.0 / 60
+		took.append(t)
+		run(q, 3.0, 0.0, 1.0)
+		tops.append(q.axle_w * q._rr)
+	check(took[0] > took[1] and took[1] > took[2] and took[2] < 0.1 and tops[0] < tops[1] and tops[1] < tops[2], "modes 1 to 3: wheelspin after %.2f, %.2f and %.2f s, up to %.0f, %.0f and %.0f m/s" % [took[0], took[1], took[2], tops[0], tops[1], tops[2]])
+	# Handbrake: the axle stops at once.
+	k = _kart(_setup())
+	k.place(0, 0, 0, 7.0)
+	run(k, 0.12, 0.0, 0.0, 0.0, 1.0)
+	check(k.locked and k.axle_w < 0.5, "handbrake locks the axle within a tenth of a second")
+	k.place(0, 0, 0, 7.0)
+	run(k, 0.3, 0.0, 0.0, 1.0)
+	check(k.locked, "and so does the whole pedal")
+	# Changing the setup on the move.
+	k.place(0, 0, 0, 7.0)
+	run(k, 1.0, 1.0, 1.0)
+	var was := [k.u, k.v, k.r, k.delta]
+	k.swap(KartSpecs.tuned(KartSetupResource.open("Pro_Racing_Kart")))
+	check(was == [k.u, k.v, k.r, k.delta] and not k.sleeves, "another setup in the middle of a slide keeps the motion")
+	run(k, 3.0, 0.3, 0.3)
+	check(is_finite(k.u) and absf(out(k)) < 20.0, "and the kart grips again")
+
+func _slides() -> void:
+	# The throttle sets the angle.
+	var held := []
+	for gas: float in [0.5, 0.7, 1.0]:
+		var k := _kart(_setup(1))
+		k.place(0, 0, 0, 6.0)
+		run(k, 3.0, 1.0, gas)
+		held.append(out(k))
+	check(held[1] > held[0] + 2.0 and held[2] > held[1] + 2.0, "more throttle, more angle: %d, %d, %d degrees" % held)
+	for m in 3:
+		var k := _kart(_setup(m))
+		k.place(0, 0, 0, 6.0)
+		run(k, 2.0, 1.0, 1.0)
+		var from := out(k)
+		var least := 90.0
+		var most := 0.0
+		for i in 120:
+			run(k, 1.0 / 60, 1.0, 1.0)
+			least = minf(least, out(k))
+			most = maxf(most, out(k))
+		check(least > 25.0 and most < 55.0 and k.speed() > 4.0 and k.speed() < 8.5 and k.delta < -0.25, "mode %d: holds %d to %d degrees on opposite lock, %d km/h" % [m + 1, least, most, k.speed() * 3.6])
+		var t := 0.0
+		while out(k) > -25.0 and t < 4.0:
+			run(k, 1.0 / 60, -1.0, 1.0)
+			t += 1.0 / 60
+		check(t > 0.4 and t < 1.5, "mode %d: to the other side in %.1f s" % [m + 1, t])
+		t = 0.0
+		while absf(out(k)) > 6.0 and t < 4.0:
+			run(k, 1.0 / 60, 0.0, 0.3)
+			t += 1.0 / 60
+		run(k, 1.0, 0.0, 0.3)
+		check(t < 1.3 and absf(out(k)) < 4.0, "mode %d: let go, straight again in %.1f s" % [m + 1, t])
+	# Handbrake entry, against the same bend without it.
+	var got := []
+	for hand: float in [0.0, 1.0]:
+		var k := _kart(_setup())
+		k.place(0, 0, 0, 7.0)
+		run(k, 0.6, 0.5, 0.0, 0.0, hand)
+		got.append(out(k))
+	check(got[1] > got[0] + 12.0, "handbrake into a bend: %d degrees in place of %d" % [got[1], got[0]])
+	# Brake on the throttle in the middle of a slide.
+	var arc := []
+	for foot: float in [0.0, 0.25]:
+		var k := _kart(_setup(1))
+		k.place(0, 0, 0, 6.5)
+		run(k, 2.0, 0.8, 1.0)
+		var nose := 0.0
+		var spin := 0.0
+		var turned := k.yaw + atan2(k.v, k.u)
+		var far := 0.0
+		for i in 60:
+			run(k, 1.0 / 60, 0.8, 1.0, foot)
+			nose += (k.load[0] + k.load[1]) / 60
+			spin += (k.axle_w * k._rr - k.u) / 60
+			far += k.speed() / 60
+		arc.append([nose, spin, far / (k.yaw + atan2(k.v, k.u) - turned), out(k)])
+	check(arc[1][0] > arc[0][0] + 20.0 and arc[1][1] > 1.0 and arc[1][2] < arc[0][2] * 0.9 and arc[1][3] > 20.0, "left foot on the brake: %d N more on the nose, radius %.1f in place of %.1f m, rear still spinning %.1f m/s too fast" % [arc[1][0] - arc[0][0], arc[1][2], arc[0][2], arc[1][1]])
+	# What the assist does.
+	var most := []
+	for help: float in [0.0, 0.8]:
+		var k := _kart(_setup(2, {"counter_steer_assist_strength": help}))
+		k.place(0, 0, 0, 6.0)
+		var w := 0.0
+		for i in 240:
+			run(k, 1.0 / 60, 1.0, 1.0)
+			w = maxf(w, absf(out(k)))
+		most.append(w)
+	check(most[0] > 90.0 and most[1] < 60.0, "full lock, full throttle, mode 3: a spin without the assist (%d degrees), a slide with it (%d)" % most)
+
+func _setups() -> void:
+	for f: String in KartSetupResource.FILES:
+		var s := KartSetupResource.open(f)
+		var d := KartSpecs.tuned(s)
+		check(s.title != "" and d.mass_kart > 50.0 and d.cg_h > 0.1, "%s: %s, %d degrees of lock, %d %% on the front" % [f, s.title, s.max_steering_angle_deg, s.front_weight * 100])
+	var told := [0]
+	var s := _setup()
+	s.changed.connect(func() -> void: told[0] += 1)
+	s.rear_sleeve_friction = 0.3
+	s.power_mode = KartSetupResource.PowerMode.MODE_3
+	check(told[0] == 2 and is_equal_approx(KartSpecs.tuned(s).sleeve_mu, 0.3), "a value changed by hand is told and used")
+
+func _laps(id: String, mode: int, keys: bool) -> void:
 	var tr := TrackData.load_file("res://assets/%s.json" % id)
-	var k := _kart(kind, tr)
+	var k := _kart(_setup(mode), tr)
 	var s0 := tr.n - 40
-	k.place(tr.x[s0], tr.y[s0], tr.heading(s0))
+	k.place(tr.x[s0], tr.y[s0], tr.heading(s0), 2.0)
 	var p := KartInputProvider.new()
 	p.drift = true
 	p.source = KartInputProvider.Source.KEYS if keys else KartInputProvider.Source.TOUCH
+	var b := DriftBot.new()
+	b.bold = not keys
 	var late := []
 	var score := DriftScore.new()
 	var laps := -1
@@ -61,47 +194,44 @@ func _laps(id: String, kind: int, keys: bool) -> void:
 	var spins := 0
 	var last_hit := -9.0
 	var slid := 0.0
+	var wide := 0.0
+	var fast := 0.0
 	var t := 0.0
-	while t < 85.0:
+	while t < 110.0:
 		t += 1.0 / 60
-		var sp := k.speed()
-		var way := k.yaw + (atan2(k.v, maxf(k.u, 0.3)) if sp > 1.0 else 0.0)
-		var far := 2.5 + sp * 0.7
-		var look := (k.track_i + int(far / tr.ds)) % tr.n
-		var o: float = tr.line_o[look] * 0.6
-		var a := wrapf(atan2(tr.y[look] + tr.tx[look] * o - k.py, tr.x[look] - tr.ty[look] * o - k.px) - way, -PI, PI)
-		# How hard the road turns, m/s2. Beyond 5 it takes a slide.
-		var turn := 2.0 * sin(clampf(a, -1.4, 1.4)) / far * sp * sp
-		var ask := turn / 5.0 * 0.35 if absf(turn) < 5.0 else signf(turn) * minf(1.0, 0.35 + (absf(turn) - 5.0) / 4.0 * 0.65)
-		var top := 99.0
-		for m in range(0, 20, 2):
-			var v: float = tr.line_v[(k.track_i + int(m / tr.ds)) % tr.n] * 0.70
-			top = minf(top, sqrt(v * v + 5.0 * maxf(0, m - 1.0)))
-		var key := ask
+		b.drive(k, tr)
+		var key := b.steer
 		if keys:
+			# On or off, tapped often enough to come to about what is wanted.
 			var soon := p._ks
 			for w: Array in late: soon = move_toward(soon, w[0], (3.2 if w[0] != 0.0 else 1.95) / 60.0)
 			key = 0.0
-			if absf(ask) > 0.12 and (ask - soon) * signf(ask) > 0.05: key = signf(ask)
-			elif (ask - soon) * signf(soon) < -0.35: key = -signf(soon)
-		late.append([key, sp < top, sp > top + 1.5])
-		var d: Array = late.pop_front() if late.size() > 11 else [0.0, true, false]
+			if absf(b.steer) > 0.1 and (b.steer - soon) * signf(b.steer) > 0.05: key = signf(b.steer)
+			elif (b.steer - soon) * signf(soon) < -0.35: key = -signf(soon)
+		late.append([key, b.throttle, b.brake])
+		var d: Array = late.pop_front() if late.size() > 11 else [0.0, 1.0, 0.0]
 		p._keys.clear()
 		if keys:
 			if d[0] > 0: p._keys[KEY_RIGHT] = true
 			if d[0] < 0: p._keys[KEY_LEFT] = true
+			if d[1] > 0.5: p._keys[KEY_UP] = true
+			if d[2] > 0.1: p._keys[KEY_DOWN] = true
 		else:
 			p.touch_steer = d[0]
-		if d[1]: p._keys[KEY_UP] = true
-		if d[2]: p._keys[KEY_DOWN] = true
+			p.touch_throttle = d[1]
+			p.touch_brake = d[2]
 		p.update(1.0 / 60, k)
 		k.steer = p.steer
 		k.throttle = p.throttle
 		k.brake = p.brake
+		k.handbrake = p.handbrake
 		k.advance(1.0 / 60)
-		var out := absf(atan2(k.v, maxf(k.u, 0.1)))
-		if sp > 3.0 and out > DriftScore.LEAST: slid += 1.0 / 60
-		if sp > 2.0 and out > 1.2: spins += 1
+		var a := absf(atan2(k.v, maxf(k.u, 0.1)))
+		var sp := k.speed()
+		fast = maxf(fast, sp)
+		if sp > 2.5 and a > DriftScore.LEAST: slid += 1.0 / 60
+		if sp > 2.5: wide = maxf(wide, a)
+		if sp > 2.0 and a > 1.4: spins += 1
 		if k.hit > 1.0:
 			if t - last_hit > 0.6: hits += 1
 			last_hit = t
@@ -111,7 +241,8 @@ func _laps(id: String, kind: int, keys: bool) -> void:
 		prev = k.track_i
 	score.finish()
 	p.free()
-	check(laps >= 1 and spins == 0 and hits <= 8 and slid > 6.0 and score.total > 150.0, "%s, %s, %s: %d laps in 85 s, %.0f s of it sliding, %d hits, no spin, %d points" % [tr.title, k.spec.name, "keys" if keys else "thumb", laps, slid, hits, score.total])
+	var per := score.total / (laps * tr.length) if laps > 0 else 0.0
+	check(laps >= 1 and spins == 0 and hits <= 8 and slid > 40.0 and score.total > 400.0, "%s, mode %d, %s: %d laps in 110 s, %.0f s of it sliding, widest %d degrees, %d km/h at most, %d hits, %d points, %.1f a metre" % [tr.title, mode + 1, "keys" if keys else "thumb", laps, slid, deg(wide), fast * 3.6, hits, score.total, per])
 
 func _points() -> void:
 	var k := KartPhysicsSolver.new()
@@ -138,13 +269,13 @@ func _points() -> void:
 
 func _init() -> void:
 	var u := OS.get_cmdline_user_args()
-	if u.is_empty() or "angle" in u:
-		_points()
-		for kind in 2:
-			for v0: float in [5.5, 8.5]: _angle(kind, v0)
+	if u.is_empty() or "points" in u: _points()
+	if u.is_empty() or "setups" in u: _setups()
+	if u.is_empty() or "forces" in u: _forces()
+	if u.is_empty() or "slides" in u: _slides()
 	for id: String in ["indoor350", "home12"]:
 		if u.is_empty() or id in u:
-			for kind in 2:
-				for keys: bool in [true, false]: _laps(id, kind, keys)
+			for mode in 2:
+				for keys: bool in [true, false]: _laps(id, mode, keys)
 	print("%d failed" % fails)
 	quit(1 if fails else 0)

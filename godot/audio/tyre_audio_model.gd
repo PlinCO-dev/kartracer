@@ -24,6 +24,10 @@ func update(k: KartPhysicsSolver) -> void:
 		var p := _p[k.surface[i]]
 		wheel(i, k.slip[i] * PEAK, k.load[i], k.wheel_w[i], absf(k.u) + absf(k.v), k._rf if i < 2 else k._rr, k.temp[i], p)
 		e += p.echo * 0.25
+		# Plastic sleeves scrape along, they do not sing.
+		if k.sleeves and i > 1:
+			out[i * STRIDE + SQUEAL] *= 0.22
+			out[i * STRIDE + SCRUB] *= 1.5
 	echo = e
 
 ## slip: |(slip ratio, slip angle)|. n: vertical load, N. w: wheel speed, rad/s. ground: speed over the floor.

@@ -48,6 +48,7 @@ var zones: Array[Vector2] = []   # from, to; may run past the line
 var log: Array[String] = []
 var clock := 0.0
 var laps := 0                    # length of the race, 0 for no end
+var yellows := true             # a kart that stands still gets one
 var strict := true               # damaged karts have to pull over; not when nobody is racing
 var finished: Array[Racer] = []
 var won := 0.0                   # when the winner crossed the line
@@ -340,7 +341,7 @@ func tick(dt: float) -> void:
 			ghost(q, "going the wrong way")
 		# A kart standing on the track gets a yellow behind it.
 		n.stopped = n.stopped + dt if sp < 1.0 else 0.0
-		if n.stopped > 1.0:
+		if n.stopped > 1.0 and yellows:
 			zones.append(Vector2(q.at() - ZONE_BEHIND, q.at() + ZONE_AHEAD))
 			if not n.flagged:
 				n.flagged = true

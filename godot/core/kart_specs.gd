@@ -24,7 +24,15 @@ const TIERS := {
 ## The dials that change how a kart drives: least, most and step, in per cent.
 const FEEL := {"steering": [0.0, 100.0, 2.5], "grip": [0.0, 100.0, 2.5], "power": [50.0, 500.0, 10.0]}
 
+## Everything a race can be driven with. The Volt and the Surge get their numbers from a setup in res://setups.
 static func all() -> Array[Dictionary]:
+	var l := _bare()
+	for f: String in ["Indoor_Rental_Grip", "Pro_Racing_Kart"]:
+		var s := KartSetupResource.open(f)
+		l[index(s.kart)] = tuned(s)
+	return l
+
+static func _bare() -> Array[Dictionary]:
 	return [electric(), two_stroke(),
 		_class("cadet", "Spark", "Cadet", "Gentle motor, sticks to the floor", 0.86, 78.0, 23.0, 2200.0, 420.0, 7.2, 1.0),
 		_class("junior", "Arc", "Junior", "Quick enough to need a brake pedal", 0.93, 96.0, 36.0, 4500.0, 640.0, 11.2, 1.0),
@@ -85,6 +93,13 @@ static func _chassis() -> Dictionary:
 static func _weigh(s: Dictionary) -> Dictionary:
 	s["cg_h"] = (s.mass_kart * s.cg_kart + s.mass_driver * s.cg_driver) / (s.mass_kart + s.mass_driver)
 	return s
+
+## One of KartSetupResource.FILES, on the kart it belongs to. setup may be changed by hand first.
+static func tuned(setup: KartSetupResource) -> Dictionary:
+	return _weigh(setup.fit(_bare()[index(setup.kart)]))
+
+static func index(id: String) -> int:
+	return maxi(0, _bare().find_custom(func(s: Dictionary) -> bool: return s.id == id))
 
 static func electric() -> Dictionary:
 	var s := _chassis()

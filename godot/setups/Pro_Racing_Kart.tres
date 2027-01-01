@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="KartSetupResource" format=3]
+
+[ext_resource type="Script" path="res://core/kart_setup.gd" id="1_2k0g8"]
+
+[resource]
+script = ExtResource("1_2k0g8")
+title = "Pro racing kart"
+note = "Stickier rubber, far more power, brakes late"
+kart = "pro"
+max_steering_angle_deg = 28.613512288833313
+caster_deg = 18.907607239317166
+kingpin_deg = 10.886198107485642
+front_lateral_grip = 1.566044
+front_slip_peak_deg = 7.734930234266114
+rear_grip = 1.8868
+rear_slip_peak_deg = 5.156620156177409
+chassis_mass = 128.0
+frame_stiffness = 12815.384615384615
+brake_torque = 596.0461538461539
+peak_motor_torque = 33.79623909168728
+motor_power = 12145.748987854251
+gear_ratio = 5.692810374178811
+regen = 1.038783941728085
+mode_torque = PackedFloat32Array(1, 1, 1)
+mode_revs = PackedFloat32Array(1, 1, 1)
+mode_ramp = PackedFloat32Array(0, 0, 0)

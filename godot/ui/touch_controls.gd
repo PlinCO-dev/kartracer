@@ -7,6 +7,7 @@ var input: KartInputProvider
 var _wheel_id := -1
 var _wheel_x := 0.0
 var _pedal := {}
+var _hand := -1
 var _font: Font = load("res://assets/saira-condensed-latin-700-normal.woff2")
 
 func _ready() -> void:
@@ -23,9 +24,28 @@ func _rect_of(gas: bool) -> Rect2:
 	var u := _unit()
 	return Rect2(size.x - (29 if gas else 55) * u, size.y - 52 * u, 21 * u, 44 * u)
 
+## Drift kart only: the handbrake left of the pedals, and above it a tap for the next power mode.
+func _hand_rect() -> Rect2:
+	var u := _unit()
+	if size.x < 140 * u: return Rect2(size.x - 29 * u, size.y - 78 * u, 21 * u, 22 * u)      # upright: above the pedals
+	return Rect2(size.x - 79 * u, size.y - 30 * u, 21 * u, 22 * u)
+
+func _mode_rect() -> Rect2:
+	var u := _unit()
+	if size.x < 140 * u: return Rect2(size.x - 55 * u, size.y - 74 * u, 21 * u, 18 * u)
+	return Rect2(size.x - 79 * u, size.y - 52 * u, 21 * u, 18 * u)
+
 func _unhandled_input(e: InputEvent) -> void:
 	if not visible:
 		return
+	if input.drift and e is InputEventScreenTouch and e.pressed:
+		if _hand_rect().grow(1.5 * _unit()).has_point(e.position):
+			_hand = e.index
+			return
+		if _mode_rect().has_point(e.position):
+			input.power_pressed.emit()
+			return
+	if e is InputEventScreenTouch and not e.pressed and e.index == _hand: _hand = -1
 	if e is InputEventScreenTouch:
 		if e.pressed:
 			if e.position.x < size.x * 0.5:
@@ -55,6 +75,8 @@ func _process(dt: float) -> void:
 	if not visible:
 		input.touch_throttle = 0.0
 		input.touch_brake = 0.0
+		input.touch_hand = 0.0
+		_hand = -1
 		_pedal.clear()
 		_wheel_id = -1
 		return
@@ -70,6 +92,7 @@ func _process(dt: float) -> void:
 		else: b = v
 	input.touch_throttle = move_toward(input.touch_throttle, t, dt * (8.0 if t > 0.0 else 14.0))
 	input.touch_brake = move_toward(input.touch_brake, b, dt * (6.0 if b > 0.0 else 14.0))
+	input.touch_hand = 1.0 if _hand >= 0 and input.drift else 0.0
 	queue_redraw()
 
 func _draw() -> void:
@@ -90,6 +113,15 @@ func _draw() -> void:
 			var d := Vector2.from_angle(a - PI / 2 + q)
 			draw_line(c + d * 4 * u, c + d * 19 * u, Color(0.6, 0.62, 0.65, 0.6), 2.6 * u, true)
 	u = _unit()
+	if input and input.drift:
+		for q: Array in [[_hand_rect(), "Hand", _hand >= 0], [_mode_rect(), "Mode", false]]:
+			var s := StyleBoxFlat.new()
+			s.bg_color = Color("#f0a912", 0.75) if q[2] else Color(0.05, 0.055, 0.06, 0.5)
+			s.set_corner_radius_all(int(4 * u))
+			draw_style_box(s, q[0])
+			var fs := int(6.2 * u)
+			var w := _font.get_string_size(q[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			draw_string(_font, q[0].position + Vector2((q[0].size.x - w) / 2, q[0].size.y / 2 + 2 * u), q[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)
 	for g in [false, true]:
 		var r := _rect_of(g)
 		var v := input.touch_throttle if g else input.touch_brake

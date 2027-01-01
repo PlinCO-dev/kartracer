@@ -14,6 +14,8 @@ const ACTIONS := {
 	"pause": ["Pause", "Press the button for the pause"],
 	"map": ["Map", "Press the button for the map"],
 	"order": ["Running order", "Press the button for the running order"],
+	"hand": ["Handbrake", "Press the button for the drift kart's handbrake"],
+	"power": ["Power mode", "Press the button for the drift kart's power mode"],
 }
 const STEPS := ["steer", "gas", "brake", "camera", "reset", "pause"]      # one after another
 const FACE := {"pad": ["A", "B", "X", "Y"], "sony": ["Cross", "Circle", "Square", "Triangle"], "nintendo": ["Bottom button", "Right button", "Left button", "Top button"]}
@@ -43,7 +45,7 @@ func of(d: int) -> Dictionary:
 
 func _standard(d: int) -> Dictionary:
 	var out := {"steer": [_axis(JOY_AXIS_LEFT_X, 0.0, 1.0)], "gas": [{"k": "a", "i": JOY_AXIS_TRIGGER_RIGHT}, _button(JOY_BUTTON_A)], "brake": [{"k": "a", "i": JOY_AXIS_TRIGGER_LEFT}, _button(JOY_BUTTON_B)],
-			"camera": [_button(JOY_BUTTON_Y)], "reset": [_button(JOY_BUTTON_BACK)], "pause": [_button(JOY_BUTTON_START)], "map": [], "order": []}
+			"camera": [_button(JOY_BUTTON_Y)], "reset": [_button(JOY_BUTTON_BACK)], "pause": [_button(JOY_BUTTON_START)], "map": [], "order": [], "hand": [_button(JOY_BUTTON_RIGHT_SHOULDER)], "power": [_button(JOY_BUTTON_DPAD_UP)]}
 	if KartInputProvider.is_wheel(name_of(d)):
 		out.gas = [{"k": "a", "i": JOY_AXIS_TRIGGER_RIGHT if known(d) else 2}]
 		out.brake = [{"k": "a", "i": JOY_AXIS_TRIGGER_LEFT if known(d) else 3}]
@@ -95,6 +97,11 @@ func read() -> void:
 			for c: Variant in (l if l is Array else []):
 				var ok := _sound(c)
 				if ok and not (q == "steer" and ok.k == "b"): m[q].append(ok)
+		# Saved before the drift kart: its buttons where they usually are, if those are still free.
+		for q: String in ["hand", "power"]:
+			if all[n].has(q): continue
+			for c: Dictionary in [_button(JOY_BUTTON_RIGHT_SHOULDER if q == "hand" else JOY_BUTTON_DPAD_UP)]:
+				if not m.values().any(func(l: Array) -> bool: return l.any(func(o: Dictionary) -> bool: return same(o, c))): m[q].append(c)
 		# A file that lost its driving controls is of no use.
 		if m.steer and m.gas and m.brake: _own[n] = m
 
