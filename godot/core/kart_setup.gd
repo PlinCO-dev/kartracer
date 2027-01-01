@@ -64,6 +64,11 @@ const FILES := ["BattleAero_Drift_Kart", "Indoor_Rental_Grip", "Pro_Racing_Kart"
 	set(v):
 		counter_steer_assist_strength = v
 		emit_changed()
+## Help keeping a slide on the track, m/s2: leads the way the kart travels towards what the steering asks for, while the tail swings round in its own time. 0 is tyres alone.
+@export_range(0, 6, 0.1) var line_help: float = 0.0:
+	set(v):
+		line_help = v
+		emit_changed()
 @export_group("Tyres")
 @export_range(0.3, 2.2, 0.01) var front_lateral_grip: float = 1.48:
 	set(v):
@@ -198,7 +203,7 @@ func fit(base: Dictionary) -> Dictionary:
 	var shift: float = (front_weight - base.front_share) * base.wheelbase + base.get("shift", 0.0)     # the centre of mass moves ahead in the bodywork
 	s.merge({
 		"sleeves": drifts(), "steer_max": deg_to_rad(max_steering_angle_deg), "ackermann": ackermann,
-		"caster": deg_to_rad(caster_deg), "kpi": deg_to_rad(kingpin_deg), "scrub": scrub_radius, "trail": caster_trail, "assist": counter_steer_assist_strength,
+		"caster": deg_to_rad(caster_deg), "kpi": deg_to_rad(kingpin_deg), "scrub": scrub_radius, "trail": caster_trail, "assist": counter_steer_assist_strength, "line_help": line_help,
 		"mu": rear_grip * RUBBER, "front_grip": front_lateral_grip / rear_grip, "alpha_p_f": deg_to_rad(front_slip_peak_deg), "alpha_p": deg_to_rad(rear_slip_peak_deg), "heat": tyre_heat,
 		"sleeve_mu": rear_sleeve_friction, "sleeve_hold": sleeve_static_ratio, "sleeve_slip": deg_to_rad(slip_breakaway_threshold),
 		"front_share": front_weight, "shift": shift, "outline": base.outline.map(func(p: Array) -> Array: return [p[0] - shift, p[1]]), "mass_kart": chassis_mass, "cg_kart": chassis_cg_height, "frame_k": frame_stiffness,

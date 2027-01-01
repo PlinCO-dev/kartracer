@@ -18,6 +18,7 @@ kingpin_deg = 2.0
 scrub_radius = 0.02
 caster_trail = 0.03
 counter_steer_assist_strength = 0.8
+line_help = 3.0
 front_slip_peak_deg = 11.0
 tyre_heat = false
 rear_sleeve_friction = 0.45
