@@ -475,6 +475,8 @@ func pose(k: KartPhysicsSolver, dt: float, look: float) -> void:
 	var a := k.alpha
 	position = Vector3(lerpf(k.o_px, k.px, a), 0, lerpf(k.o_py, k.py, a))
 	rotation.y = -lerp_angle(k.o_yaw, k.yaw, a)
+	# The model's origin is where the racing kart has its centre of mass; a drift kart has it further ahead.
+	position -= basis.x.normalized() * float(k.spec.get("shift", 0.0))
 	# Floor texture felt through the frame, stronger on kerbs.
 	var kerb := 0.0
 	for i in 4:

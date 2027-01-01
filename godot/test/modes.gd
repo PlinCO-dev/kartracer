@@ -166,15 +166,31 @@ func solo() -> void:
 	m.menu.opt.assist = 0
 
 	await start(GameMenu.DRIFT, {"runs": 0})
-	ok(m.solver.sleeves and m.input.drift and m.director.laps == 1 and m.panel.gold > 1000, "drift: sleeves on the rear tyres", "gold %d" % m.panel.gold)
-	await drive(5, 0.8)
+	ok(m.solver.sleeves and m.input.drift and m.director.laps == 1 and m.panel.gold > 1000 and m.solver.spec.power_mode == 2, "drift: the drift kart, sleeves on the rear tyres", "gold %d" % m.panel.gold)
+	await drive(15, 0.8, func() -> bool: return m.me.laps == 0)
+	# Everything by its own button: handbrake, power mode, and another setup while it slides.
+	m.input._keys[KEY_SPACE] = true
+	for i in 12: await process_frame
+	ok(m.solver.handbrake > 0.9 and m.solver.locked, "Space pulls the handbrake")
+	m.input._keys.clear()
+	m.input.power_pressed.emit()
+	ok(m.solver.spec.power_mode == 3 and m.solver.speed() > 1.0, "power mode changes on the move")
+	m.setup.rear_sleeve_friction = 0.3
+	ok(is_equal_approx(m.solver._smu, 0.3), "a value changed in the Inspector is felt at once")
+	m.setup.rear_sleeve_friction = 0.45
+	var was: float = m.solver.speed()
+	m.input.setup_pressed.emit()
+	ok(not m.solver.sleeves and m.solver._steer_ratio > 3.0 and absf(m.solver.speed() - was) < 0.01, "the rental grip kart takes over at the same speed")
+	m.input.setup_pressed.emit()
+	m.input.setup_pressed.emit()
+	ok(m.solver.sleeves and m.setup_i == 0, "and round to the drift kart again")
 	m.drift.now = 500.0
 	m._knock = 2.0
 	for i in 3: await process_frame
 	ok(m.drift.now < 5.0 and m.panel._said.begins_with("Barrier"), "a barrier loses the slide")
 	m.drift.total = 1234.0
 	await drive(70, 0.7, func() -> bool: return m.menu.page == "results")
-	ok(m.menu.page == "results" and LapBook.drift_best(LapBook.drift_key("home12", 0, 1)) >= 1234 and "points" in m.menu._result.text, "run over, points kept", m.menu._result.text)
+	ok(m.menu.page == "results" and LapBook.drift_best(LapBook.drift_key("home12", KartSetupResource.FILES[0], 1)) >= 1234 and "points" in m.menu._result.text, "run over, points kept", m.menu._result.text)
 	await start(GameMenu.RACE)
 	ok(not m.solver.sleeves and not m.input.drift and m.ghost.tape == null, "a race after it is on ordinary tyres")
 	m._camera(3)

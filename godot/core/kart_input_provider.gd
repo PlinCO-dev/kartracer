@@ -10,6 +10,8 @@ signal reset_pressed
 signal telemetry_pressed
 signal marshal_pressed
 signal order_pressed
+signal power_pressed        # next power mode of the drift kart
+signal setup_pressed        # next setup in drift mode
 signal feel_step(steering: float, grip: float, power: float)
 signal barrier_step(kg: float)
 signal push_step(pct: float)
@@ -24,7 +26,8 @@ var look := Vector2.ZERO     # right stick, down is positive
 var source := Source.NONE
 var help := true             # eases wheelspin and lock-up
 var advanced := false        # keys for the settings used in testing
-var drift := false           # drift mode: the front wheels catch the slide by themselves
+var drift := false           # a drift kart: left-foot brake, handbrake and power modes
+var handbrake := 0.0
 var tilt := false:
 	set(on):
 		tilt = on
@@ -38,6 +41,7 @@ var _motion: JavaScriptObject   # the engine has no motion sensors in a browser,
 var touch_steer := 0.0       # written by the on-screen controls
 var touch_throttle := 0.0
 var touch_brake := 0.0
+var touch_hand := 0.0
 var touch_active := false
 var touch_ui := false
 var pads := PadMap.new()     # which button does what
@@ -48,6 +52,7 @@ var _on := {}                # axes that count as pressed buttons right now
 var _keys := {}
 var _kt := 0.0
 var _kb := 0.0
+var _kh := 0.0
 var _ks := 0.0
 var _as := 0.0              # stick, thumb or tilt after the steering dial
 var _rest := {}              # resting value of each axis, learnt per device
@@ -61,15 +66,14 @@ const TURN := 1.36           # key held: full lock takes three quarters of a sec
 const CROSS := 3.2           # swapping sides
 const BACK := 1.95           # let go
 
-const SLIDE := 0.60          # radians the tail hangs out with full steering, in drift mode
-const SLIDE_FROM := 0.35     # share of the steering where a slide begins
-const SLIDE_SURE := 0.65     # and where nothing else is left
-
+const SLIDE := 0.80          # radians of slide where the grip help eases the throttle of the drift kart
 
 const STEER_L := [KEY_LEFT, KEY_A]
 const STEER_R := [KEY_RIGHT, KEY_D]
 const GAS := [KEY_UP, KEY_W]
 const BRAKE := [KEY_DOWN, KEY_S, KEY_SPACE]
+const DRIFT_BRAKE := [KEY_DOWN, KEY_S]
+const HAND := [KEY_SPACE, KEY_SHIFT]       # on the drift kart
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -89,7 +93,7 @@ func _input(e: InputEvent) -> void:
 		# Repeats count as pressed, so a key held through a focus change comes back by itself.
 		if e.pressed:
 			_keys[c] = true
-			if c in STEER_L or c in STEER_R or c in GAS or c in BRAKE:
+			if c in STEER_L or c in STEER_R or c in GAS or c in BRAKE or drift and c in HAND:
 				source = Source.KEYS
 				_set_touch(false)
 			if not e.echo:
@@ -99,6 +103,8 @@ func _input(e: InputEvent) -> void:
 					KEY_R: reset_pressed.emit()
 					KEY_M, KEY_TAB: marshal_pressed.emit()
 					KEY_L: order_pressed.emit()
+					KEY_V: power_pressed.emit()
+					KEY_K: setup_pressed.emit()
 				if advanced: match c:
 					KEY_T: telemetry_pressed.emit()
 					KEY_1: feel_step.emit(-2.5, 0, 0)
@@ -133,7 +139,7 @@ func _input(e: InputEvent) -> void:
 
 func _act(d: int, meant: Callable) -> void:
 	var m := pads.of(d)
-	for q: Array in [["pause", pause_pressed], ["camera", camera_pressed], ["reset", reset_pressed], ["map", marshal_pressed], ["order", order_pressed]]:
+	for q: Array in [["pause", pause_pressed], ["camera", camera_pressed], ["reset", reset_pressed], ["map", marshal_pressed], ["order", order_pressed], ["power", power_pressed]]:
 		if m[q[0]].any(meant): q[1].emit()
 
 ## How far a control is pressed, 0 to 1.
@@ -209,34 +215,10 @@ static func max_steer(k: KartPhysicsSolver) -> float:
 		m += absf(atan2(k.v, sp)) / k._smax
 	return minf(m, 1.0)
 
-## Drift mode. A little steering is ordinary steering. More of it asks for a slide, and says how far the tail should
-## hang out and to which side. A drifter's hands do the rest: the front wheels point where the kart is going, and
-## just enough off it to get to that angle and stay.
-static func drift_steer(want: float, k: KartPhysicsSolver) -> float:
-	var sp := k.speed()
-	var plain := want * max_steer(k)
-	k.slide_hold = 0.0
-	if k.u < 1.5 or sp < 2.0:
-		return plain
-	var out := -atan2(k.v, k.u)                                     # nose to the right of where it goes
-	var asked := smoothstep(SLIDE_FROM, SLIDE_SURE, absf(want))
-	k.slide_aim = signf(want) * asked * lerpf(0.5, 1.0, inverse_lerp(SLIDE_FROM, 1.0, absf(want))) * SLIDE
-	k.slide_hold = maxf(asked, smoothstep(0.10, 0.2, absf(out)))
-	var path := (k.u * k.ay - k.v * k.ax) / (sp * sp)               # how fast that way turns
-	var turn := path + clampf((k.slide_aim - out) * 6.0, -2.4, 2.4)
-	# Side force the front tyres have to give: balance the rear ones and turn the kart.
-	var rear: float = (k.fy[2] + k.fy[3]) * k._b + k._y[2] * k.fx[2] + k._y[3] * k.fx[3]
-	var need: float = (rear + (turn - k.r) * k._izz * 10.0) / k._a
-	var most: float = maxf(1.0, k._mu_f * k._mu_scale * (k.load[0] + k.load[1]))
-	var slip: float = tan(asin(clampf(need / most, -0.96, 0.96)) / k.MF_C) / k._mfb * k._ap_f
-	# The hands are a moment late, so they go for where the front will be heading by then.
-	var catch: float = (atan2(k.v + k._a * k.r, k.u) + (path - k.r) * 0.03 + slip) / k._smax
-	return clampf(lerpf(plain * 0.6, catch, k.slide_hold), -1.0, 1.0)
-
-## And the right foot keeps the rear wheels spinning just enough.
+## Grip help on the drift kart: the right foot eases off when the tail hangs out further than anyone can hold.
 static func drift_gas(want: float, k: KartPhysicsSolver) -> float:
-	var over: float = k.axle_w * k._rr - k.u - absf(k.v - k._b * k.r) - 1.2
-	return want * clampf(1.0 - over * 0.7, 0.0, 1.0)
+	var far := absf(atan2(k.v, k.u))
+	return want * clampf(1.0 - (far - SLIDE) * 2.2, 0.15, 1.0) if k.speed() > 2.0 else want
 
 ## How fast a held key moves the steering, in shares of full lock per second.
 static func key_rate(k: KartPhysicsSolver, useful: float, base: float) -> float:
@@ -277,11 +259,15 @@ func update(dt: float, k: KartPhysicsSolver) -> void:
 	# A key cannot be pressed by halves, so held down it means a firm press just short of locking,
 	# and less while turning. Analogue pedals keep their whole travel and can lock the axle.
 	var firm := 0.38 * (1.0 - 0.6 * minf(1.0, absf(steer) * 2.0))
-	_kb = move_toward(_kb, _any(BRAKE) * firm, (2.2 if _any(BRAKE) > 0.0 else 8.0) * dt)
+	var foot := _any(DRIFT_BRAKE if drift else BRAKE)
+	if drift: firm = 0.45
+	_kb = move_toward(_kb, foot * firm, (2.2 if foot > 0.0 else 8.0) * dt)
+	_kh = move_toward(_kh, _any(HAND) if drift else 0.0, 10.0 * dt)
 
 	var pad_s := 0.0
 	var pad_t := 0.0
 	var pad_b := 0.0
+	var pad_h := 0.0
 	var pad_src := Source.PAD
 	look = Vector2.ZERO
 	for d: int in pads.devices():
@@ -298,7 +284,8 @@ func update(dt: float, k: KartPhysicsSolver) -> void:
 			pad_src = Source.WHEEL if wheel else Source.PAD
 		pad_t = maxf(pad_t, t)
 		pad_b = maxf(pad_b, b)
-	if absf(pad_s) > 0.08 or pad_t > 0.1 or pad_b > 0.1:
+		pad_h = maxf(pad_h, pressed(d, "hand"))
+	if absf(pad_s) > 0.08 or pad_t > 0.1 or pad_b > 0.1 or drift and pad_h > 0.1:
 		source = pad_src
 		_set_touch(false)
 
@@ -323,10 +310,11 @@ func update(dt: float, k: KartPhysicsSolver) -> void:
 		_:
 			steer = _ks
 	# Held brake at a standstill backs the kart off a barrier.
-	_back = _back + dt if absf(k.u) < 0.6 + 1.6 * float(reverse) and maxf(_any(BRAKE), maxf(pad_b, touch_brake)) > 0.5 and maxf(_kt, maxf(pad_t, touch_throttle)) < 0.1 else 0.0
+	_back = _back + dt if absf(k.u) < 0.6 + 1.6 * float(reverse) and maxf(foot, maxf(pad_b, touch_brake)) > 0.5 and maxf(_kt, maxf(pad_t, touch_throttle)) < 0.1 else 0.0
 	reverse = _back > 0.35
 	throttle = maxf(_kt, maxf(pad_t, touch_throttle))
 	brake = maxf(_kb, maxf(pad_b, touch_brake))
+	handbrake = maxf(_kh, maxf(pad_h, touch_hand)) if drift else 0.0
 	# A resting foot on the brake must not kill the drive.
 	if brake < 0.06:
 		brake = 0.0
@@ -335,11 +323,12 @@ func update(dt: float, k: KartPhysicsSolver) -> void:
 		brake = 0.0
 		return
 	if drift:
-		# Somebody at a real wheel catches it alone.
-		k.slide_hold = 0.0
-		if source != Source.WHEEL: steer = drift_steer(steer, k)
+		# Somebody at a real wheel catches it alone; anyone else gets the setup's counter-steer assist. Throttle and brake
+		# together are fine: that is how the nose is tightened in the middle of a slide.
+		k.own_hands = source == Source.WHEEL
 		if help: throttle = drift_gas(throttle, k)
 		return
+	k.own_hands = false
 	if help and k.hold_on < 0.95:
 		# Catch the tail: if the kart turns more than the wheels ask for, wind some lock off.
 		var delta := steer * k._smax

@@ -6,7 +6,7 @@ enum Cam { EYES, CHASE, TOP, MAP }
 const RUN_UP := 30.0                 # metres before the line where the modes without a race start
 const KEPT := 12                     # laps of a session kept for the review
 const DUEL_PACE := 0.985             # of the one rival, before the level
-const GOLD := 4.0                    # drift points for each metre
+const GOLD := 8.0                    # drift points for each metre
 const PERFECT := Color("#35d873")
 const OWN := Color("#ffffff")
 var track: TrackData
@@ -53,6 +53,15 @@ var panel := ModePanel.new()
 var coach := LapCoach.new()
 var ghost := GhostKart.new()
 var drift := DriftScore.new()
+## The setup on the player's kart in drift mode. Open it in the remote Inspector and every change is felt at once.
+@export var setup: KartSetupResource:
+	set(s):
+		if setup and setup.changed.is_connected(_refit): setup.changed.disconnect(_refit)
+		setup = s
+		if s: s.changed.connect(_refit)
+		_refit()
+var setup_i := 0
+var drift_bot := DriftBot.new()
 var tape := LapTape.new()           # the lap under way
 var laps_done: Array[LapTape] = []
 var lap_numbers: Array[int] = []
@@ -149,6 +158,8 @@ func _ready() -> void:
 	input.marshal_pressed.connect(func() -> void:
 		if playing: marshal.toggle())
 	input.order_pressed.connect(tower.toggle)
+	input.power_pressed.connect(_next_power)
+	input.setup_pressed.connect(_next_setup)
 	input.touch_mode.connect(func(_on: bool) -> void: _screens())
 	input.feel_step.connect(_feel)
 	menu.barrier.connect(_barrier_weight)
@@ -467,6 +478,36 @@ func _try(d: Dictionary) -> void:
 	chosen.mode = GameMenu.ATTACK
 	_start(TrackMaker.id_of(d), func() -> TrackData: return TrackStore.make(d))
 
+## The player's kart with the setup as it is now, without stopping it.
+func _refit() -> void:
+	if not setup or not started or game != GameMenu.DRIFT or me == null: return
+	me.body.swap(KartSpecs.tuned(setup))
+	input.drift = solver.sleeves
+
+func _next_power() -> void:
+	if not playing or not solver.sleeves: return
+	menu.opt.power = (menu.opt.power + 1) % 3
+	menu.refresh()
+	setup.power_mode = menu.opt.power
+	panel.say("Mode %d" % (menu.opt.power + 1), true)
+
+## Points made with one kart do not count for another.
+func _next_setup() -> void:
+	if not playing or game != GameMenu.DRIFT or _over: return
+	setup_i = (setup_i + 1) % KartSetupResource.FILES.size()
+	menu.opt.setup = setup_i
+	menu.refresh()
+	_pick_setup()
+	kart_i = KartSpecs.index(setup.kart)
+	view.set_kind(kart_i)
+	drift.clear()
+	panel.say(setup.title, true)
+
+func _pick_setup() -> void:
+	var s := KartSetupResource.open(KartSetupResource.FILES[setup_i])
+	if s.drifts(): s.power_mode = menu.opt.power
+	setup = s
+
 ## Start what has been picked in the menu.
 func _go() -> void:
 	trial = {}
@@ -480,6 +521,10 @@ func _start(id: String, get_track: Callable) -> void:
 		_open(get_track.call())
 		_wire()
 	kart_i = chosen.kart
+	if game == GameMenu.DRIFT:
+		setup_i = chosen.setup
+		_pick_setup()
+		kart_i = KartSpecs.index(setup.kart)
 	TrackLine.fit(track, kart_i)
 	_apply()
 	_field()
@@ -535,7 +580,7 @@ func _record() -> String:
 	var id := TrackStore.id_of(o.track)
 	if o.mode == GameMenu.DRIFT:
 		var laps: int = GameMenu.RUNS[o.runs]
-		var most := LapBook.drift_best(LapBook.drift_key(id, o.kart, laps))
+		var most := LapBook.drift_best(LapBook.drift_key(id, KartSetupResource.FILES[o.setup], laps))
 		return "Your best: %s points" % ModePanel.points(most) if most else ""
 	var best := LapBook.best(LapBook.key(id, o.kart, o.floor, feel))
 	return "Your best lap: %s" % Hud.time_text(best.time) if best else ""
@@ -575,7 +620,7 @@ func _field() -> void:
 			_racer(n)
 	racers.sort_custom(func(a: Racer, b: Racer) -> bool: return a.id < b.id)
 	for q in racers:
-		q.body.setup(KartSpecs.all()[kart_i], track)
+		q.body.setup(KartSpecs.tuned(setup) if game == GameMenu.DRIFT else KartSpecs.all()[kart_i], track)
 		q.view.set_kind(kart_i)
 		if q.ai:
 			q.ai.field = racers
@@ -638,8 +683,8 @@ func _reset() -> void:
 	var race := game <= GameMenu.DUEL
 	director.strict = race
 	director.laps = GameMenu.LAPS[chosen.laps] if race else GameMenu.RUNS[chosen.runs] if game == GameMenu.DRIFT else 0
-	solver.sleeves = game == GameMenu.DRIFT
-	input.drift = game == GameMenu.DRIFT
+	input.drift = solver.sleeves
+	solver.handbrake = 0.0
 	laps_done.clear()
 	lap_numbers.clear()
 	tape = LapTape.new()
@@ -660,7 +705,7 @@ func _alone() -> void:
 	panel.drift = drift if game == GameMenu.DRIFT else null
 	if game == GameMenu.DRIFT:
 		panel.title = ""
-		panel.gold = roundi(track.length * director.laps * GOLD * minf(1.0, KartSpecs.top(KartSpecs.all()[kart_i]) / 15.6))
+		panel.gold = roundi(track.length * director.laps * GOLD)
 		return
 	var best := LapBook.best(_key())
 	if best:
@@ -771,7 +816,7 @@ func _finish(dt: float) -> void:
 func _show_results() -> void:
 	_rows = 0.5
 	if game == GameMenu.DRIFT:
-		var k := LapBook.drift_key(track.id, kart_i, director.laps)
+		var k := LapBook.drift_key(track.id, KartSetupResource.FILES[setup_i], director.laps)
 		var old := LapBook.drift_best(k)
 		var now := roundi(drift.total)
 		if now > old: LapBook.keep_drift(k, now)
@@ -824,10 +869,12 @@ func _physics_process(_dt: float) -> void:
 	var go := _count <= 0.0 and not _mending
 	_knock = maxf(_knock, solver.hit)
 	if demo or not started or _over and not playing:
-		bot.drive(solver, track)
-		solver.steer = bot.steer
-		solver.throttle = bot.throttle
-		solver.brake = bot.brake
+		var b: RefCounted = drift_bot if solver.sleeves else bot
+		b.drive(solver, track)
+		solver.steer = b.steer
+		solver.throttle = b.throttle
+		solver.brake = b.brake
+		solver.handbrake = 0.0
 	for q in racers:
 		q.body.hold = not go and started and not demo
 		if q.ai and go:
@@ -862,6 +909,7 @@ func _process(dt: float) -> void:
 			solver.steer = input.steer
 			solver.throttle = input.throttle
 			solver.brake = input.brake
+			solver.handbrake = input.handbrake
 			_assist()
 		if _count > 0.0 and started and not demo:
 			var b := ceili(_count)
@@ -948,7 +996,9 @@ func _move_camera(dt: float) -> void:
 			var side := 0.0
 			if not started:
 				side = 0.55 + 0.35 * sin(_clock * 0.22)
-			_cam_yaw = lerp_angle(_cam_yaw, yaw, 1.0 - exp(-dt * 6.0))
+			# Behind the way a drift kart goes more than behind its nose, so a slide shows.
+			var to := yaw + clampf(atan2(solver.v, maxf(solver.u, 0.5)), -1.2, 1.2) * 0.55 * smoothstep(1.5, 4.0, solver.speed()) if solver.sleeves else yaw
+			_cam_yaw = lerp_angle(_cam_yaw, to, 1.0 - exp(-dt * 6.0))
 			var cy := _cam_yaw + side + glance.turn()
 			var back := Vector3(cos(cy), 0, sin(cy))
 			cam.position = p - back * 2.75 + Vector3(0, 1.32, 0)

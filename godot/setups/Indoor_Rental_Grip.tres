@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="KartSetupResource" format=3]
+
+[ext_resource type="Script" path="res://core/kart_setup.gd" id="1_o3rhi"]
+
+[resource]
+script = ExtResource("1_o3rhi")
+title = "Rental grip kart"
+note = "Rubber all round. Drives like a hire kart and punishes a slide"
+max_steering_angle_deg = 28.613512288833313
+caster_deg = 18.907607239317166
+kingpin_deg = 10.886198107485642
+front_lateral_grip = 1.4774
+front_slip_peak_deg = 7.734930234266114
+rear_slip_peak_deg = 5.156620156177409
+mode_torque = PackedFloat32Array(1, 1, 1)
+mode_revs = PackedFloat32Array(1, 1, 1)
+mode_ramp = PackedFloat32Array(0, 0, 0)
