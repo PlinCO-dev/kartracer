@@ -9,6 +9,7 @@ var telemetry := false
 var note := ""
 var touch := false
 var demo := false
+var drifting := false   # drift mode: locking the rear is part of it, so nothing is said
 var dots: Array = []    # [place on the screen, colour, number, mine] for the camera over the whole track
 var wrong := false       # driving the wrong way round
 var f7: Font = load("res://assets/saira-condensed-latin-700-normal.woff2")
@@ -47,7 +48,7 @@ func _draw() -> void:
 		draw_circle(d[0], (13.0 if d[3] else 10.0) * k, Color.WHITE if d[3] else Color("#0b1220"), true, -1.0, true)
 		draw_circle(d[0], (10.5 if d[3] else 8.5) * k, d[1], true, -1.0, true)
 		_txt(f7, d[2], d[0] + Vector2(0, 5 * k), int(14 * k), Color("#0b1220") if d[1].get_luminance() > 0.55 else Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
-	if solver.locked:
+	if solver.locked and not drifting:
 		_txt(f9, "Rear locked", Vector2(size.x / 2, size.y * 0.30), int(30 * k), Color("#ff6a5c"), HORIZONTAL_ALIGNMENT_CENTER)
 	if note != "":
 		_txt(f9, note, Vector2(size.x / 2, size.y * 0.36), int(64 * k), YE, HORIZONTAL_ALIGNMENT_CENTER)

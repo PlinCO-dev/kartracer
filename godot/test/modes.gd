@@ -169,6 +169,12 @@ func solo() -> void:
 	ok(m.solver.sleeves and m.input.drift and m.director.laps == 1 and m.panel.gold > 1000 and m.solver.spec.power_mode == 2, "drift: the drift kart, sleeves on the rear tyres", "gold %d" % m.panel.gold)
 	await drive(15, 0.8, func() -> bool: return m.me.laps == 0)
 	ok(m.flags.off and not m.flags.visible and m.flags.shown(m.me) == FlagControl.NONE and m.banner.height() == 0.0 and m.world._stands.all(func(c): return c.disabled), "no marshals, flags or flag bar")
+	ok(m.hud.drifting and m._drift_bar.visible, "the drift dials are beside the track, and a locked rear is not announced")
+	m.menu._drift_dials.drift_grip[0][1].value = 150.0
+	m.menu._drift_dials.drift_power[1][1].value = 80.0
+	ok(m.solver.drift_grip == 150.0 and m.solver.drift_power == 80.0 and m.menu._drift_dials.drift_grip[1][1].value == 150.0, "both dials reach the kart")
+	m.menu._drift_dials.drift_grip[0][1].value = 100.0
+	m.menu._drift_dials.drift_power[0][1].value = 100.0
 	# Everything by its own button: handbrake, power mode, and another setup while it slides.
 	m.input._keys[KEY_SPACE] = true
 	for i in 12: await process_frame

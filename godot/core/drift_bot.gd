@@ -3,7 +3,7 @@ extends RefCounted
 ## Drives the drift kart round a track sideways with what a player has: steering, throttle, brake and handbrake. For the tests and
 ## for the laps behind the results.
 
-const SIDE := 3.3          # m/s2 it counts on in a bend
+const SIDE := 5.0          # m/s2 it counts on in a bend
 var pace := 1.0
 var bold := true         # throws it in and keeps the wheels spinning through the bend, rather than only as much as it takes
 var steer := 0.0
@@ -25,7 +25,7 @@ func drive(k: KartPhysicsSolver, t: TrackData) -> void:
 	# The tail takes its time, so it steers for what the bend needs and for what is still missing.
 	var has := k.u * k.ay - k.v * k.ax
 	_side += (has / maxf(sp, 1.0) - _side) * 0.25
-	steer = clampf((need + (need - _side) * 0.2) / (SIDE * (1.0 if bold else 1.2)), -1.0, 1.0)
+	steer = clampf((need + (need - _side) * 0.2) / maxf(k.full_lock(), 1.0), -1.0, 1.0)
 	if sp < 1.5: steer = clampf(a * 1.5, -1.0, 1.0)
 	# As fast as the bends within braking distance allow.
 	top = 99.0

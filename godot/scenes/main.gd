@@ -41,6 +41,7 @@ var full := FullScreen.new()
 var _full_b: Button
 var _tilt_b: Button
 var _tyres_b: Button
+var _drift_bar := HBoxContainer.new()  # grip and power of the drift kart
 var _dials := VBoxContainer.new()     # the advanced settings beside the track
 var mode := Cam.EYES
 var playing := false
@@ -154,6 +155,7 @@ func _ready() -> void:
 	menu.dial.connect(func(n: String, pct: float) -> void:
 		var by: float = pct - feel[n]
 		_feel(by if n == "steering" else 0.0, by if n == "grip" else 0.0, by if n == "power" else 0.0))
+	menu.drift_dial.connect(_drift_dials)
 	menu.changed.connect(_sounds)
 	input.marshal_pressed.connect(func() -> void:
 		if playing: marshal.toggle())
@@ -313,6 +315,12 @@ func _buttons() -> void:
 	v.position = Vector2(-18, 40)
 	v.add_theme_constant_override("separation", 8)
 	v.add_child(h)
+	_drift_bar.add_theme_constant_override("separation", 8)
+	for s: Control in menu.drift_sliders(false):
+		s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_drift_bar.add_child(s)
+	_drift_bar.hide()
+	v.add_child(_drift_bar)
 	_dials.add_theme_constant_override("separation", 8)
 	v.add_child(_dials)
 	for q: String in FEEL:
@@ -483,6 +491,17 @@ func _refit() -> void:
 	if not setup or not started or game != GameMenu.DRIFT or me == null: return
 	me.body.swap(KartSpecs.tuned(setup))
 	input.drift = solver.sleeves
+	_drift_bar.visible = solver.sleeves
+
+## Grip and power of the drift kart, from the sliders. Points made with other dials do not count for these.
+func _drift_dials() -> void:
+	solver.set_drift(menu.opt.drift_power, menu.opt.drift_grip)
+	if playing and game == GameMenu.DRIFT and not _over: drift.clear()
+	menu.show_record(_record())
+
+func _drift_key(id: String, which: int, laps: int) -> String:
+	if which != 0: return LapBook.drift_key(id, KartSetupResource.FILES[which], laps)
+	return LapBook.drift_key(id, KartSetupResource.FILES[which], laps, menu.opt.drift_grip, menu.opt.drift_power)
 
 func _next_power() -> void:
 	if not playing or not solver.sleeves: return
@@ -580,7 +599,7 @@ func _record() -> String:
 	var id := TrackStore.id_of(o.track)
 	if o.mode == GameMenu.DRIFT:
 		var laps: int = GameMenu.RUNS[o.runs]
-		var most := LapBook.drift_best(LapBook.drift_key(id, KartSetupResource.FILES[o.setup], laps))
+		var most := LapBook.drift_best(_drift_key(id, o.setup, laps))
 		return "Your best: %s points" % ModePanel.points(most) if most else ""
 	var best := LapBook.best(LapBook.key(id, o.kart, o.floor, feel))
 	return "Your best lap: %s" % Hud.time_text(best.time) if best else ""
@@ -687,6 +706,9 @@ func _reset() -> void:
 	world.stands(not flags.off)
 	director.laps = GameMenu.LAPS[chosen.laps] if race else GameMenu.RUNS[chosen.runs] if game == GameMenu.DRIFT else 0
 	input.drift = solver.sleeves
+	hud.drifting = flags.off
+	solver.set_drift(menu.opt.drift_power, menu.opt.drift_grip)
+	_drift_bar.visible = solver.sleeves
 	solver.handbrake = 0.0
 	laps_done.clear()
 	lap_numbers.clear()
@@ -819,7 +841,7 @@ func _finish(dt: float) -> void:
 func _show_results() -> void:
 	_rows = 0.5
 	if game == GameMenu.DRIFT:
-		var k := LapBook.drift_key(track.id, KartSetupResource.FILES[setup_i], director.laps)
+		var k := _drift_key(track.id, setup_i, director.laps)
 		var old := LapBook.drift_best(k)
 		var now := roundi(drift.total)
 		if now > old: LapBook.keep_drift(k, now)

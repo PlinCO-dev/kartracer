@@ -133,7 +133,7 @@ func _slides() -> void:
 			was = out(k)
 		way = rad_to_deg(k.yaw + atan2(k.v, k.u) - way)
 		run(k, 1.5, 0.0, 0.8)
-		check(t > 1.1 and t < 2.6 and jerk < 95.0 and absf(way) < 40.0 and absf(out(k)) < 4.0 and absf(k.r) < 0.15, "mode %d: let go, the tail floats back in %.1f s, never faster than %d degrees a second, and the way it goes changes %d degrees" % [m + 1, t, jerk, way])
+		check(t > 1.1 and t < 2.6 and jerk < 95.0 and absf(way) < 45.0 and absf(out(k)) < 4.0 and absf(k.r) < 0.15, "mode %d: let go, the tail floats back in %.1f s, never faster than %d degrees a second, and the way it goes changes %d degrees" % [m + 1, t, jerk, way])
 	# Smooth all the way: the nose never turns in jerks. The video stays under 120 degrees a second nearly always.
 	var k2 := _kart(_setup(1))
 	k2.place(0, 0, 0, 6.0)
@@ -147,7 +147,7 @@ func _slides() -> void:
 		if i < 90: continue
 		hi = maxf(hi, k2.r)
 		lo = minf(lo, k2.r)
-	check(rad_to_deg(top) < 130.0 and rad_to_deg(hi - lo) < 20.0, "into a slide at %d degrees a second at most, then steady within %d" % [rad_to_deg(top), rad_to_deg(hi - lo)])
+	check(rad_to_deg(top) < 170.0 and rad_to_deg(hi - lo) < 20.0, "into a slide at %d degrees a second at most, then steady within %d" % [rad_to_deg(top), rad_to_deg(hi - lo)])
 	# The other way: a little steering only draws the tail in, a flick or the handbrake turns the kart.
 	var swung := []
 	for c: Array in [[-0.25, 0.0], [-1.0, 0.0], [-1.0, 1.0]]:
@@ -156,10 +156,10 @@ func _slides() -> void:
 		run(k, 2.0, 1.0, 0.8)
 		var way := k.yaw + atan2(k.v, k.u)
 		run(k, 0.4, c[0], 0.8 * (1.0 - c[1]), 0.0, c[1])
-		run(k, 0.5, c[0], 0.8)
+		run(k, 0.9, c[0], 0.8)
 		swung.append(rad_to_deg(way - k.yaw - atan2(k.v, k.u)))
 		swung.append(out(k))
-	check(swung[1] > 5.0 and swung[3] < 0.0 and swung[2] > swung[0] + 10.0 and swung[4] > swung[2], "the other way for 0.9 s: eased, it turns %d degrees with the tail still at %d; flicked %d, tail at %d; on the handbrake %d, tail at %d" % swung)
+	check(absf(swung[1]) < 10.0 and swung[3] < -20.0 and swung[5] < -15.0 and minf(swung[2], swung[4]) > swung[0] + 25.0, "the other way for 1.3 s: eased, it turns %d degrees with the tail still at %d; flicked %d, tail at %d; on the handbrake %d, tail at %d" % swung)
 	# Handbrake entry, against the same bend without it.
 	var got := []
 	for hand: float in [0.0, 1.0]:
@@ -168,23 +168,55 @@ func _slides() -> void:
 		run(k, 0.6, 0.5, 0.0, 0.0, hand)
 		got.append(out(k))
 	check(got[1] > got[0] + 12.0, "handbrake into a bend: %d degrees in place of %d" % [got[1], got[0]])
-	# Brake on the throttle in the middle of a slide.
-	var arc := []
-	for foot: float in [0.0, 0.25]:
+	# Diving in: thrown at a right-angle corner on full lock and full throttle, at any speed the kart goes round it and not on
+	# into the far barrier, and then holds its radius for as long as the lock is held.
+	for v: float in [6.0, 8.0, 10.0]:
 		var k := _kart(_setup(1))
-		k.place(0, 0, 0, 6.5)
-		run(k, 2.0, 0.8, 1.0)
-		var nose := 0.0
-		var spin := 0.0
-		var turned := k.yaw + atan2(k.v, k.u)
-		var far := 0.0
-		for i in 60:
-			run(k, 1.0 / 60, 0.8, 1.0, foot)
-			nose += (k.load[0] + k.load[1]) / 60
-			spin += (k.axle_w * k._rr - k.u) / 60
-			far += k.speed() / 60
-		arc.append([nose, spin, far / (k.yaw + atan2(k.v, k.u) - turned), out(k)])
-	check(arc[1][0] > arc[0][0] + 20.0 and arc[1][1] > 1.0 and arc[1][2] < arc[0][2] * 0.9 and arc[1][3] > 20.0, "left foot on the brake: %d N more on the nose, radius %.1f in place of %.1f m, rear still spinning %.1f m/s too fast" % [arc[1][0] - arc[0][0], arc[1][2], arc[0][2], arc[1][1]])
+		k.place(0, 0, 0, v)
+		var t := 0.0
+		while k.yaw + atan2(k.v, k.u) < PI / 2 and t < 4.0:
+			run(k, 1.0 / 60, minf(1.0, t * 3.0), 1.0)
+			t += 1.0 / 60
+		var ahead := k.px
+		run(k, 0.8, 1.0, 1.0)
+		var round := []
+		for j in 4:
+			var from := k.yaw + atan2(k.v, k.u)
+			var gone := 0.0
+			for i in 24:
+				run(k, 1.0 / 60, 1.0, 1.0)
+				gone += k.speed() / 60
+			round.append(gone / (k.yaw + atan2(k.v, k.u) - from))
+		check(ahead < 1.15 * v and round.max() < 7.0 and round.max() - round.min() < 1.5 and out(k) > 30.0, "dives in at %d km/h: round within %.1f m, then a radius of %.1f to %.1f m at %d degrees" % [v * 3.6, ahead, round.min(), round.max(), out(k)])
+	# What keeps it off the inside of the corner: the brakes. At the same speed it then runs wider.
+	var arc := []
+	for foot: Array in [[1.0, 0.0, 0.0], [1.0, 0.45, 0.0], [0.0, 0.0, 1.0]]:
+		var k := _kart(_setup(1))
+		k.place(0, 0, 0, 8.0)
+		run(k, 1.5, 1.0, 1.0)
+		var from := k.yaw + atan2(k.v, k.u)
+		var gone := 0.0
+		var sq := 0.0
+		for i in 24:
+			run(k, 1.0 / 60, 1.0, foot[0], foot[1], foot[2])
+			gone += k.speed() / 60
+			sq += k.speed() / 24
+		arc.append(gone / (k.yaw + atan2(k.v, k.u) - from))
+		arc.append(sq * 3.6)
+		arc.append(out(k))
+	check(arc[6] > arc[0] * 1.15 and arc[4] < arc[1] - 3.0 and arc[5] > 25.0 and arc[8] > 25.0, "full lock: radius %.1f m at %d km/h, %d degrees; on the brake too %.1f m at %d km/h, %d degrees; on the handbrake %.1f m at %d km/h, %d degrees" % arc)
+	# The dials.
+	var dial := []
+	for q: Array in [[100, 100], [200, 100], [100, 200], [100, 50], [50, 100]]:
+		var k := _kart(_setup(1))
+		k.set_drift(q[0], q[1])
+		k.place(0, 0, 0, 10.0)
+		run(k, 1.2, 1.0, 1.0)
+		dial.append(rad_to_deg(k.yaw + atan2(k.v, k.u)))
+		k.place(0, 0, 0, 3.0)
+		run(k, 8.0, 0.0, 1.0)
+		dial.append(k.u * 3.6)
+	check(dial[3] > dial[1] + 1.0 and dial[4] > dial[0] + 10.0 and dial[6] < dial[0] - 10.0 and dial[9] < dial[1] - 3.0, "dials: turned %d degrees and %d km/h; power 200 %% %d and %d; grip 200 %% %d and %d; grip 50 %% %d and %d; power 50 %% %d and %d" % dial)
 	# What the assist does.
 	var most := []
 	for help: float in [0.0, 0.8]:

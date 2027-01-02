@@ -18,6 +18,7 @@ signal changed                 # a sound was switched on or off
 signal unlocked(on: bool)      # the advanced settings
 signal tier(name: String)
 signal dial(name: String, pct: float)
+signal drift_dial                # power or grip of the drift kart
 signal barrier(kg: float)
 signal barrier_push(pct: float)
 signal tyres(on: bool)
@@ -31,7 +32,7 @@ const MODES := [["Race", "Against up to 9 rivals"], ["1 v 1", "One rival, no exc
 const LEVELS := [["Easy", 0.86], ["Medium", 0.94], ["Hard", 1.0], ["Expert", 1.035]]    # and how fast the rivals go
 ## How many there are of everything that is picked from a row.
 const MANY := {"mode": 5, "floor": 2, "wheel": 2, "rivals": 4, "level": 4, "laps": 4, "runs": 3, "ghost": 3, "setup": 3, "power": 3, "assist": 3, "units": 2}
-var opt := {"mode": 0, "level": 2, "runs": 1, "ghost": 1, "setup": 0, "power": 1, "assist": 0, "units": 0, "track": 0, "kart": 0, "helmet": 0, "floor": 0, "wheel": 0, "rivals": 2, "laps": 1, "help": true, "line": false, "tilt": false, "engine": true, "sound": true, "tyres": false, "dials": true}
+var opt := {"mode": 0, "level": 2, "runs": 1, "ghost": 1, "setup": 0, "power": 1, "drift_power": 100, "drift_grip": 100, "assist": 0, "units": 0, "track": 0, "kart": 0, "helmet": 0, "floor": 0, "wheel": 0, "rivals": 2, "laps": 1, "help": true, "line": false, "tilt": false, "engine": true, "sound": true, "tyres": false, "dials": true}
 const DRIVER_PAGES := ["driver", "name", "number"]
 const PART := {"body": "Kart", "line": "Stripes", "helmet": "Helmet colour"}
 var me := DriverCard.new()
@@ -77,6 +78,9 @@ var _was := ""                 # the options as last saved
 var _dots: Array[Panel] = []
 var _ask: Label
 var _keys: Label
+const DRIFT_DIALS := {"drift_grip": "Drift grip", "drift_power": "Drift power"}
+var _drift_dials := {"drift_grip": [], "drift_power": []}
+var _drift_rows: Array[Control] = []
 var _dials := {}               # name: [[label, slider]]
 var _weights: Array = []       # [label, slider] here and beside the track
 var _pushes: Array = []
@@ -237,6 +241,9 @@ func _ready() -> void:
 	look.add_child(_note)
 	_choice(v, "setup", ["Drift kart", "Rental grip", "Pro racing"])
 	_choice(v, "power", ["Mode 1, gentle", "Mode 2", "Mode 3, all of it"])
+	for c: Control in drift_sliders(true):
+		v.add_child(c)
+		_drift_rows.append(c)
 	_choice(v, "rivals", ["Alone", "3 rivals", "5 rivals", "9 rivals"])
 	_choice(v, "level", LEVELS.map(func(l: Array) -> String: return l[0]))
 	_choice(v, "laps", ["5 laps", "10 laps", "20 laps", "No limit"])
@@ -256,6 +263,9 @@ func _ready() -> void:
 	_plain(v, "Start again", again.emit)
 	_to_builder = _plain(v, "Back to the track builder", func() -> void: build.emit(-1))
 	can_build(false)
+	for c: Control in drift_sliders(true):
+		v.add_child(c)
+		_drift_rows.append(c)
 	_reviews.append(_plain(v, "Review my laps", func() -> void: turn_to("review")))
 	_plain(v, "Change race", func() -> void: turn_to(""))
 	_side_pages(v)
@@ -677,6 +687,16 @@ func show_tier(feel: Dictionary) -> void:
 			w[0].text = "%s %s%%" % [n.capitalize(), String.num(feel[n], 1).trim_suffix(".0")]
 			w[1].set_value_no_signal(feel[n])
 
+## Sliders for the grip and the power of the drift kart.
+func drift_sliders(focus: bool) -> Array[Control]:
+	var l: Array[Control] = []
+	for q: String in DRIFT_DIALS:
+		l.append(_slider(focus, KartPhysicsSolver.DRIFT_DIAL, _drift_dials[q], func(to: float) -> void:
+			opt[q] = int(to)
+			refresh()
+			drift_dial.emit()))
+	return l
+
 ## Sliders for the weight of the barriers and for how strongly a hit moves them. focus: a gamepad or the
 ## arrow keys can get to it.
 func weight_slider(focus: bool) -> Control:
@@ -759,6 +779,7 @@ func remember() -> void:
 		if opt.has(q) and not q in ["floor", "tyres"]:
 			opt[q] = bool(d[q]) if opt[q] is bool else int(d[q])
 	for q: String in MANY: opt[q] = clampi(opt[q], 0, MANY[q] - 1)
+	for q: String in DRIFT_DIALS: opt[q] = clampi(opt[q], int(KartPhysicsSolver.DRIFT_DIAL[0]), int(KartPhysicsSolver.DRIFT_DIAL[1]))
 	opt.helmet = clampi(opt.helmet, 0, KartView.HELMETS.size() - 1)
 	opt.track = clampi(opt.track, 0, TrackStore.count() - 1)
 	opt.kart = clampi(opt.kart, 0, KartSpecs.all().size() - 1)
@@ -770,6 +791,11 @@ func refresh() -> void:
 	var race: bool = opt.mode <= DUEL
 	for q: Array in [["rivals", opt.mode == RACE], ["level", race and (opt.mode == DUEL or opt.rivals > 0)], ["laps", race], ["runs", opt.mode == DRIFT], ["ghost", opt.mode == ATTACK], ["setup", opt.mode == DRIFT], ["power", opt.mode == DRIFT and opt.setup == 0]]:
 		_rows[q[0]].visible = q[1]
+	for c in _drift_rows: c.visible = opt.mode == DRIFT and opt.setup == 0
+	for q: String in DRIFT_DIALS:
+		for w: Array in _drift_dials[q]:
+			w[0].text = "%s %d%%" % [DRIFT_DIALS[q], opt[q]]
+			w[1].set_value_no_signal(opt[q])
 	_who.text = me.called()
 	_no.text = "Number %d" % me.number
 	for part: String in _swatches:
