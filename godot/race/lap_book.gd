@@ -39,8 +39,8 @@ static func perfect(t: TrackData, kart: int, floor: int) -> LapTape:
 
 ## setup: one of KartSetupResource.FILES.
 ## Runs with other dials are kept apart.
-static func drift_key(track: String, setup: String, laps: int, grip := 100, power := 100) -> String:
-	return "%s %s %d" % [track, setup, laps] + ("" if grip == 100 and power == 100 else " %d %d" % [grip, power])
+static func drift_key(track: String, setup: String, laps: int, grip := 100, power := 100, angle := 50) -> String:
+	return "%s %s %d" % [track, setup, laps] + ("" if grip == 100 and power == 100 and angle == 50 else " %d %d %d" % [grip, power, angle])
 
 static func drift_best(k: String) -> int:
 	var v: Variant = Keep.read_all("drift").get(k)

@@ -217,6 +217,15 @@ func _slides() -> void:
 		run(k, 8.0, 0.0, 1.0)
 		dial.append(k.u * 3.6)
 	check(dial[3] > dial[1] + 1.0 and dial[4] > dial[0] + 10.0 and dial[6] < dial[0] - 10.0 and dial[9] < dial[1] - 3.0, "dials: turned %d degrees and %d km/h; power 200 %% %d and %d; grip 200 %% %d and %d; grip 50 %% %d and %d; power 50 %% %d and %d" % dial)
+	# The grip dial never stops the slide, whichever way it is turned; the turning angle sets how far out it hangs and how tight it goes.
+	var hold := []
+	for q: Array in [[50, 50.0], [100, 50.0], [200, 50.0], [100, 30.0], [100, 60.0]]:
+		var k := _kart(_setup(1, {"max_steering_angle_deg": q[1]}))
+		k.set_drift(100.0, q[0])
+		k.place(0, 0, 0, 7.0)
+		run(k, 3.0, 1.0, 1.0)
+		hold.append([out(k), k.speed() / absf(k.r), k.speed() * 3.6])
+	check(hold.all(func(h: Array) -> bool: return h[2] > 18.0 and h[0] > 15.0) and hold[2][1] < hold[0][1] and hold[3][0] + 10.0 < hold[1][0] and hold[4][0] > hold[1][0] + 4.0 and hold[4][1] < hold[1][1] and hold[1][1] < hold[3][1], "grip 50, 100, 200 %%, then angle 30 and 60 degrees: slide, radius, km/h %s" % [hold.map(func(h: Array) -> String: return "%d/%.1f/%d" % h)])
 	# What the assist does.
 	var most := []
 	for help: float in [0.0, 0.8]:

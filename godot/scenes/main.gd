@@ -41,7 +41,7 @@ var full := FullScreen.new()
 var _full_b: Button
 var _tilt_b: Button
 var _tyres_b: Button
-var _drift_bar := HBoxContainer.new()  # grip and power of the drift kart
+var _drift_bar := HBoxContainer.new()  # grip, power and turning angle of the drift kart
 var _dials := VBoxContainer.new()     # the advanced settings beside the track
 var mode := Cam.EYES
 var playing := false
@@ -493,15 +493,16 @@ func _refit() -> void:
 	input.drift = solver.sleeves
 	_drift_bar.visible = solver.sleeves
 
-## Grip and power of the drift kart, from the sliders. Points made with other dials do not count for these.
+## Grip, power and turning angle of the drift kart, from the sliders. Points made with other dials do not count for these.
 func _drift_dials() -> void:
 	solver.set_drift(menu.opt.drift_power, menu.opt.drift_grip)
+	if setup and setup.drifts() and setup.max_steering_angle_deg != menu.opt.drift_angle: setup.max_steering_angle_deg = menu.opt.drift_angle
 	if playing and game == GameMenu.DRIFT and not _over: drift.clear()
 	menu.show_record(_record())
 
 func _drift_key(id: String, which: int, laps: int) -> String:
 	if which != 0: return LapBook.drift_key(id, KartSetupResource.FILES[which], laps)
-	return LapBook.drift_key(id, KartSetupResource.FILES[which], laps, menu.opt.drift_grip, menu.opt.drift_power)
+	return LapBook.drift_key(id, KartSetupResource.FILES[which], laps, menu.opt.drift_grip, menu.opt.drift_power, menu.opt.drift_angle)
 
 func _next_power() -> void:
 	if not playing or not solver.sleeves: return
@@ -524,7 +525,9 @@ func _next_setup() -> void:
 
 func _pick_setup() -> void:
 	var s := KartSetupResource.open(KartSetupResource.FILES[setup_i])
-	if s.drifts(): s.power_mode = menu.opt.power
+	if s.drifts():
+		s.power_mode = menu.opt.power
+		s.max_steering_angle_deg = menu.opt.drift_angle
 	setup = s
 
 ## Start what has been picked in the menu.
@@ -600,7 +603,8 @@ func _record() -> String:
 	if o.mode == GameMenu.DRIFT:
 		var laps: int = GameMenu.RUNS[o.runs]
 		var most := LapBook.drift_best(_drift_key(id, o.setup, laps))
-		return "Your best: %s points" % ModePanel.points(most) if most else ""
+		# Always a line, or the whole menu would change size while a slider is moved.
+		return "Your best: %s points" % ModePanel.points(most) if most else "No points yet with these settings"
 	var best := LapBook.best(LapBook.key(id, o.kart, o.floor, feel))
 	return "Your best lap: %s" % Hud.time_text(best.time) if best else ""
 
@@ -679,6 +683,9 @@ func _safe(dt: float) -> void:
 	_look_round += dt
 	if _look_round < 0.25: return
 	_look_round = 0.0
+	if game == GameMenu.DRIFT:
+		world.put_back(solver.track_i)
+		return
 	var at := world.unsafe()
 	_bad = _bad + 1 if at >= 0 else 0
 	if _bad > 1:
@@ -867,6 +874,7 @@ func _show_results() -> void:
 func _rescue() -> void:
 	if _count > 0.0 or not started or not playing:
 		return
+	if game == GameMenu.DRIFT: world.put_back()
 	me.rescue()
 	director.ghost(me, "put back on track")
 	_cam_yaw = solver.yaw
@@ -882,6 +890,8 @@ func _camera(m: int) -> void:
 	cam.size = 24.0
 
 func _look() -> float:
+	# A drifter looks where the kart is going, whatever the nose and the wheel do.
+	if solver.sleeves: return atan2(solver.v, maxf(solver.u, 0.5)) * smoothstep(1.0, 4.0, solver.u)
 	var j := (track.follow(solver.px, solver.py, solver.track_i) + int((3.0 + absf(solver.u) * 0.55) / track.ds)) % track.n
 	var a := atan2(track.line_y(j) - solver.py, track.line_x(j) - solver.px) - solver.yaw
 	return clampf(wrapf(a, -PI, PI), -0.9, 0.9)
@@ -1009,7 +1019,7 @@ func _move_camera(dt: float) -> void:
 			# The head rides on the driver's neck springs and turns towards the apex.
 			var rig := view.rig
 			cam.position = view.body.to_global(Vector3(view.eye.x + rig.sway.y * 0.3, view.eye.y, rig.sway.x * 0.5))
-			var y := yaw + (rig.view_yaw * 0.42 if not glance.rear else 0.0) + glance.turn()
+			var y := yaw + (rig.view_yaw * (0.8 if solver.sleeves else 0.42) if not glance.rear else 0.0) + glance.turn()
 			var d := Vector3(cos(y), -0.20 + rig.view_pitch * 0.25, sin(y))
 			if glance.rear:
 				# Over the shoulder: up and back a little, clear of the seat.

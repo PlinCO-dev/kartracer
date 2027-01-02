@@ -26,6 +26,10 @@ func go() -> void:
 	ok(absf(rad_to_deg(b.torso_roll) + 4.0) < 0.01, "4 degrees with the wheel, before any force")
 	hold(b, 2, 0, 0, 0, 0.35)
 	ok(absf(b.head_yaw - 0.35) < 0.01, "in a slide it looks where the kart is going")
+	b.max_head_yaw_deg = 55.0
+	hold(b, 2, 0, 0, 0, -0.8)
+	ok(absf(b.head_yaw + 0.8) < 0.01, "and on the drift kart as far round as a deep slide takes")
+	b.max_head_yaw_deg = 40.0
 	hold(b, 2, 0, 3)
 	ok(absf(rad_to_deg(b.torso_pitch) - 12.0) < 0.01 and b.head_pitch > 0.1, "braking: 12 degrees forward at most")
 	hold(b, 2, 0, -3)

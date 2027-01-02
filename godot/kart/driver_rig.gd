@@ -9,6 +9,7 @@ extends RefCounted
 const SIDES: Array[String] = ["L", "R"]
 const ELBOW := Vector2(6, 148)
 const KNEE := Vector2(6, 140)
+const SIDEWAYS := 0.95            # 54 degrees to either side, out of a slide
 const GAZE := 0.26179939          # 15 degrees into the bend
 const FLEX := 70.0             # wrist flexion and extension
 const DEVIATE := 25.0          # wrist radial and ulnar deviation
@@ -101,6 +102,7 @@ var bio: DriverBiomechanics     # how the body answers the forces; without one i
 var lean := Vector2.ZERO       # weight shift for the physics: x to the right, y forward, metres
 var sway := Vector2.ZERO       # how far the shoulders are seen to move, for the camera
 var view_yaw := 0.0
+var drifting := false             # looks straight where it is told to, and the wheel has no say in it
 var view_roll := 0.0
 var view_pitch := 0.0
 
@@ -345,7 +347,7 @@ func update(dt: float, wheel_q: Quaternion, wheel_a: float, torque: float, throt
 	var roll := s_roll.step(-lat * 0.105, dt)
 	var pitch := s_pitch.step(acc * (0.06 if acc > 0.0 else 0.13), dt)
 	var hp := s_hpitch.step(acc * 0.17, dt)
-	var yaw := s_yaw.step(clampf(look * 0.45 + wheel_a * 0.12, -GAZE, GAZE), dt)
+	var yaw := s_yaw.step(clampf(look, -SIDEWAYS, SIDEWAYS) if drifting else clampf(look * 0.45 + wheel_a * 0.12, -GAZE, GAZE), dt)
 	var bp := s_seat.step(bump * 0.004, dt)
 	var thr := s_thr.step(clampf(throttle, 0, 1), dt)
 	var brk := s_brk.step(clampf(brake, 0, 1), dt)
@@ -355,7 +357,7 @@ func update(dt: float, wheel_q: Quaternion, wheel_a: float, torque: float, throt
 	var iN: int = idx.Neck
 	var iHd: int = idx.Head
 	var chest := _yxz(roll * 0.45, 0, LEAN_LUMBAR + pitch * 0.45) * LEAN_CHEST + (LEAN_HIP + Vector3(0, bp, 0))
-	_lean_at = _yxz(roll, -yaw * 0.1, LEAN_THORAX + pitch) * LEAN_NECK + chest
+	_lean_at = _yxz(roll, -clampf(yaw, -GAZE, GAZE) * 0.1, LEAN_THORAX + pitch) * LEAN_NECK + chest
 	var move := _lean_at - _rest_lean
 	lean = Vector2(move.z, move.x) * 0.75
 	at[iH] = hip + Vector3(0, bp, 0)

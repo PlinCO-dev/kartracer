@@ -152,7 +152,8 @@ func driver_telemetry() -> Vector3:
 	for i in 4:
 		if k.surface[i] == SurfaceAudioProfile.KERB and k.load[i] > 0.0:
 			curb += 0.25
-	return Vector3(k.wheel_a / KartPhysicsSolver.LOCK, clampf((maxf(k.slip[2], k.slip[3]) - 0.6) / 0.9, 0.0, 1.0) * moving, curb * moving)
+	# A drifter steers against the slide, so the wheel says nothing about where the head and the body go.
+	return Vector3(0.0 if k.sleeves else k.wheel_a / KartPhysicsSolver.LOCK, clampf((maxf(k.slip[2], k.slip[3]) - 0.6) / 0.9, 0.0, 1.0) * moving, curb * moving)
 
 func _contacts(state: PhysicsDirectBodyState3D) -> void:
 	var peak_imp := 0.0

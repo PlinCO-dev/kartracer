@@ -44,6 +44,7 @@ var lean_x := 0.0       # and forward
 var arm_grip := 1.0     # share of arm stiffness on the wheel; drops while one hand re-grips
 
 const LOCK := 1.7453293         # 100 degrees of wheel to the stop, either way
+var lock_a := LOCK              # and on this kart: on the drift kart more turning angle takes more wheel
 const COLUMN_I := 0.036         # wheel, column and front wheels seen from the rim, kg m2
 const ARM_K := 62.0             # N m per radian the arms put up
 const ARM_C := 1.75
@@ -91,7 +92,8 @@ const SLEEVE_FLOOR := 0.975    # grip of the hall's sealed concrete, where that 
 const HANDS := 0.09            # seconds the hands are late
 # How the assisted slide moves. Measured from the Battle Aero video: the nose turns at 30 degrees a second most of the
 # time and hardly ever above 120, a slide is held for seconds, and the tail takes about two seconds from side to side.
-const SWING := 0.92            # radians of slide that full steering and full throttle ask for
+const SWING := 0.92            # radians of slide that full steering and full throttle ask for, with LOCKS of turning angle
+const LOCKS := 0.87266463      # 50 degrees
 const BITE := 0.15              # share of the steering that corners without a slide,
 const GRIPS := 0.05            # and the slip of the sleeves that takes, radians
 const COAST := 0.62            # share of that left with the foot off
@@ -113,6 +115,8 @@ var power_pct := 100.0
 const DRIFT_DIAL := [50.0, 200.0, 5.0]      # least, most, step
 var drift_power := 100.0
 var drift_grip := 100.0
+var _hold_on_dial := 1.0
+var _swing := SWING
 var torque_limit := 1.0  # race control can halve this
 
 ## The two dials of drift mode, 100 % as the setup has it. Power is torque and, less so, wheelspin; grip is how hard the
@@ -120,6 +124,8 @@ var torque_limit := 1.0  # race control can halve this
 func set_drift(power: float, hold: float) -> void:
 	drift_power = clampf(power, DRIFT_DIAL[0], DRIFT_DIAL[1])
 	drift_grip = clampf(hold, DRIFT_DIAL[0], DRIFT_DIAL[1])
+	# More rubber also scrubs off more speed, so above 100 % it grows less than the pull into the corner does.
+	_hold_on_dial = pow(drift_grip * 0.01, 0.5 if drift_grip > 100.0 else 1.0)
 	set_power(power_pct)
 
 func set_power(pct: float) -> void:
@@ -132,6 +138,7 @@ func set_power(pct: float) -> void:
 		p = power_pct / float(KartSpecs.TIERS.average.power) * drift_power * 0.01
 		_pw = spec.motor_power * p
 		_tq = spec.motor_torque * p
+		_mu_f = spec.mu * spec.front_grip * _hold_on_dial
 		return
 	if _kind == KartSpecs.ELECTRIC:
 		_pw = spec.motor_power * p
@@ -293,7 +300,6 @@ func setup(s: Dictionary, t: TrackData = null) -> void:
 	sleeves = s.get("sleeves", false)
 	_trail = s.get("trail", 0.044)
 	_assist = s.get("assist", 0.0)
-	_radius = s.get("radius", 4.5)
 	_guide = s.get("line_help", 0.0)
 	_heat = s.get("heat", true)
 	_smu = s.get("sleeve_mu", 0.4)
@@ -322,7 +328,11 @@ func setup(s: Dictionary, t: TrackData = null) -> void:
 	_jack = s.scrub * sin(s.caster)
 	_jack0 = s.scrub * sin(s.kpi)
 	_smax = s.steer_max
-	_steer_ratio = LOCK / _smax
+	lock_a = LOCK * _smax / LOCKS if sleeves else LOCK
+	_steer_ratio = lock_a / _smax
+	# More turning angle: a tighter corner, and a slide that can be held further out.
+	_radius = s.get("radius", 4.5) * sqrt(tan(LOCKS) / tan(_smax))
+	_swing = SWING * _smax / LOCKS
 	_acker = s.track_f * 0.5 / s.wheelbase * s.get("ackermann", 1.0)
 	_rf = s.r_f
 	_rr = s.r_r
@@ -388,7 +398,8 @@ func swap(s: Dictionary) -> void:
 	roll_r = was[6]
 	axle_w = was[7]
 	engine_w = axle_w * _ratio
-	wheel_a = clampf(was[8] * _steer_ratio, -LOCK, LOCK)
+	wheel_a = clampf(was[8] * _steer_ratio, -lock_a, lock_a)
+	o_wheel = wheel_a
 	arm_target = wheel_a
 
 func place(x: float, y: float, heading: float, speed := 0.0) -> void:
@@ -463,7 +474,7 @@ func rpm() -> float:
 ## Steering wheel, column and direct linkage. No power assistance: whatever the front tyres and the
 ## floor do comes back up the column, and the driver's arms are the only spring and damper there.
 func _column() -> void:
-	var want := _drift_hands() if sleeves and not own_hands and _assist > 0.0 else clampf(steer, -1.0, 1.0) * LOCK
+	var want := _drift_hands() if sleeves and not own_hands and _assist > 0.0 else clampf(steer, -1.0, 1.0) * lock_a
 	# The arms ease into a movement, run at a human top speed, and ease out of it.
 	var top := lerpf(HAND_SLOW, HAND_FAST, steering_pct * 0.01)
 	var brisk := ARM_W
@@ -501,8 +512,8 @@ func _column() -> void:
 	column_torque = k * (arm_target - wheel_a) - ARM_C * arm_grip * (wheel_v - arm_v) + COLUMN_I * arm_grip * (arm_v - was) / H + _hold + sat + kick
 	wheel_v += column_torque / COLUMN_I * H
 	wheel_a += wheel_v * H
-	if absf(wheel_a) > LOCK:
-		wheel_a = signf(wheel_a) * LOCK
+	if absf(wheel_a) > lock_a:
+		wheel_a = signf(wheel_a) * lock_a
 		wheel_v *= -0.2
 	delta = wheel_a / _steer_ratio
 
@@ -514,9 +525,9 @@ func _slide_aim(ask: float) -> void:
 	var hard := maxf(smoothstep(0.55, 0.9, absf(ask)), handbrake)
 	# The first few degrees of steering corner on what the sleeves hold, the rest asks for a slide.
 	var far := pow(clampf((absf(ask) - BITE) / (1.0 - BITE), 0.0, 1.0), 0.6)
-	var goal := signf(ask) * (GRIPS * minf(absf(ask) / BITE, 1.0) + (SWING - GRIPS) * far * lerpf(COAST, 1.0, gas))
+	var goal := signf(ask) * (GRIPS * minf(absf(ask) / BITE, 1.0) + (_swing - GRIPS) * far * lerpf(COAST, 1.0, gas))
 	# On the handbrake a half turn of the wheel is enough to throw the tail right out.
-	goal = lerpf(goal, signf(ask) * SWING * 1.1 * smoothstep(0.03, 0.5, absf(ask)), handbrake)
+	goal = lerpf(goal, signf(ask) * _swing * 1.1 * smoothstep(0.03, 0.5, absf(ask)), handbrake)
 	var fast := 0.0
 	var idle := absf(_aim) / lerpf(SETTLE, GLIDE, minf(gas * 1.5, 1.0)) + 0.10
 	if ask * _aim < 0.0:
@@ -570,7 +581,7 @@ func _drift_hands() -> float:
 	var out := -atan2(v, u)          # nose to the right of the way it goes
 	if on <= 0.0 or u < -0.5 * sp:
 		_trim = 0.0
-		_aim = clampf(out, -SWING, SWING)
+		_aim = clampf(out, -_swing, _swing)
 		_aim_v = 0.0
 		return plain * _steer_ratio
 	var path := (u * ay - v * ax) / maxf(sp * sp, 4.0)
@@ -613,7 +624,7 @@ func _tyre(i: int, n: float, vlong: float, vlat: float, wr: float) -> void:
 	var ap := _ap_f if i < 2 else _ap
 	var sleeve := sleeves and i > 1
 	if sleeve:
-		_sleeve(n * _smu * grip[i] * drift_grip * 0.01 / SLEEVE_FLOOR, vlong, vlat, wr, i)
+		_sleeve(n * _smu * grip[i] * _hold_on_dial / SLEEVE_FLOOR, vlong, vlat, wr, i)
 		return
 	var ky := -vlat / ref / ap
 	var s := sqrt(kx * kx + ky * ky)
