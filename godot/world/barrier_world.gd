@@ -14,6 +14,7 @@ const HIGH := KartContactSolver.HIGH
 const INTO := 0.8
 const OUT := 3.5
 const MEND := 2.5                        # seconds it takes to put the course back
+const LEFT := 15.0                       # metres past a knocked barrier that the kart has left that section
 const WORN := 80                         # barriers that may be marked, dented or shoved at once
 const TIDY := 300.0                      # seconds after the last touch until a barrier is put right
 # kg for each 2 m of wall: least, most, step, to begin with. Blow-moulded kart blocks are 12 to 25 kg,
@@ -86,6 +87,38 @@ func _renew(w: BarrierBlock) -> void:
 	_busy.erase(w)
 	worn.erase(w)
 
+## Drift mode has no time out. What the kart has knocked about is put right once it has left that part of the track:
+## LEFT metres further on, and no longer next to it. Shoved ones hang together, so they go back together.
+## at: the sample the kart is at, or -1 for everything at once.
+func put_back(at := -1) -> void:
+	if worn.is_empty(): return
+	if at < 0:
+		for w: BarrierBlock in worn.keys(): _renew(w)
+		return
+	var karts := get_tree().get_nodes_in_group("kart")
+	for w: BarrierBlock in worn.keys():
+		if not worn.has(w): continue
+		var group := _shoved(w)
+		if group.all(func(b: BarrierBlock) -> bool: return _left(b, at, karts)):
+			for b in group: _renew(b)
+
+func _left(w: BarrierBlock, at: int, karts: Array) -> bool:
+	if not w.has_meta("i"): w.set_meta("i", track.nearest(w.home.origin.x, w.home.origin.z))
+	var gone := posmod(at - int(w.get_meta("i")), track.n) * track.ds
+	if gone < LEFT or gone > track.length - LEFT: return false
+	return karts.all(func(k: Node3D) -> bool: return minf(k.global_position.distance_to(w.home.origin), k.global_position.distance_to(w.global_position)) > 4.0)
+
+## A barrier and all that have been moved along with it.
+func _shoved(w: BarrierBlock) -> Array[BarrierBlock]:
+	var group: Array[BarrierBlock] = [w]
+	var i := 0
+	while i < group.size():
+		for l in group[i].links:
+			var o: BarrierBlock = l[0]
+			if not group.has(o) and o.moved() > 0.002: group.append(o)
+		i += 1
+	return group
+
 ## Now and then: barriers nobody has touched for a long time are put right, and when too many are worn, the
 ## ones left alone the longest. Never in front of the camera or next to a kart. Shoved ones hang together,
 ## so they go back together.
@@ -100,13 +133,7 @@ func tidy() -> void:
 		var old := clock - w.last > TIDY
 		if not old and worn.size() <= WORN:
 			break
-		var group: Array[BarrierBlock] = [w]
-		var i := 0
-		while i < group.size():
-			for l in group[i].links:
-				var o: BarrierBlock = l[0]
-				if not group.has(o) and o.moved() > 0.002: group.append(o)
-			i += 1
+		var group := _shoved(w)
 		if group.all(func(b: BarrierBlock) -> bool: return _can_renew(b, karts, cam, old)):
 			for b in group: _renew(b)
 

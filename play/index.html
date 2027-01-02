@@ -78,7 +78,7 @@ box.addEventListener('keydown', (e) => { if (e.key === 'Escape') shut(null); });
 window.KartFeel = { save(s, g, p) { try { localStorage.setItem('kart.feel3', s + ',' + g + ',' + p); } catch {} }, load() { try { return localStorage.getItem('kart.feel3') || ''; } catch { return ''; } } };
 {
 // The engine is one 35 MB file, shipped in parts. Hand them to the engine as a single stream.
-const parts = {"index.wasm": ["wasm-0-78ecfbbea4.wasm", "wasm-1-34abc62d78.wasm"], "index.pck": ["pck-0-2f5fef4276.bin", "pck-1-7d5982d3c7.bin"]}, total = 62327355, real = window.fetch.bind(window), bar = document.querySelector('#bar i'), msg = document.getElementById('msg'), box = document.getElementById('load'), canvas = document.getElementById('canvas');
+const parts = {"index.wasm": ["wasm-0-78ecfbbea4.wasm", "wasm-1-34abc62d78.wasm"], "index.pck": ["pck-0-b0284a5271.bin", "pck-1-eebd1a9e4b.bin"]}, total = 62334187, real = window.fetch.bind(window), bar = document.querySelector('#bar i'), msg = document.getElementById('msg'), box = document.getElementById('load'), canvas = document.getElementById('canvas');
 // Phones start behind a cover: the game first shows once it is full screen and sideways, not squeezed between the browser's bars.
 const phone = matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0, turn = document.getElementById('turn'), hide = () => { box.style.display = 'none'; box.classList.remove('go'); };
 const ready = () => { if (!phone || window.KartScreen.full()) return hide(); window.KartScreen.arm(); box.classList.add('go'); msg.textContent = 'Tap to play'; box.addEventListener('click', () => setTimeout(hide, 700), { once: true }); };

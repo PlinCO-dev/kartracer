@@ -497,6 +497,8 @@ func pose(k: KartPhysicsSolver, dt: float, look: float) -> void:
 	spin.rotation.z = -wa
 	_linkage(wa)
 	rig.kart_roll = body.rotation.x
+	rig.drifting = k.sleeves
+	bio.max_head_yaw_deg = 55.0 if k.sleeves else 40.0
 	rig.update(minf(dt, 0.1), Quaternion(column.basis) * Quaternion(Vector3.BACK, -wa), wa, k.steer_torque, k.throttle, k.brake, k.ay, k.ax, look, rough * sin(_phase * 19.0))
 	k.lean_y = rig.lean.x
 	k.lean_x = rig.lean.y

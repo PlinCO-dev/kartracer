@@ -169,6 +169,45 @@ func solo() -> void:
 	ok(m.solver.sleeves and m.input.drift and m.director.laps == 1 and m.panel.gold > 1000 and m.solver.spec.power_mode == 2, "drift: the drift kart, sleeves on the rear tyres", "gold %d" % m.panel.gold)
 	await drive(15, 0.8, func() -> bool: return m.me.laps == 0)
 	ok(m.flags.off and not m.flags.visible and m.flags.shown(m.me) == FlagControl.NONE and m.banner.height() == 0.0 and m.world._stands.all(func(c): return c.disabled), "no marshals, flags or flag bar")
+	ok(m.hud.drifting and m._drift_bar.visible, "the drift dials are beside the track, and a locked rear is not announced")
+	m.menu._drift_dials.drift_grip[0][1].value = 150.0
+	m.menu._drift_dials.drift_power[1][1].value = 80.0
+	ok(m.solver.drift_grip == 150.0 and m.solver.drift_power == 80.0 and m.menu._drift_dials.drift_grip[1][1].value == 150.0, "both dials reach the kart")
+	m.menu._drift_dials.drift_grip[0][1].value = 100.0
+	m.menu._drift_dials.drift_power[0][1].value = 100.0
+	m.menu._drift_dials.drift_angle[1][1].value = 60.0
+	ok(absf(rad_to_deg(m.solver._smax) - 60.0) < 0.01 and absf(rad_to_deg(m.solver.lock_a) - 120.0) < 0.01, "60 degrees of turning angle reach the front wheels, and the steering wheel turns further for them")
+	m.menu._drift_dials.drift_angle[0][1].value = 50.0
+	# The menu stays the size it is, whatever the sliders say.
+	m.menu.show_record("x")
+	m.menu._drift_dials.drift_grip[0][1].value = 130.0
+	ok(m.menu._record.text != "", "a line for the best score whether there is one or not")
+	m.menu._drift_dials.drift_grip[0][1].value = 100.0
+	# No time out: a barrier across the track stays until the kart has left it behind.
+	var w: BarrierBlock = m.world.walls[0]
+	for b: BarrierBlock in m.world.walls:
+		if absf(wrapf(m.track.nearest(b.home.origin.x, b.home.origin.z) - m.solver.track_i - 40.0, -m.track.n / 2.0, m.track.n / 2.0)) < 6.0: w = b
+	var wi: int = m.track.nearest(w.home.origin.x, w.home.origin.z)
+	w.global_transform = w.home.translated(Vector3(-w.out.x, 0, -w.out.y) * 2.5)
+	m.world._busy[w] = true
+	for i in 3: await process_frame
+	m.world.worn[w] = true
+	ok(w.moved() > 2.0 and m.world.unsafe() >= 0, "a barrier stands in the lane")
+	m.world.put_back(wi)
+	m.world.put_back((wi + int(8.0 / m.track.ds)) % m.track.n)
+	ok(w.moved() > 2.0, "it stays while the kart is in that section")
+	m.world.put_back((wi + int(20.0 / m.track.ds)) % m.track.n)
+	ok(w.moved() < 0.01 and not m.world.worn.has(w), "and is back once the kart has left it")
+	w.global_transform = w.home.translated(Vector3(-w.out.x, 0, -w.out.y) * 2.5)
+	m.world.worn[w] = true
+	m._look_round = 1.0
+	m._safe(0.0)
+	m._look_round = 1.0
+	m._safe(0.0)
+	m._look_round = 1.0
+	m._safe(0.0)
+	ok(not m.director.time_out, "no time out in drift mode")
+	m.world.put_back()
 	# Everything by its own button: handbrake, power mode, and another setup while it slides.
 	m.input._keys[KEY_SPACE] = true
 	for i in 12: await process_frame
